@@ -359,6 +359,34 @@ full_page=false)` opens `<port>--<own workspace>--preview.<domain><path>` in a d
   taken in its own attempt's workspace. The report's message to the main thread carries them as
   images, and the task page shows them under the report.
 
+## Browsing from a workspace
+
+**Implemented in the image; reach and resource use unmeasured until the dev proof runs** (agent-browser plan, slice 1): the
+Mainloop dev image (`.devcontainer/Dockerfile`) carries Debian's `chromium` and a pinned
+[agent-browser](https://github.com/vercel-labs/agent-browser) (`agent-browser open`, `snapshot -i`,
+`click @ref`, `get text`, `screenshot`), so a workspace agent can read and drive a web page itself.
+This is anonymous browsing: the browser has no sign-in and no credential. It is not the
+`preview_screenshot` browser above, which photographs a preview for the owner.
+
+- **Reach.** The browser runs inside the workspace, so it is held to the workspace Agent's egress
+  policies like `curl`: a host that no policy allows fails to load. Slice 1 adds the `web-browse`
+  policy (a few public test sites), selected on the dev workspace Agent only. Production workspace
+  Agents do not select it until the dev proof is accepted, so there the browser reaches only what
+  `package-registries` and `web-research` allow.
+- **TLS.** The egress proxy re-signs HTTPS with its own CA. Chromium on Linux trusts its NSS
+  database, not `SSL_CERT_FILE`, so the `agent-browser` on `PATH` is a wrapper that hands the CA
+  (`NODE_EXTRA_CA_CERTS`, else `SSL_CERT_FILE`) to agent-browser as `AGENT_BROWSER_CA_CERT`.
+  agent-browser imports it into the NSS database of the browser it launches, with `certutil`
+  (`libnss3-tools`). Nothing disables certificate checks; do not use `--ignore-https-errors`.
+- **Sandbox, memory, time.** agent-browser decides whether Chromium runs with `--no-sandbox` from
+  what the host allows. Which one a workspace gets, the browser's peak memory against the 2 GiB
+  workspace and the wall time of a page are recorded by the dev proof, not assumed. Use one tab and
+  run `agent-browser close` when done.
+- **Not covered.** Logged-in browsing, cookies and page-changing actions are later slices and need
+  their own policy and approval design; this image gives agents no way to hold a login.
+- **Size.** The browser adds about 1 GB uncompressed (about 270 MB compressed, measured on arm64)
+  to the dev image. `chromium-headless-shell` would save roughly 200 MB if headless-only is enough.
+
 ## Workspace service
 
 A project can declare a workspace service: the argv of a long-running process, such as a

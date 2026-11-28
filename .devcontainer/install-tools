@@ -14,6 +14,7 @@ amd64)
 	kubectl_sha=7721f265e18709862655affba5343e85e1980639395d5754473dafaadcaa69e3
 	go_sha=65efbc80fdc1fa2cd2631cad5b481777a68e8725f34e89f50fc6ac714e379b40
 	golangci_sha=ab90aeb7b066f92a33415b638a50fe5344bbb75a0d32ad30cc248d88f81032ab
+	agent_browser_sha=6f94b49e3393e41d4c7355dca461d0d650addbf3adcc1ddca8a9af335ebe04f6
 	;;
 arm64)
 	node_arch=arm64
@@ -24,6 +25,7 @@ arm64)
 	kubectl_sha=420e6110e3ba7ee5a3927b5af868d18df17aae36b720529ffa4e9e945aa95450
 	go_sha=a06e99309dbcbdca1a8ccd2282c3ee146e55930886e26b4f1193269587165f49
 	golangci_sha=ee7ec5f3453d15ddf106fae5a4d6c71737712348a979d1fe9cd52ec7ea299bae
+	agent_browser_sha=ae36beee3d602231fcb910f66989e4b7c27fe1a5f8455bd2191929fc47606f13
 	;;
 *)
 	echo "Unsupported architecture: ${arch}" >&2
@@ -53,6 +55,11 @@ install "${scratch}/golangci-lint-2.14.0-linux-${arch}/golangci-lint" /usr/local
 fetch "https://registry.npmjs.org/@pnpm/exe.linux-${node_arch}/-/exe.linux-${node_arch}-12.18.0.tgz" "${pnpm_sha}" pnpm.tgz
 tar -xzf "${scratch}/pnpm.tgz" -C "${scratch}"
 install "${scratch}/package/pnpm" /usr/local/bin/pnpm
+# agent-browser drives the Debian chromium the Dockerfile installs. The real binary sits beside the
+# wrapper that points it at the egress proxy's CA (agent-browser-wrapper, installed as agent-browser).
+fetch "https://registry.npmjs.org/@agent-browser/cli-linux-${node_arch}-gnu/-/cli-linux-${node_arch}-gnu-0.45.0.tgz" "${agent_browser_sha}" agent-browser.tgz
+mkdir "${scratch}/ab" && tar -xzf "${scratch}/agent-browser.tgz" -C "${scratch}/ab"
+install "${scratch}/ab/package/bin/agent-browser" /usr/local/lib/mainloop/agent-browser
 printf '#!/bin/sh\nexec pnpm dlx "$@"\n' >/usr/local/bin/pnpx
 chmod 755 /usr/local/bin/pnpx
 fetch https://www.postgresql.org/media/keys/ACCC4CF8.asc 0144068502a1eddd2a0280ede10ef607d1ec592ce819940991203941564e8e76 pgdg.asc
