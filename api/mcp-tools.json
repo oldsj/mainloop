@@ -1816,6 +1816,262 @@
         "required": ["request_id", "port"],
         "type": "object"
       }
+    },
+    {
+      "name": "schedule_list",
+      "description": "List this deployment's cron schedules: id, name, Agent, five-field cron line, time zone, paused, next run and the start of the prompt. limit is at most 100 (default 20); follow next_page_token until it is null, since a page can hold fewer items than the limit.",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "limit": {
+            "anyOf": [
+              {
+                "maximum": 100,
+                "minimum": 1,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "page_token": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          }
+        },
+        "required": [],
+        "type": "object"
+      }
+    },
+    {
+      "name": "schedule_create",
+      "description": "Create a cron schedule: on each firing kagent starts a new session on the Agent and sends it the prompt. schedule is five fields (minute hour day-of-month month day-of-week; no @daily macros); time_zone is an IANA name (blank is UTC). agent_namespace and agent_name default to your own Agent, and must be one of this deployment's. A failed firing opens one inbox item. Supply a stable request_id: a retry with it returns the same schedule and never makes a second; the same request_id with other arguments is a conflict.",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "agent_name": {
+            "anyOf": [
+              {
+                "maxLength": 253,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "agent_namespace": {
+            "anyOf": [
+              {
+                "maxLength": 63,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "execution_timeout_seconds": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "maximum": 9223372036,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "paused": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "prompt": {
+            "maxLength": 32768,
+            "minLength": 1,
+            "type": "string"
+          },
+          "request_id": {
+            "maxLength": 128,
+            "minLength": 1,
+            "type": "string"
+          },
+          "schedule": {
+            "maxLength": 256,
+            "minLength": 1,
+            "type": "string"
+          },
+          "time_zone": {
+            "anyOf": [
+              {
+                "maxLength": 253,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          }
+        },
+        "required": ["request_id", "schedule", "prompt"],
+        "type": "object"
+      }
+    },
+    {
+      "name": "schedule_update",
+      "description": "Change a schedule. Name only the fields that change; the rest keep their values. paused=true pauses it and paused=false resumes it. A change applies to firings reserved after the update. etag is the one from your last read; without it the update builds on the schedule as it is now. A schedule changed since the etag is refused as stale (read it again).",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "etag": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "execution_timeout_seconds": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "maximum": 9223372036,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "paused": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "prompt": {
+            "anyOf": [
+              {
+                "maxLength": 32768,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "schedule": {
+            "anyOf": [
+              {
+                "maxLength": 256,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "schedule_id": {
+            "maxLength": 100,
+            "minLength": 1,
+            "type": "string"
+          },
+          "time_zone": {
+            "anyOf": [
+              {
+                "maxLength": 253,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          }
+        },
+        "required": ["schedule_id"],
+        "type": "object"
+      }
+    },
+    {
+      "name": "schedule_delete",
+      "description": "Delete a schedule: no further firings. Sessions it already started stay. Deleting a schedule that is already deleted succeeds.",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "schedule_id": {
+            "maxLength": 100,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": ["schedule_id"],
+        "type": "object"
+      }
     }
   ],
   "visibility": [
@@ -1878,6 +2134,10 @@
         "project_settings",
         "remember",
         "request_privileged_action",
+        "schedule_create",
+        "schedule_delete",
+        "schedule_list",
+        "schedule_update",
         "steer",
         "supervisor_send",
         "task_cancel",
@@ -1933,6 +2193,10 @@
         "project_settings",
         "remember",
         "request_privileged_action",
+        "schedule_create",
+        "schedule_delete",
+        "schedule_list",
+        "schedule_update",
         "steer",
         "supervisor_send",
         "task_cancel",
@@ -1993,6 +2257,10 @@
         "project_settings",
         "remember",
         "request_privileged_action",
+        "schedule_create",
+        "schedule_delete",
+        "schedule_list",
+        "schedule_update",
         "steer",
         "supervisor_send",
         "task_cancel",
@@ -2052,6 +2320,10 @@
         "project_settings",
         "remember",
         "request_privileged_action",
+        "schedule_create",
+        "schedule_delete",
+        "schedule_list",
+        "schedule_update",
         "steer",
         "supervisor_send",
         "task_cancel",
@@ -2111,6 +2383,10 @@
         "project_settings",
         "remember",
         "request_privileged_action",
+        "schedule_create",
+        "schedule_delete",
+        "schedule_list",
+        "schedule_update",
         "steer",
         "supervisor_send",
         "task_cancel",
@@ -2169,6 +2445,10 @@
         "project_settings",
         "remember",
         "request_privileged_action",
+        "schedule_create",
+        "schedule_delete",
+        "schedule_list",
+        "schedule_update",
         "steer",
         "supervisor_send",
         "task_cancel",
@@ -2232,6 +2512,10 @@
         "project_settings",
         "remember",
         "request_privileged_action",
+        "schedule_create",
+        "schedule_delete",
+        "schedule_list",
+        "schedule_update",
         "steer",
         "supervisor_send",
         "task_cancel",
@@ -2294,6 +2578,10 @@
         "project_settings",
         "remember",
         "request_privileged_action",
+        "schedule_create",
+        "schedule_delete",
+        "schedule_list",
+        "schedule_update",
         "steer",
         "supervisor_send",
         "task_cancel",

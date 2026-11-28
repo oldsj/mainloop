@@ -108,6 +108,34 @@ the binding, the item and `schedule:updated` are written in one transaction.
 These paths have fake-kagent and scratch PostgreSQL regression evidence, including HITL adoption
 and a follow-up through the delivery loop. Live kagent behavior has not been measured.
 
+## MCP tools (implemented)
+
+The main thread has four tools over the same service as the `/schedules` routes, so the web UI and
+main share one ownership rule, one idempotency key and one set of refusals. Supervisors and workspace
+agents do not see them: a firing starts a session, which is the owner's call. Without kagent (or in a
+process built without the service) each answers `[unavailable] scheduled runs are not available`.
+
+- `schedule_list` (`limit` 1 to 100, default 20; `page_token`): the deployment's schedules, each with
+  id, etag, name, Agent, cron line, time zone, paused, timeout, next run, and the first 300 characters
+  of the prompt. Follow `next_page_token` until it is null; a page can hold fewer items than the limit.
+- `schedule_create` (`request_id`, `schedule`, `prompt`; optional `name`, `time_zone`, `paused`,
+  `execution_timeout_seconds`, and `agent_namespace` with `agent_name`): the Agent defaults to the
+  caller's own, and naming only half of one is a validation error. A retry with the same `request_id`
+  returns the same schedule; the same id with other arguments is `[conflict]`. An Agent that is not
+  this deployment's is `[forbidden]`; a bad cron line or time zone is `[validation]`.
+- `schedule_update` (`schedule_id`; any of `name`, `schedule`, `time_zone`, `prompt`, `paused`,
+  `execution_timeout_seconds`; optional `etag`): the tool reads the schedule, changes only the named
+  fields and sends the whole config back. Without `etag` it builds on the schedule as it is at that
+  moment; with the etag from the caller's earlier read, a schedule changed since is `[stale_etag]` and
+  nothing is applied. `paused` true or false pauses or resumes. A deleted schedule is `[not_found]`.
+- `schedule_delete` (`schedule_id`): no further firings; sessions already started stay. Deleting a
+  deleted schedule succeeds.
+
+The write tools re-check the caller's credential before they touch kagent or the registry, as the
+other write tools do. Tests: `internal/mcpserver/tools_schedules_test.go` against the real schedules
+service and a fake kagent, plus the revoked-credential and per-role discovery tables. Live behaviour
+of the tools has not been measured: a dev proof is written but not yet run.
+
 ## Web UI (implemented in `web/`, tested with MSW only)
 
 Reached from the project page's "Scheduled runs" link, or directly at `/schedules`. The list covers

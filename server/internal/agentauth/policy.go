@@ -62,6 +62,10 @@ const (
 	ToolDevStatus                 = "dev_status"
 	ToolWebFetch                  = "web_fetch"
 	ToolPreviewScreenshot         = "preview_screenshot"
+	ToolScheduleList              = "schedule_list"
+	ToolScheduleCreate            = "schedule_create"
+	ToolScheduleUpdate            = "schedule_update"
+	ToolScheduleDelete            = "schedule_delete"
 )
 
 // AllTools lists every tool, in the order api/mcp-tools.json lists them.
@@ -78,6 +82,7 @@ var AllTools = []string{
 	ToolDevLeaseAcquire, ToolDevLeaseRelease, ToolDevSync, ToolDevStatus,
 	ToolWebFetch,
 	ToolPreviewScreenshot,
+	ToolScheduleList, ToolScheduleCreate, ToolScheduleUpdate, ToolScheduleDelete,
 }
 
 // Surface is one of the two MCP endpoints. The approval-gated merge tool is served alone on its
@@ -160,8 +165,10 @@ var (
 	loopTools = []string{ToolLoopArm, ToolLoopList, ToolLoopStop}
 	// privilegedTools request credentialed actions the owner approves.
 	privilegedTools = []string{ToolRequestPrivilegedAction, ToolGetPrivilegedAction, ToolCancelPrivilegedAction}
-	workspaceTools  = []string{ToolWhoami, ToolOpenPullRequest}
-	mergeTools      = []string{
+	// scheduleTools are the main thread's cron timers (docs/specs/scheduled-runs.md).
+	scheduleTools  = []string{ToolScheduleList, ToolScheduleCreate, ToolScheduleUpdate, ToolScheduleDelete}
+	workspaceTools = []string{ToolWhoami, ToolOpenPullRequest}
+	mergeTools     = []string{
 		ToolPreparePullRequestMerge, ToolMergePullRequest, ToolMergePullRequestApproval,
 		ToolGetPullRequestMergeStatus,
 	}
@@ -230,6 +237,8 @@ func (p Policy) actorTools(a Actor) []string {
 		// Main and coordinating supervisors request privileged actions; children report blocked to
 		// their supervisor instead (docs/specs/privileged-actions.md).
 		tools = append(tools, privilegedTools...)
+		// Only the main thread sets cron timers: a firing starts a session, which is the owner's call.
+		tools = append(tools, scheduleTools...)
 	case (a.Role == dbstate.RoleSupervisor && a.Depth == 1) || (a.Role == dbstate.RoleChild && a.Depth == 2):
 		tools = append(tools, ToolWhoami, ToolReport)
 		tools = append(tools, taskRead...)
