@@ -259,3 +259,30 @@ func TestParseExecKubeProxy(t *testing.T) {
 		}
 	}
 }
+
+// Given the write switch, the executor reads the guard list: globs only, and the default when empty.
+func TestExecutorOnePasswordWrite(t *testing.T) {
+	base := map[string]string{"MAINLOOP_EXECUTOR_OP_TOKEN": "x", "MAINLOOP_PRIVILEGED_APPROVALS_MODE": "web"}
+	with := func(extra map[string]string) map[string]string {
+		m := map[string]string{}
+		for k, v := range base {
+			m[k] = v
+		}
+		for k, v := range extra {
+			m[k] = v
+		}
+		return m
+	}
+	off, err := config.ParseExecutor(base)
+	if err != nil || bool(off.OnePasswordWrite) {
+		t.Fatalf("off = %+v, %v", off, err)
+	}
+	e, err := config.ParseExecutor(with(map[string]string{"MAINLOOP_EXECUTOR_OP_WRITE_ENABLED": "true", "MAINLOOP_EXECUTOR_OP_WRITE_GUARDED_ITEMS": "mainloop-executor-*, op-gate*"}))
+	if err != nil || !bool(e.OnePasswordWrite) || len(e.OnePasswordGuardedItems) != 2 || e.OnePasswordGuardedItems[1] != "op-gate*" {
+		t.Fatalf("on = %+v, %v", e, err)
+	}
+	if _, err := config.ParseExecutor(with(map[string]string{"MAINLOOP_EXECUTOR_OP_WRITE_ENABLED": "true", "MAINLOOP_EXECUTOR_OP_WRITE_GUARDED_ITEMS": "bad item"})); err == nil ||
+		!strings.Contains(err.Error(), "MAINLOOP_EXECUTOR_OP_WRITE_GUARDED_ITEMS") {
+		t.Fatalf("bad glob: %v", err)
+	}
+}

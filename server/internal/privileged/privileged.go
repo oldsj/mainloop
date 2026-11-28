@@ -228,6 +228,16 @@ type Service struct {
 	UniFiOn bool
 	// UniFi reaches the UniFi console; nil without UniFi access.
 	UniFi UniFi
+	// OPWriteOn, in serve-api, accepts onepassword.item_create and onepassword.item_update: the
+	// executor's 1Password account can write the kubernetes vault.
+	OPWriteOn bool
+	// OPWrite makes and changes items in serve-executor; nil without write access.
+	OPWrite OnePasswordWriter
+	// OPConsumers lists the OnePasswordItems that take an item, for update cards; nil without it.
+	OPConsumers OPConsumers
+	// OPGuardedItems are the item-title globs the write types never change; DefaultGuardedItems
+	// when empty.
+	OPGuardedItems []string
 	// ToolboxOn, in serve-api, accepts command.exec: the executor runs scripts in the toolbox.
 	ToolboxOn bool
 	// Toolbox makes and reads the toolbox pods; nil without a toolbox.
@@ -282,6 +292,8 @@ func (s *Service) Request(ctx context.Context, by Requester, typ string, rawArgs
 		return Action{}, fmt.Errorf("%w: %s needs ssh access for Mainloop's executor, which this Mainloop does not have", ErrUnsupported, typ)
 	case entry.toolbox && !s.ToolboxOn:
 		return Action{}, fmt.Errorf("%w: %s needs a toolbox for Mainloop's executor, which this Mainloop does not have", ErrUnsupported, typ)
+	case entry.opWrite && !s.OPWriteOn:
+		return Action{}, fmt.Errorf("%w: %s needs a 1Password account that can write items for Mainloop's executor, which this Mainloop does not have", ErrUnsupported, typ)
 	case entry.unifi && !s.UniFiOn:
 		return Action{}, fmt.Errorf("%w: %s needs UniFi access for Mainloop's executor, which this Mainloop does not have", ErrUnsupported, typ)
 	case !entry.executor && s.GitHub == nil:

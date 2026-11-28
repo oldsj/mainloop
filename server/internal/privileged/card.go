@@ -102,6 +102,10 @@ func render(r dbq.PrivilegedAction) (string, string, map[string]any, error) {
 		return title, b.String(), ctx, nil
 	case TypeItemToSecret:
 		return renderItemToSecret(r, ctx)
+	case TypeItemCreate:
+		return renderItemCreate(r, ctx)
+	case TypeItemUpdate:
+		return renderItemUpdate(r, ctx)
 	case TypeRolloutRestart, TypeScale:
 		return renderWorkload(r, ctx)
 	case TypeDelete:

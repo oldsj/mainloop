@@ -65,6 +65,9 @@ type entry struct {
 	unifi bool
 	// toolbox types need the executor's toolbox (executor.toolbox in the chart).
 	toolbox bool
+	// opWrite types need the executor's 1Password account to write items (executor.onePasswordWrite
+	// in the chart).
+	opWrite bool
 	// lockedAuto types are requestable only by a session whose Agent runs auto permission mode,
 	// locked: an unattended approval-less run must never be asked for from a session that can be
 	// switched to bypass.
@@ -91,6 +94,18 @@ var catalog = map[string]entry{
 		how: "Approve copies exactly this field once, through Mainloop's executor; the value never reaches an agent, " +
 			"the API process or this card.",
 		normalize: normalizeItemToSecret, facts: ItemToSecretFacts{}, preflight: preflightItemToSecret,
+	},
+	TypeItemCreate: {
+		version: 1, expiry: UndecidedExpiry, executor: true, opWrite: true,
+		how: "Approve makes exactly this item once in the kubernetes vault, through Mainloop's executor. Generated values are made by the executor and " +
+			"never reach an agent, the API process or this card; the agent gets a key pair's public half and fingerprint.",
+		normalize: normalizeItemCreate, facts: ItemCreateFacts{}, preflight: preflightItemCreate,
+	},
+	TypeItemUpdate: {
+		version: 1, expiry: UndecidedExpiry, expiryFor: opUpdateExpiry, executor: true, opWrite: true,
+		how: "Approve changes exactly these fields once in the kubernetes vault, through Mainloop's executor, only while the item is as the owner saw it. " +
+			"Generated values never reach an agent, the API process or this card.",
+		normalize: normalizeItemUpdate, facts: ItemUpdateFacts{}, preflight: preflightItemUpdate,
 	},
 	TypeRolloutRestart: {
 		version: 1, expiry: UndecidedExpiry, executor: true, kube: true, how: kubeHow,

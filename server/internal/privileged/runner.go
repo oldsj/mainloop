@@ -355,6 +355,10 @@ func (r *Runner) run(ctx context.Context, row dbq.PrivilegedAction) outcome {
 		return r.close(ctx, row)
 	case TypeItemToSecret:
 		return r.itemToSecret(ctx, row)
+	case TypeItemCreate:
+		return r.itemCreate(ctx, row)
+	case TypeItemUpdate:
+		return r.itemUpdate(ctx, row)
 	case TypeRolloutRestart, TypeScale:
 		return r.workload(ctx, row)
 	case TypeDelete:

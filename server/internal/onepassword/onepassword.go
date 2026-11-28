@@ -1,6 +1,7 @@
-// Package onepassword reads 1Password items for serve-executor through a 1Password Service Account
-// (read-only, scoped to the vaults the owner chose). It implements privileged.OnePassword: lookups
-// return metadata only, and a value is read only to be written into a Secret.
+// Package onepassword reads and writes 1Password items for serve-executor through a 1Password
+// Service Account scoped to the vaults the owner chose. It implements privileged.OnePassword
+// (lookups return metadata only; a value is read only to be written into a Secret) and
+// privileged.OnePasswordWriter (items of the kubernetes vault, behind approval cards).
 package onepassword
 
 import (
@@ -17,6 +18,8 @@ type API interface {
 	ListVaults(ctx context.Context) ([]op.VaultOverview, error)
 	ListItems(ctx context.Context, vaultID string) ([]op.ItemOverview, error)
 	GetItem(ctx context.Context, vaultID, itemID string) (op.Item, error)
+	CreateItem(ctx context.Context, params op.ItemCreateParams) (op.Item, error)
+	PutItem(ctx context.Context, item op.Item) (op.Item, error)
 }
 
 // Client implements privileged.OnePassword.
@@ -45,6 +48,14 @@ func (s sdk) ListItems(ctx context.Context, vaultID string) ([]op.ItemOverview, 
 
 func (s sdk) GetItem(ctx context.Context, vaultID, itemID string) (op.Item, error) {
 	return s.c.Items().Get(ctx, vaultID, itemID)
+}
+
+func (s sdk) CreateItem(ctx context.Context, p op.ItemCreateParams) (op.Item, error) {
+	return s.c.Items().Create(ctx, p)
+}
+
+func (s sdk) PutItem(ctx context.Context, item op.Item) (op.Item, error) {
+	return s.c.Items().Put(ctx, item)
 }
 
 func bad(format string, a ...any) error {

@@ -86,6 +86,10 @@ type Config struct {
 	// PrivilegedToolboxEnabled accepts command.exec: the executor runs approved scripts in the
 	// toolbox (executor.toolbox in the chart).
 	PrivilegedToolboxEnabled ExactTrue `env:"MAINLOOP_PRIVILEGED_EXECUTOR_TOOLBOX_ENABLED"`
+	// PrivilegedOnePasswordWriteEnabled accepts onepassword.item_create and onepassword.item_update:
+	// the executor's 1Password account may write the kubernetes vault (executor.onePasswordWrite
+	// in the chart).
+	PrivilegedOnePasswordWriteEnabled ExactTrue `env:"MAINLOOP_PRIVILEGED_EXECUTOR_ONEPASSWORD_WRITE_ENABLED"`
 
 	// WebFetchPerMinute bounds the open-web web_fetch tool's fetches per owner per minute, and
 	// WebFetchDenyCIDRs adds comma-separated ranges it never connects to, beyond the built-in

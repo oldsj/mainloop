@@ -19,7 +19,8 @@ import (
 type Executor struct {
 	DB      Database
 	OwnerID string `env:"MAINLOOP_OWNER_ID" envDefault:"local-dev-user"`
-	// OnePasswordToken is a read-only 1Password Service Account token.
+	// OnePasswordToken is a 1Password Service Account token: read-only, or with write access to the
+	// kubernetes vault when OnePasswordWrite is on.
 	OnePasswordToken Secret `env:"MAINLOOP_EXECUTOR_OP_TOKEN"`
 	// SecretNamespaceList is the comma-separated namespaces onepassword.item_to_secret may write
 	// Secrets in. Empty allows none.
@@ -60,6 +61,13 @@ type Executor struct {
 	UniFiAddressText string         `env:"MAINLOOP_EXECUTOR_UNIFI_ADDRESS"`
 	UniFiDir         string         `env:"MAINLOOP_EXECUTOR_UNIFI_DIR" envDefault:"/etc/mainloop-executor/unifi"`
 	UniFiAddress     netip.AddrPort `env:"-"`
+	// OnePasswordWrite turns on onepassword.item_create and onepassword.item_update: the token
+	// above may write the kubernetes vault. OnePasswordGuardedItemList are the item-title globs
+	// (comma-separated) it never changes; the default list (executor, 1Password operator and
+	// op-gate items) when empty.
+	OnePasswordWrite           ExactTrue `env:"MAINLOOP_EXECUTOR_OP_WRITE_ENABLED"`
+	OnePasswordGuardedItemList string    `env:"MAINLOOP_EXECUTOR_OP_WRITE_GUARDED_ITEMS"`
+	OnePasswordGuardedItems    []string  `env:"-"`
 	// Toolbox turns on command.exec: scripts run in pods of ToolboxImage (pinned by digest) in
 	// ToolboxNamespace, through the executor's toolbox account.
 	Toolbox            ExactTrue `env:"MAINLOOP_EXECUTOR_TOOLBOX_ENABLED"`
@@ -81,6 +89,23 @@ type Executor struct {
 
 // guardedItemRE is a glob over an item's title.
 var guardedItemRE = regexp.MustCompile(`^[A-Za-z0-9_.*-]{1,100}$`)
+
+// parseGuardedItems reads a comma-separated list of item-title globs.
+func parseGuardedItems(name, list string) ([]string, []error) {
+	var out []string
+	var errs []error
+	for _, g := range strings.Split(list, ",") {
+		if g = strings.TrimSpace(g); g == "" {
+			continue
+		}
+		if !guardedItemRE.MatchString(g) {
+			errs = append(errs, fmt.Errorf("%s: %q is not an item-title glob (letters, digits, '-', '_', '.', '*')", name, g))
+			continue
+		}
+		out = append(out, g)
+	}
+	return out, errs
+}
 
 // toolboxImageRE is an image reference pinned by digest.
 var toolboxImageRE = regexp.MustCompile(`^[a-z0-9][a-z0-9./_:-]*@sha256:[a-f0-9]{64}$`)
@@ -150,6 +175,11 @@ func ParseExecutor(vars map[string]string) (*Executor, error) {
 			errs = append(errs, errors.New("MAINLOOP_EXECUTOR_SSH_DIR must be an absolute path"))
 		}
 	}
+	if e.OnePasswordWrite {
+		var gerrs []error
+		e.OnePasswordGuardedItems, gerrs = parseGuardedItems("MAINLOOP_EXECUTOR_OP_WRITE_GUARDED_ITEMS", e.OnePasswordGuardedItemList)
+		errs = append(errs, gerrs...)
+	}
 	if e.UniFi {
 		ap, err := netip.ParseAddrPort(strings.TrimSpace(e.UniFiAddressText))
 		if err != nil || ap.Port() == 0 || ap.Addr().Zone() != "" {
@@ -179,16 +209,9 @@ func ParseExecutor(vars map[string]string) (*Executor, error) {
 				errs = append(errs, errors.New("MAINLOOP_EXECUTOR_TOOLBOX_PROXY_IMAGE must be an image reference pinned by digest (name@sha256:...)"))
 			}
 		}
-		for _, g := range strings.Split(e.ToolboxGuardedItemList, ",") {
-			if g = strings.TrimSpace(g); g == "" {
-				continue
-			}
-			if !guardedItemRE.MatchString(g) {
-				errs = append(errs, fmt.Errorf("MAINLOOP_EXECUTOR_TOOLBOX_GUARDED_ITEMS: %q is not an item-title glob (letters, digits, '-', '_', '.', '*')", g))
-				continue
-			}
-			e.ToolboxGuardedItems = append(e.ToolboxGuardedItems, g)
-		}
+		var gerrs []error
+		e.ToolboxGuardedItems, gerrs = parseGuardedItems("MAINLOOP_EXECUTOR_TOOLBOX_GUARDED_ITEMS", e.ToolboxGuardedItemList)
+		errs = append(errs, gerrs...)
 		for _, s := range strings.Split(e.ToolboxPullSecrets, ",") {
 			if s = strings.TrimSpace(s); s == "" {
 				continue

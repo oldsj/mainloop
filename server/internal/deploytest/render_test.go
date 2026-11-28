@@ -83,6 +83,11 @@ var installs = map[string]struct {
 		"executor.toolbox.image=ghcr.io/oldsj/mainloop-toolbox@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
 		"executor.toolbox.secrets.enabled=true", "executor.toolbox.secrets.guardedItems={mainloop-executor-*,op-gate*,dns-admin}",
 	}},
+	// The same, with 1Password writes on and a guard list.
+	"production-executor-opwrite": {"mainloop", "ci/production-values.yaml", []string{
+		"executor.enabled=true", "executor.approvals.mode=web", "executor.namespace=mainloop-executor", "executor.onePasswordWrite.enabled=true",
+		"executor.onePasswordWrite.guardedItems={mainloop-executor-*,op-gate*,dns-admin}",
+	}},
 	// The same, with http.unifi on.
 	"production-executor-unifi": {"mainloop", "ci/production-values.yaml", []string{
 		"executor.enabled=true", "executor.approvals.mode=web", "executor.namespace=mainloop-executor", "executor.unifi.enabled=true",

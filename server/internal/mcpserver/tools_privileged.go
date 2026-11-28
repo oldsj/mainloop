@@ -30,6 +30,18 @@ func (s *Server) privilegedTools() []Tool {
 			"open pull requests without merging; onepassword.item_to_secret {vault, item, field (each an id or exact title), " +
 			"namespace, secret, key} copies one 1Password field into one key of a Kubernetes Secret through Mainloop's executor " +
 			"(you never see the value; only the namespaces the executor allows; answers unavailable where no executor runs); " +
+			"onepassword.item_create {title, category (Login, Password, ApiCredentials, SecureNote or Server), fields: [{label, kind: " +
+			"password (length 16-128, default 32; charset alphanumeric, symbols or hex) | ed25519 (a key pair: the private key under " +
+			"the label, the public line under label-public) | text | url (public text only, with value)}], notes?} makes one new item in " +
+			"the kubernetes vault; onepassword.item_update {item (an id or exact title), set: [the same fields], remove: [labels]} " +
+			"changes one existing item there. The executor generates every secret value when the owner approves: a value you hold " +
+			"is never accepted for a secret (a credential in a text field is refused, contains_secret, and a text field named like a " +
+			"secret is refused), nothing but a key pair's public line and fingerprint comes back to you, and the card shows no value. " +
+			"An existing title, or an item the executor, 1Password's operator or op-gate depend on (mainloop-executor-*, op-gate*, " +
+			"op-connect*, op-credentials*, onepassword*, 1password*), is refused before any card; only a new mainloop-executor-* " +
+			"item may be made, never changed. An update's card names the fields it replaces and the OnePasswordItems that take the item " +
+			"and expires in an hour; it is stale if the item was edited after the owner saw it. There is no delete. They answer " +
+			"unavailable where the executor's 1Password account cannot write; " +
 			"k8s.rollout_restart {namespace, kind: Deployment|StatefulSet|DaemonSet, name} restarts its pods as kubectl rollout " +
 			"restart does; k8s.scale {namespace, kind: Deployment|StatefulSet, name, replicas: 0-100} sets its replicas; " +
 			"k8s.delete {namespace (empty for a cluster-scoped object), kind (Pod, Job.batch, Certificate.cert-manager.io), name} " +
