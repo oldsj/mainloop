@@ -19,6 +19,7 @@ import (
 	"github.com/oldsj/mainloop/server/internal/preview"
 	"github.com/oldsj/mainloop/server/internal/providers"
 	"github.com/oldsj/mainloop/server/internal/reconcile"
+	"github.com/oldsj/mainloop/server/internal/schedules"
 	"github.com/oldsj/mainloop/server/internal/screenshot"
 	"github.com/oldsj/mainloop/server/internal/sessions"
 	"github.com/oldsj/mainloop/server/internal/tasks"
@@ -64,6 +65,7 @@ func serveMCP(ctx context.Context, cfg *config.Config, log *slog.Logger) error {
 		PRs:                  prSvc,
 		Merge:                mergeSvc,
 		Issues:               issuesSvc,
+		Schedules:            schedules.NewAPI(schedules.NewService(cfg, pool, kc, reg, log)),
 		CI:                   newCIService(pool, gh),
 		DevLease:             &devloop.LeaseService{Pool: pool},
 		DevOps:               &devloop.OperationsService{Pool: pool},

@@ -26,7 +26,7 @@ import (
 var readOnlyTools = []string{
 	"check_status", "get_issue", "get_pull_request", "get_pull_request_merge_status", "list_dependabot_alerts", "loop_list", "task_get",
 	"task_history", "task_transcript", "transcript_search", "project_context", "owner_memory", "task_list", "topics", "whoami", "list_models",
-	"get_privileged_action",
+	"get_privileged_action", "schedule_list",
 }
 
 // A writeCase calls one write tool with arguments valid enough to reach its write. prepare runs
@@ -38,9 +38,11 @@ type writeCase struct {
 	devloop bool
 	fetch   bool
 	shots   bool
-	role    dbstate.BindingRole
-	grant   dbstate.MCPGrantKind
-	prepare func(t *testing.T, h *harness, p *prHarness, a authtest.Seeded) map[string]any
+	// schedules serves the schedule tools over a fake kagent.
+	schedules bool
+	role      dbstate.BindingRole
+	grant     dbstate.MCPGrantKind
+	prepare   func(t *testing.T, h *harness, p *prHarness, a authtest.Seeded) map[string]any
 }
 
 // newDevloopHarness serves the devloop tools with the flag on, a DB-only lease and an operations
@@ -188,6 +190,20 @@ var writeCases = []writeCase{
 		prepare: func(t *testing.T, h *harness, _ *prHarness, _ authtest.Seeded) map[string]any {
 			memoryProject(t, h)
 			return map[string]any{"project_id": "mem-p", "max_workers": 4}
+		}},
+	{tool: "schedule_create", schedules: true, role: dbstate.RoleMain, grant: dbstate.GrantCoordination,
+		prepare: func(*testing.T, *harness, *prHarness, authtest.Seeded) map[string]any {
+			return map[string]any{"request_id": "dead", "schedule": "0 9 * * *", "prompt": "report"}
+		}},
+	{tool: "schedule_update", schedules: true, role: dbstate.RoleMain, grant: dbstate.GrantCoordination,
+		prepare: func(t *testing.T, h *harness, _ *prHarness, a authtest.Seeded) map[string]any {
+			made := setupCall(t, h, a, "schedule_create", map[string]any{"request_id": "live", "schedule": "0 9 * * *", "prompt": "report"})
+			return map[string]any{"schedule_id": made["id"], "paused": true}
+		}},
+	{tool: "schedule_delete", schedules: true, role: dbstate.RoleMain, grant: dbstate.GrantCoordination,
+		prepare: func(t *testing.T, h *harness, _ *prHarness, a authtest.Seeded) map[string]any {
+			made := setupCall(t, h, a, "schedule_create", map[string]any{"request_id": "live", "schedule": "0 9 * * *", "prompt": "report"})
+			return map[string]any{"schedule_id": made["id"]}
 		}},
 	{tool: "loop_arm", role: dbstate.RoleMain, grant: dbstate.GrantCoordination,
 		prepare: func(*testing.T, *harness, *prHarness, authtest.Seeded) map[string]any {
@@ -374,6 +390,10 @@ func TestEveryWriteToolIsRefusedAfterItsCredentialIsRevoked(t *testing.T) {
 			case w.fetch:
 				h = newWebFetchHarness(t, &fakeFetcher{}, 0)
 				a = h.env.Seed(t, authtest.Agent{Role: w.role, Grant: w.grant})
+			case w.schedules:
+				sh := newScheduleHarness(t)
+				h = sh.harness
+				a = h.env.Seed(t, authtest.Agent{Role: w.role, Grant: w.grant, AgentNamespace: "kagent", AgentName: "claude"})
 			case w.shots:
 				h = newScreenshotHarness(t, &fakeBrowser{}, true, 0)
 				a = h.env.Seed(t, authtest.Agent{Role: w.role, Grant: w.grant})

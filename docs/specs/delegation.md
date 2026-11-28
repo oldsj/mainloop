@@ -58,6 +58,8 @@ Agent dotfiles ([docs/specs/agent-dotfiles.md](agent-dotfiles.md)) carry owner-l
 
 `loop_arm`, `loop_list` and `loop_stop` are served to main and supervisors ([loops](loops.md)): a loop watches a task they manage (its status, a code task's pull request and CI, or the task going quiet) or a timer, and each firing is one message to the caller, delivered with child reports, so the caller can end its turn instead of polling. A loop armed with `expect_change` stops, and asks the owner, after three firings in a row find its task unchanged. A supervisor's loops end with its task.
 
+`schedule_list`, `schedule_create`, `schedule_update` and `schedule_delete` are served to the main thread only ([scheduled runs](scheduled-runs.md#mcp-tools-implemented)): cron timers that kagent fires, each firing a new session on the schedule's Agent.
+
 `whoami` returns server-resolved task, attempt, parent, root, role, depth, workspace, attempt number and writer generation alongside existing scoped identity. A workspace grant supplies repository tools only within its own checkout; coordination grants supply no repository or merge tools. Existing PR/merge consent and enablement gates remain in force.
 
 ## Reporting and completion
