@@ -654,3 +654,45 @@ func TestExecutorToolboxSecrets(t *testing.T) {
 		t.Errorf("rules = %+v", roleRules(on))
 	}
 }
+
+// onepassword.item_create and item_update are off unless executor.onePasswordWrite is on. On,
+// serve-api accepts them, the executor gets the switch and the guard list, and its own account may
+// get and list OnePasswordItems cluster-wide and nothing more.
+func TestExecutorOnePasswordWrite(t *testing.T) {
+	off := render(t, "production-executor")
+	if v := off.configMaps["mainloop-config"].Data["MAINLOOP_PRIVILEGED_EXECUTOR_ONEPASSWORD_WRITE_ENABLED"]; v != "" {
+		t.Errorf("writes are on without executor.onePasswordWrite: %q", v)
+	}
+	if _, ok := envByName(off.deployments["mainloop-executor"].Spec.Template.Spec.Containers[0])["MAINLOOP_EXECUTOR_OP_WRITE_ENABLED"]; ok {
+		t.Error("the executor writes without executor.onePasswordWrite")
+	}
+	for _, o := range off.objects {
+		if strings.Contains(o, "op-consumers") {
+			t.Errorf("%s is rendered without executor.onePasswordWrite", o)
+		}
+	}
+	on := render(t, "production-executor-opwrite")
+	if v := on.configMaps["mainloop-config"].Data["MAINLOOP_PRIVILEGED_EXECUTOR_ONEPASSWORD_WRITE_ENABLED"]; v != "true" {
+		t.Errorf("serve-api is not told: %q", v)
+	}
+	env := envByName(on.deployments["mainloop-executor"].Spec.Template.Spec.Containers[0])
+	if env["MAINLOOP_EXECUTOR_OP_WRITE_ENABLED"].Value != "true" || env["MAINLOOP_EXECUTOR_OP_WRITE_GUARDED_ITEMS"].Value != "mainloop-executor-*,op-gate*,dns-admin" {
+		t.Errorf("env = %+v %+v", env["MAINLOOP_EXECUTOR_OP_WRITE_ENABLED"], env["MAINLOOP_EXECUTOR_OP_WRITE_GUARDED_ITEMS"])
+	}
+	var role *rbacv1.ClusterRole
+	for i, c := range on.clusterRoles {
+		if c.Name == "mainloop-executor-op-consumers" {
+			role = &on.clusterRoles[i]
+		}
+	}
+	if role == nil || len(role.Rules) != 1 || !slices.Equal(role.Rules[0].Resources, []string{"onepassworditems"}) || !slices.Equal(role.Rules[0].Verbs, []string{"get", "list"}) {
+		t.Fatalf("role = %+v", role)
+	}
+	bound := false
+	for _, b := range on.bindings {
+		bound = bound || b.RoleRef.Name == "mainloop-executor-op-consumers" && len(b.Subjects) == 1 && b.Subjects[0].Name == "mainloop-executor" && b.Subjects[0].Namespace == "mainloop-executor"
+	}
+	if !bound {
+		t.Error("the executor's account is not bound to the role")
+	}
+}

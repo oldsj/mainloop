@@ -161,6 +161,12 @@ spec:
             - name: MAINLOOP_EXECUTOR_UNIFI_DIR
               value: /etc/mainloop-executor/unifi
             {{- end }}
+            {{- if .onePasswordWrite.enabled }}
+            - name: MAINLOOP_EXECUTOR_OP_WRITE_ENABLED
+              value: "true"
+            - name: MAINLOOP_EXECUTOR_OP_WRITE_GUARDED_ITEMS
+              value: {{ join "," .onePasswordWrite.guardedItems | quote }}
+            {{- end }}
             {{- if .toolbox.enabled }}
             {{- if not (regexMatch "^[a-z0-9][a-z0-9./_:-]*@sha256:[a-f0-9]{64}$" (toString .toolbox.image)) }}
             {{- fail "executor.toolbox.image must be an image reference pinned by digest (name@sha256:...)" }}
@@ -283,6 +289,33 @@ subjects:
   - kind: ServiceAccount
     name: mainloop-executor
     namespace: {{ $.Values.executor.namespace }}
+{{- end }}
+{{- if .onePasswordWrite.enabled }}
+---
+# onepassword.item_update's card names the OnePasswordItems that take the item: the executor's own
+# account reads them, cluster-wide, and nothing else. (Their spec is an item path; the values are in
+# the Secrets the operator makes, which this does not touch.)
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: {{ .namespace }}-op-consumers
+rules:
+  - apiGroups: ["onepassword.com"]
+    resources: ["onepassworditems"]
+    verbs: ["get", "list"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: {{ .namespace }}-op-consumers
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: {{ .namespace }}-op-consumers
+subjects:
+  - kind: ServiceAccount
+    name: mainloop-executor
+    namespace: {{ .namespace }}
 {{- end }}
 {{- if .kubernetes.enabled }}
 {{- $ns := .namespace }}

@@ -310,7 +310,8 @@ executor:
   # Keys username (mainloop_executor) and password.
   # trunk-ignore(checkov/CKV_SECRET_6): the Secret's name, not a value
   dbSecret: mainloop-executor-db
-  # Key token: a read-only 1Password Service Account token.
+  # Key token: a 1Password Service Account token, read-only, or with write_items on the kubernetes
+  # vault when onePasswordWrite is on (mainloop-executor, the same account, in prod and dev).
   # trunk-ignore(checkov/CKV_SECRET_6): the Secret's name, not a value
   onePasswordSecret: mainloop-executor-1password
   # Namespaces onepassword.item_to_secret may write Secrets in; a Role is rendered in each. Some
@@ -373,6 +374,16 @@ executor:
     # - name: nas-01
     #   address: 192.0.2.20:22
     hosts: []
+  # onepassword.item_create and onepassword.item_update. On, the executor writes items of the
+  # kubernetes vault (generated or public fields, behind approval cards) with the token above, which
+  # then needs write_items on that vault, and reads the cluster's OnePasswordItems (a cluster-wide
+  # get and list of that one resource, to name an item's consumers on the card). guardedItems are
+  # item-title globs it never changes (and never makes, but for a new mainloop-executor-* item);
+  # empty is the default list (mainloop-executor-*, op-gate*, op-connect*, op-credentials*,
+  # onepassword*, 1password*): a name rule, so review it with these values.
+  onePasswordWrite:
+    enabled: false
+    guardedItems: []
   # http.unifi. On, the executor sends one approved request at a time to the UniFi console's
   # Network application at address (IP:port), over HTTPS with a client of its own that accepts only
   # the console's pinned certificate. The credential is the Secret mainloop-executor-unifi, keys

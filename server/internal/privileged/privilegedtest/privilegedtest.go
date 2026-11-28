@@ -4,6 +4,7 @@ package privilegedtest
 import (
 	"context"
 	"fmt"
+	"sort"
 	"sync"
 	"time"
 
@@ -184,4 +185,208 @@ func (o *OnePassword) Value(_ context.Context, want privileged.OPItem) (privileg
 		}
 	}
 	return privileged.OPItem{}, nil, fmt.Errorf("%w: gone", privileged.ErrBadTarget)
+}
+
+// OPWriter is an in-memory privileged.OnePasswordWriter: one vault, kubernetes. It keeps every
+// value it was given, so tests can check that none of them leaks.
+type OPWriter struct {
+	mu    sync.Mutex
+	items map[string]*writtenItem // by item id
+	seq   int
+	// Values is every concealed value written, in order.
+	Values []string
+	// CreateErr fails the next Create (once) after the item was made, as a lost answer does; with
+	// CreateLost the item is made, otherwise it is not.
+	CreateErr  error
+	CreateLost bool
+	Creates    int
+	Updates    int
+}
+
+type writtenItem struct {
+	info    privileged.OPItemInfo
+	values  map[string]string
+	conceal map[string]bool
+}
+
+// NewOPWriter returns an empty vault.
+func NewOPWriter() *OPWriter { return &OPWriter{items: map[string]*writtenItem{}} }
+
+// Seed adds an item with the given public and concealed fields.
+func (o *OPWriter) Seed(title, category string, public, concealed map[string]string) privileged.OPItemInfo {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	return o.add(title, category, nil, public, concealed)
+}
+
+func (o *OPWriter) add(title, category string, tags []string, public, concealed map[string]string) privileged.OPItemInfo {
+	o.seq++
+	it := &writtenItem{values: map[string]string{}, conceal: map[string]bool{}}
+	it.info = privileged.OPItemInfo{
+		VaultID: "vault-kubernetes", VaultTitle: "kubernetes", ItemID: fmt.Sprintf("item-%d", o.seq), ItemTitle: title,
+		Category: category, Version: 1, UpdatedAt: time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC), Tags: tags,
+	}
+	for l, v := range public {
+		it.values[l] = v
+	}
+	for l, v := range concealed {
+		it.values[l], it.conceal[l] = v, true
+	}
+	o.items[it.info.ItemID] = it
+	return it.view()
+}
+
+func (w *writtenItem) view() privileged.OPItemInfo {
+	out := w.info
+	out.Fields, out.Public = nil, map[string]string{}
+	labels := make([]string, 0, len(w.values))
+	for l := range w.values {
+		labels = append(labels, l)
+	}
+	sort.Strings(labels)
+	for _, l := range labels {
+		t := "Text"
+		if w.conceal[l] {
+			t = "Concealed"
+		} else {
+			out.Public[l] = w.values[l]
+		}
+		out.Fields = append(out.Fields, privileged.OPFieldInfo{Title: l, Type: t})
+	}
+	return out
+}
+
+// Edit changes an item behind the executor's back: it bumps the version.
+func (o *OPWriter) Edit(title, label, value string) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	for _, it := range o.items {
+		if it.info.ItemTitle == title {
+			it.values[label] = value
+			it.info.Version++
+		}
+	}
+}
+
+// Value is a field's value, for tests that check what was written.
+func (o *OPWriter) Value(title, label string) (string, bool) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	for _, it := range o.items {
+		if it.info.ItemTitle == title {
+			v, ok := it.values[label]
+			return v, ok
+		}
+	}
+	return "", false
+}
+
+// Concealed says whether a field is stored concealed.
+func (o *OPWriter) Concealed(title, label string) bool {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	for _, it := range o.items {
+		if it.info.ItemTitle == title {
+			return it.conceal[label]
+		}
+	}
+	return false
+}
+
+// Count is the number of items.
+func (o *OPWriter) Count() int {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	return len(o.items)
+}
+
+// Vault implements privileged.OnePasswordWriter.
+func (o *OPWriter) Vault(_ context.Context, vault string) (string, string, error) {
+	if vault != "kubernetes" && vault != "vault-kubernetes" {
+		return "", "", fmt.Errorf("%w: no vault %q", privileged.ErrBadTarget, vault)
+	}
+	return "vault-kubernetes", "kubernetes", nil
+}
+
+// Find implements privileged.OnePasswordWriter.
+func (o *OPWriter) Find(_ context.Context, _, item string) (privileged.OPItemInfo, bool, error) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	var found []*writtenItem
+	for _, it := range o.items {
+		if it.info.ItemID == item || it.info.ItemTitle == item {
+			found = append(found, it)
+		}
+	}
+	switch len(found) {
+	case 0:
+		return privileged.OPItemInfo{VaultID: "vault-kubernetes", VaultTitle: "kubernetes"}, false, nil
+	case 1:
+		return found[0].view(), true, nil
+	}
+	return privileged.OPItemInfo{}, false, fmt.Errorf("%w: %d items are named %q", privileged.ErrBadTarget, len(found), item)
+}
+
+// Create implements privileged.OnePasswordWriter.
+func (o *OPWriter) Create(_ context.Context, _, title, category, _, tag string, fields []privileged.OPFieldValue) (privileged.OPItemInfo, error) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	o.Creates++
+	public, concealed := map[string]string{}, map[string]string{}
+	for _, f := range fields {
+		if f.Concealed {
+			o.Values = append(o.Values, string(f.Value))
+			concealed[f.Label] = string(f.Value)
+		} else {
+			public[f.Label] = string(f.Value)
+		}
+	}
+	if err := o.CreateErr; err != nil && !o.CreateLost {
+		o.CreateErr = nil
+		return privileged.OPItemInfo{}, err
+	}
+	info := o.add(title, category, []string{tag}, public, concealed)
+	if err := o.CreateErr; err != nil {
+		o.CreateErr = nil
+		return privileged.OPItemInfo{}, err
+	}
+	return info, nil
+}
+
+// Update implements privileged.OnePasswordWriter.
+func (o *OPWriter) Update(_ context.Context, want privileged.OPItemInfo, tag string, change privileged.OPChange) (privileged.OPItemInfo, error) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	o.Updates++
+	it, ok := o.items[want.ItemID]
+	if !ok {
+		return privileged.OPItemInfo{}, fmt.Errorf("%w: gone", privileged.ErrBadTarget)
+	}
+	if it.info.Version != want.Version {
+		return privileged.OPItemInfo{}, privileged.ErrTargetChanged
+	}
+	for _, l := range change.Remove {
+		delete(it.values, l)
+		delete(it.conceal, l)
+	}
+	for _, f := range change.Set {
+		if f.Concealed {
+			o.Values = append(o.Values, string(f.Value))
+		}
+		it.values[f.Label], it.conceal[f.Label] = string(f.Value), f.Concealed
+	}
+	it.info.Tags = append(it.info.Tags, tag)
+	it.info.Version++
+	return it.view(), nil
+}
+
+// Consumers is a fixed answer for privileged.OPConsumers.
+type Consumers struct {
+	Names []string
+	Err   error
+}
+
+// Consumers implements privileged.OPConsumers.
+func (c Consumers) Consumers(context.Context, privileged.OPItemInfo) ([]string, error) {
+	return c.Names, c.Err
 }

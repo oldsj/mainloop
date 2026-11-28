@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+	"k8s.io/client-go/dynamic"
 	"k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/rest"
 
@@ -55,6 +56,13 @@ func serveExecutor(ctx context.Context, log *slog.Logger) error {
 		OnePassword: op, Secrets: privileged.KubeSecrets{Client: kube}, SecretNamespaces: cfg.SecretNamespaces,
 		ExecutorNamespace: cfg.Namespace, Cluster: cfg.Cluster,
 	}
+	if cfg.OnePasswordWrite {
+		dyn, err := dynamic.NewForConfig(kc)
+		if err != nil {
+			return fmt.Errorf("executor: dynamic Kubernetes client: %w", err)
+		}
+		svc.OPWrite, svc.OPConsumers, svc.OPGuardedItems = op, privileged.KubeOPConsumers{Client: dyn}, cfg.OnePasswordGuardedItems
+	}
 	if cfg.Kubernetes {
 		clients := privileged.KubeClients{Client: kube, Base: kc, Namespace: cfg.Namespace}
 		svc.Kube = privileged.NewKubeActions(clients)
@@ -97,7 +105,7 @@ func serveExecutor(ctx context.Context, log *slog.Logger) error {
 	log.Info("executor ready", "types", privileged.TypesFor(true), "secret_namespaces", cfg.SecretNamespaces,
 		"toolbox", bool(cfg.Toolbox), "toolbox_image", cfg.ToolboxImage,
 		"kubernetes", bool(cfg.Kubernetes), "namespace", cfg.Namespace, "omni", bool(cfg.Omni), "omni_clusters", cfg.OmniClusters,
-		"ssh_hosts", svc.SSHHosts, "unifi", bool(cfg.UniFi),
+		"ssh_hosts", svc.SSHHosts, "unifi", bool(cfg.UniFi), "onepassword_write", bool(cfg.OnePasswordWrite),
 		"pinned_approval_keys", len(svc.ApprovalKeys), "approvals_mode", string(cfg.ApprovalsMode))
 	t := time.NewTicker(executorEvery)
 	defer t.Stop()
