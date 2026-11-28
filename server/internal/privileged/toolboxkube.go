@@ -8,6 +8,7 @@ import (
 	"os"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -72,6 +73,9 @@ type KubeToolbox struct {
 	// Policies is set when the toolbox takes secrets: each such run has a CiliumNetworkPolicy the
 	// toolbox account makes and deletes.
 	Policies bool
+	// Data are the namespaces whose Postgres and volumes a cluster-reach run never touches, beside
+	// DataNamespace; they go to the proxy sidecar.
+	Data []string
 	// Dynamic makes a secrets run's CiliumNetworkPolicy; replaces minting it (tests).
 	Dynamic dynamic.Interface
 	// AdminCredential, if set, replaces minting the cluster-admin credential of a cluster-reach run
@@ -358,6 +362,7 @@ export KUBECONFIG=` + kubeconfig + `
 				{Name: "MAINLOOP_EXEC_KUBE_CREDS", Value: execKubeCreds},
 				{Name: "MAINLOOP_EXEC_KUBE_OUT", Value: execKubeDir},
 				{Name: "MAINLOOP_EXEC_KUBE_PROTECT", Value: k.Clients.Namespace + "," + k.ns()},
+				{Name: "MAINLOOP_EXEC_KUBE_DATA", Value: strings.Join(DataNamespaces(k.Data), ",")},
 			},
 			SecurityContext: &corev1.SecurityContext{
 				AllowPrivilegeEscalation: &f, ReadOnlyRootFilesystem: &t, RunAsNonRoot: &t, RunAsUser: &uid, RunAsGroup: &uid,

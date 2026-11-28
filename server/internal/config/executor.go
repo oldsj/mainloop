@@ -68,6 +68,11 @@ type Executor struct {
 	OnePasswordWrite           ExactTrue `env:"MAINLOOP_EXECUTOR_OP_WRITE_ENABLED"`
 	OnePasswordGuardedItemList string    `env:"MAINLOOP_EXECUTOR_OP_WRITE_GUARDED_ITEMS"`
 	OnePasswordGuardedItems    []string  `env:"-"`
+	// DataNamespaceList are namespaces (comma-separated) beside prod Mainloop's own (`mainloop`,
+	// always guarded) whose Postgres and volumes no kubectl or command.exec run execs into,
+	// port-forwards to or deletes.
+	DataNamespaceList string   `env:"MAINLOOP_EXECUTOR_DATA_NAMESPACES"`
+	DataNamespaces    []string `env:"-"`
 	// Toolbox turns on command.exec: scripts run in pods of ToolboxImage (pinned by digest) in
 	// ToolboxNamespace, through the executor's toolbox account.
 	Toolbox            ExactTrue `env:"MAINLOOP_EXECUTOR_TOOLBOX_ENABLED"`
@@ -85,6 +90,23 @@ type Executor struct {
 	ToolboxGuardedItemList string    `env:"MAINLOOP_EXECUTOR_TOOLBOX_GUARDED_ITEMS"`
 	ToolboxGuardedItems    []string  `env:"-"`
 	ToolboxPullSecretSet   []string  `env:"-"`
+}
+
+// parseNamespaces reads a comma-separated list of namespace names.
+func parseNamespaces(name, list string) ([]string, []error) {
+	var out []string
+	var errs []error
+	for _, ns := range strings.Split(list, ",") {
+		if ns = strings.TrimSpace(ns); ns == "" {
+			continue
+		}
+		if !dnsLabel.MatchString(ns) {
+			errs = append(errs, fmt.Errorf("%s: %q is not a namespace name", name, ns))
+			continue
+		}
+		out = append(out, ns)
+	}
+	return out, errs
 }
 
 // guardedItemRE is a glob over an item's title.
@@ -142,6 +164,9 @@ func ParseExecutor(vars map[string]string) (*Executor, error) {
 		}
 		e.SecretNamespaces = append(e.SecretNamespaces, ns)
 	}
+	var derrs []error
+	e.DataNamespaces, derrs = parseNamespaces("MAINLOOP_EXECUTOR_DATA_NAMESPACES", e.DataNamespaceList)
+	errs = append(errs, derrs...)
 	e.Namespace, e.Cluster = strings.TrimSpace(e.Namespace), strings.TrimSpace(e.Cluster)
 	if bool(e.Kubernetes) && !dnsLabel.MatchString(e.Namespace) {
 		errs = append(errs, errors.New("MAINLOOP_EXECUTOR_NAMESPACE must be the executor's namespace when MAINLOOP_EXECUTOR_KUBERNETES_ENABLED is true"))
@@ -269,6 +294,9 @@ type ExecKubeProxy struct {
 	Out         string   `env:"MAINLOOP_EXEC_KUBE_OUT" envDefault:"/run/kube"`
 	ProtectList string   `env:"MAINLOOP_EXEC_KUBE_PROTECT"`
 	Protect     []string `env:"-"`
+	// DataList are the namespaces whose Postgres and volumes no request touches, beside `mainloop`.
+	DataList string   `env:"MAINLOOP_EXEC_KUBE_DATA"`
+	Data     []string `env:"-"`
 }
 
 // LoadExecKubeProxy reads and validates the sidecar's settings from the process environment.
@@ -295,6 +323,9 @@ func ParseExecKubeProxy(vars map[string]string) (*ExecKubeProxy, error) {
 		}
 		p.Protect = append(p.Protect, ns)
 	}
+	var derrs []error
+	p.Data, derrs = parseNamespaces("MAINLOOP_EXEC_KUBE_DATA", p.DataList)
+	errs = append(errs, derrs...)
 	if len(p.Protect) == 0 {
 		errs = append(errs, errors.New("MAINLOOP_EXEC_KUBE_PROTECT must name the executor's and the toolbox's namespaces"))
 	}

@@ -81,7 +81,7 @@ func startProxy(t *testing.T, api *recorder, preflight bool) (*kubeProxy, string
 	t.Helper()
 	cfg := api.config()
 	cfg.BearerToken = proxyRealToken
-	p, err := newKubeProxy(cfg, proxyOwnNS, preflight)
+	p, err := newKubeProxy(cfg, proxyOwnNS, preflight, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

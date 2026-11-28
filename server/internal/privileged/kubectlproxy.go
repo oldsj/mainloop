@@ -53,10 +53,13 @@ type kubeProxy struct {
 	// portForward lets a port-forward stream through beside exec: a toolbox run reaches an
 	// in-cluster Service (a database) that way.
 	portForward bool
-	preflight   bool
-	runToken    string
-	token       string
-	proxy       *httputil.ReverseProxy
+	// data are the namespaces whose Postgres and volumes no command may exec into, port-forward
+	// to or delete (see refuseData); always includes DataNamespace.
+	data      []string
+	preflight bool
+	runToken  string
+	token     string
+	proxy     *httputil.ReverseProxy
 	// tls serves a certificate made for this run (kubectl sends no token over plain HTTP); caPEM
 	// is that certificate, for kubectl's kubeconfig.
 	tls   *tls.Config
@@ -87,13 +90,28 @@ func loopbackCert() (tls.Certificate, []byte, error) {
 	return tls.Certificate{Certificate: [][]byte{der}, PrivateKey: key}, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}), nil
 }
 
-func newKubeProxy(cfg *rest.Config, own string, preflight bool) (*kubeProxy, error) {
-	return newKubeProxyFor(cfg, own, preflight, nil, false)
+func newKubeProxy(cfg *rest.Config, own string, preflight bool, data []string) (*kubeProxy, error) {
+	return newKubeProxyFor(cfg, own, preflight, nil, false, data)
+}
+
+// DataNamespace is prod Mainloop's namespace: its CloudNativePG cluster and their volumes hold the
+// product's state. Every proxy guards it, whatever the executor is configured with.
+const DataNamespace = "mainloop"
+
+// DataNamespaces is DataNamespace and the extra namespaces named, once each.
+func DataNamespaces(extra []string) []string {
+	out := []string{DataNamespace}
+	for _, ns := range extra {
+		if ns != "" && !slices.Contains(out, ns) {
+			out = append(out, ns)
+		}
+	}
+	return out
 }
 
 // newKubeProxyFor is newKubeProxy with more protected namespaces and, if portForward, the
-// port-forward stream.
-func newKubeProxyFor(cfg *rest.Config, own string, preflight bool, protected []string, portForward bool) (*kubeProxy, error) {
+// port-forward stream. data are guarded namespaces beside DataNamespace.
+func newKubeProxyFor(cfg *rest.Config, own string, preflight bool, protected []string, portForward bool, data []string) (*kubeProxy, error) {
 	target, err := url.Parse(cfg.Host)
 	if err != nil || target.Host == "" {
 		return nil, fmt.Errorf("kubectl proxy: API server address %q: %w", cfg.Host, err)
@@ -115,7 +133,7 @@ func newKubeProxyFor(cfg *rest.Config, own string, preflight bool, protected []s
 	if err != nil {
 		return nil, fmt.Errorf("kubectl proxy: certificate: %w", err)
 	}
-	p := &kubeProxy{own: own, protected: protected, portForward: portForward, preflight: preflight, runToken: hex.EncodeToString(b), token: cfg.BearerToken,
+	p := &kubeProxy{own: own, protected: protected, portForward: portForward, data: DataNamespaces(data), preflight: preflight, runToken: hex.EncodeToString(b), token: cfg.BearerToken,
 		tls: &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS12}, caPEM: certPEM}
 	p.proxy = &httputil.ReverseProxy{
 		Rewrite: func(pr *httputil.ProxyRequest) {
@@ -226,6 +244,9 @@ func (p *kubeProxy) refuse(r *http.Request) string {
 		return ""
 	}
 	write := !reads(r.Method)
+	if why := p.refuseData(r, a, write, upgrade); why != "" {
+		return why
+	}
 	switch {
 	case a.namespace == p.own || a.resource == "namespaces" && a.name == p.own && !a.namespacedCollections:
 		return "the executor's own namespace"
@@ -243,6 +264,29 @@ func (p *kubeProxy) refuse(r *http.Request) string {
 		return "the executor's own roles and bindings"
 	case upgrade && a.sub != "exec" && (!p.portForward || a.sub != "portforward"):
 		return "a stream other than exec"
+	}
+	return ""
+}
+
+// refuseData guards the data namespaces: Postgres must never be lost. In them no request execs,
+// attaches, port-forwards or opens any stream, and none writes (including deletes) a Pod, a
+// PersistentVolumeClaim or a CloudNativePG or Barman object (the cluster, its backups and poolers);
+// the namespace itself is not written either. Cluster-wide, no PersistentVolume is deleted, since a
+// volume's namespace is not in its path. Reads, logs included, pass.
+func (p *kubeProxy) refuseData(r *http.Request, a apiPath, write, upgrade bool) string {
+	const why = "prod Mainloop's database namespace: its Postgres and volumes are never exec'd into, port-forwarded to, changed or deleted"
+	data := DataNamespaces(p.data)
+	inData := slices.Contains(data, a.namespace)
+	switch {
+	case inData && upgrade,
+		inData && a.resource == "pods" && (write || a.sub == "exec" || a.sub == "attach" || a.sub == "portforward"),
+		inData && a.group == "" && a.resource == "persistentvolumeclaims" && write,
+		inData && (a.group == "cnpg.io" || strings.HasSuffix(a.group, ".cnpg.io")) && write,
+		a.group == "" && a.resource == "namespaces" && slices.Contains(data, a.name) && write,
+		// The namespace's own subresources parse as a resource of the namespace: /namespaces/x/finalize.
+		inData && a.group == "" && (a.resource == "finalize" || a.resource == "status") && write,
+		a.group == "" && a.resource == "persistentvolumes" && r.Method == http.MethodDelete:
+		return why
 	}
 	return ""
 }

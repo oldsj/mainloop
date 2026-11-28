@@ -66,7 +66,7 @@ func serveExecutor(ctx context.Context, log *slog.Logger) error {
 	if cfg.Kubernetes {
 		clients := privileged.KubeClients{Client: kube, Base: kc, Namespace: cfg.Namespace}
 		svc.Kube = privileged.NewKubeActions(clients)
-		svc.Kubectl = privileged.ExecKubectl{Clients: clients, Dir: os.TempDir()}
+		svc.Kubectl = privileged.ExecKubectl{Clients: clients, Dir: os.TempDir(), Data: cfg.DataNamespaces}
 	}
 	if cfg.Omni {
 		key, err := privileged.DecodeOmniKey(cfg.OmniKey.Reveal())
@@ -96,7 +96,7 @@ func serveExecutor(ctx context.Context, log *slog.Logger) error {
 	}
 	if cfg.Toolbox {
 		clients := privileged.KubeClients{Client: kube, Base: kc, Namespace: cfg.Namespace}
-		svc.Toolbox = &privileged.KubeToolbox{Clients: clients, Namespace: cfg.ToolboxNamespace, PullSecrets: cfg.ToolboxPullSecretSet, Policies: bool(cfg.ToolboxSecrets)}
+		svc.Toolbox = &privileged.KubeToolbox{Clients: clients, Namespace: cfg.ToolboxNamespace, PullSecrets: cfg.ToolboxPullSecretSet, Policies: bool(cfg.ToolboxSecrets), Data: cfg.DataNamespaces}
 		svc.ToolboxImage = cfg.ToolboxImage
 		svc.ToolboxProxyImage = cfg.ToolboxProxyImage
 		svc.ToolboxSecrets, svc.ToolboxGuardedItems = bool(cfg.ToolboxSecrets), cfg.ToolboxGuardedItems

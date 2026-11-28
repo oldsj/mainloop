@@ -89,6 +89,10 @@ func TestExecKubeProxyRun(t *testing.T) {
 		"toolbox":       func() error { _, err := cs.CoreV1().Pods("mainloop-toolbox").List(ctx, metaList); return err },
 		"toolbox ns":    func() error { _, err := cs.CoreV1().Namespaces().Get(ctx, "mainloop-toolbox", metaGet); return err },
 		"toolbox write": func() error { return cs.CoreV1().Pods("mainloop-toolbox").Delete(ctx, "exec-x", metaDelete) },
+		"postgres pod":  func() error { return cs.CoreV1().Pods("mainloop").Delete(ctx, "main-db-1", metaDelete) },
+		"postgres pvc": func() error {
+			return cs.CoreV1().PersistentVolumeClaims("mainloop").Delete(ctx, "main-db-1", metaDelete)
+		},
 	} {
 		err := call()
 		if err == nil || !strings.Contains(err.Error(), "refused by the executor") {
@@ -111,11 +115,14 @@ func TestExecKubeProxyRun(t *testing.T) {
 		t.Fatalf("wrong token: %v", resp.StatusCode)
 	}
 	for _, r := range api.all() {
+		if r.method == http.MethodDelete {
+			t.Errorf("a delete reached the API server: %s", r.path)
+		}
 		if strings.Contains(r.path, "secrets") || strings.Contains(r.path, "mainloop-toolbox") || strings.Contains(r.path, proxyOwnNS) {
 			t.Errorf("the API server saw %s", r.path)
 		}
 	}
-	// A port-forward stream reaches the API server; exec-only (kubectl's proxy) refuses it.
+	// A port-forward stream reaches the API server (but not to prod Mainloop's Postgres); exec-only (kubectl's proxy) refuses it.
 	pf := httptest.NewRequestWithContext(ctx, http.MethodPost, "/api/v1/namespaces/widgets/pods/db-0/portforward", nil)
 	pf.Header.Set("Upgrade", "SPDY/3.1")
 	pf.Header.Set("Connection", "Upgrade")
@@ -124,6 +131,12 @@ func TestExecKubeProxyRun(t *testing.T) {
 	}
 	if why := (&kubeProxy{own: proxyOwnNS}).refuse(pf); why == "" {
 		t.Error("kubectl's proxy lets port-forward through")
+	}
+	pg := httptest.NewRequestWithContext(ctx, http.MethodPost, "/api/v1/namespaces/mainloop/pods/main-db-1/portforward", nil)
+	pg.Header.Set("Upgrade", "SPDY/3.1")
+	pg.Header.Set("Connection", "Upgrade")
+	if why := (&kubeProxy{own: proxyOwnNS, portForward: true}).refuse(pg); why == "" {
+		t.Error("run mode lets port-forward reach prod's Postgres")
 	}
 	attach := httptest.NewRequestWithContext(ctx, http.MethodPost, "/api/v1/namespaces/widgets/pods/db-0/attach", nil)
 	attach.Header.Set("Upgrade", "SPDY/3.1")

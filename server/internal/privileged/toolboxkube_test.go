@@ -255,7 +255,7 @@ func TestKubeToolboxClusterPod(t *testing.T) {
 	for _, e := range side.Env {
 		env[e.Name] = e.Value
 	}
-	if env["MAINLOOP_EXEC_KUBE_PROTECT"] != "mainloop-executor,mainloop-toolbox" || env["MAINLOOP_EXEC_KUBE_CREDS"] != "/run/exec-kube" {
+	if env["MAINLOOP_EXEC_KUBE_PROTECT"] != "mainloop-executor,mainloop-toolbox" || env["MAINLOOP_EXEC_KUBE_CREDS"] != "/run/exec-kube" || env["MAINLOOP_EXEC_KUBE_DATA"] != "mainloop" {
 		t.Errorf("sidecar env = %v", env)
 	}
 	sc := side.SecurityContext
