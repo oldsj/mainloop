@@ -1,0 +1,222 @@
+name: iOS release
+
+# Archives the iPhone app and uploads it to TestFlight. See ios/README.md#release.
+#
+# Public repository: GitHub-hosted runners only, never self-hosted. This workflow never runs on a
+# pull request, so a fork never reaches a secret. The one job runs in the `testflight` environment,
+# which holds the secrets and is set to require approval, so every upload waits for the owner.
+#
+# Signing: an App Store Connect API key with `-allowProvisioningUpdates`. Xcode creates and
+# downloads the cloud-managed distribution certificate and profile itself, so no certificate,
+# profile or keychain item is stored in the repository, in a secret, or on the runner.
+#
+# Secrets (environment `testflight`): ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8, APPLE_TEAM_ID.
+# Variables (same environment, not secret): MAINLOOP_BUNDLE_ID, MAINLOOP_ORIGIN,
+# MAINLOOP_OIDC_ISSUER, MAINLOOP_OIDC_CLIENT_ID.
+# Without all of them the run fails in its first step; it never finishes green without an upload.
+
+on:
+  workflow_dispatch: {}
+  push:
+    tags: [ios-v*]
+
+permissions:
+  contents: read
+
+# One upload at a time; a queued run waits rather than cancelling one that is uploading.
+concurrency:
+  group: ios-release
+  cancel-in-progress: false
+
+jobs:
+  testflight:
+    name: Archive and upload to TestFlight
+    runs-on: xcode-27
+    timeout-minutes: 60
+    environment: testflight
+    env:
+      XCODEGEN_VERSION: 2.48.0
+      XCODEGEN_SHA256: 620c9f0dc10849f94728ab5df52d225ebab8187439dd6fee1925e59e80dff892
+    steps:
+      - name: Check the ref, the secrets and the variables
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          MAINLOOP_BUNDLE_ID: ${{ vars.MAINLOOP_BUNDLE_ID }}
+          MAINLOOP_ORIGIN: ${{ vars.MAINLOOP_ORIGIN }}
+          MAINLOOP_OIDC_ISSUER: ${{ vars.MAINLOOP_OIDC_ISSUER }}
+          MAINLOOP_OIDC_CLIENT_ID: ${{ vars.MAINLOOP_OIDC_CLIENT_ID }}
+        run: |
+          fail() { echo "::error title=TestFlight upload not configured::$1"; exit 1; }
+
+          case "${GITHUB_REF}" in
+            refs/heads/main | refs/tags/ios-v*) ;;
+            *) fail "Run this from main or an ios-v* tag, not ${GITHUB_REF}." ;;
+          esac
+
+          missing=()
+          for name in ASC_KEY_ID ASC_ISSUER_ID ASC_KEY_P8 APPLE_TEAM_ID; do
+            [[ -n ${!name} ]] || missing+=("secret ${name}")
+          done
+          for name in MAINLOOP_BUNDLE_ID MAINLOOP_ORIGIN MAINLOOP_OIDC_ISSUER MAINLOOP_OIDC_CLIENT_ID; do
+            [[ -n ${!name} ]] || missing+=("variable ${name}")
+          done
+          if ((${#missing[@]})); then
+            fail "Missing in the testflight environment: ${missing[*]}. Nothing was built or uploaded. See ios/README.md#release."
+          fi
+
+          # Values land in an xcconfig and on command lines: accept only their own shape.
+          check() { [[ $2 =~ $3 ]] || fail "$1 does not look right."; }
+          check ASC_KEY_ID "${ASC_KEY_ID}" '^[A-Z0-9]{10}$'
+          check ASC_ISSUER_ID "${ASC_ISSUER_ID}" '^[0-9a-fA-F-]{36}$'
+          check APPLE_TEAM_ID "${APPLE_TEAM_ID}" '^[A-Z0-9]{10}$'
+          check MAINLOOP_BUNDLE_ID "${MAINLOOP_BUNDLE_ID}" '^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?$'
+          check MAINLOOP_ORIGIN "${MAINLOOP_ORIGIN}" '^https://[A-Za-z0-9.-]+(:[0-9]+)?$'
+          check MAINLOOP_OIDC_ISSUER "${MAINLOOP_OIDC_ISSUER}" '^https://[A-Za-z0-9._:/-]+$'
+          check MAINLOOP_OIDC_CLIENT_ID "${MAINLOOP_OIDC_CLIENT_ID}" '^[A-Za-z0-9._-]+$'
+          case "${ASC_KEY_P8}" in
+            *"-----BEGIN PRIVATE KEY-----"*"-----END PRIVATE KEY-----"*) ;;
+            *) fail "ASC_KEY_P8 is not the contents of an App Store Connect .p8 file." ;;
+          esac
+          if [[ ${GITHUB_REF} == refs/tags/ios-v* ]]; then
+            version=${GITHUB_REF_NAME#ios-v}
+          else
+            version= # a manual run keeps the version in ios/project.yml
+          fi
+          [[ -z ${version} || ${version} =~ ^[0-9]+(\.[0-9]+){1,2}$ ]] ||
+            fail "The version must be like 1.2 or 1.2.3, not ${version}."
+
+          # Keep the identifiers out of the log, too.
+          echo "::add-mask::${ASC_KEY_ID}"
+          echo "::add-mask::${ASC_ISSUER_ID}"
+          echo "::add-mask::${APPLE_TEAM_ID}"
+          echo "MARKETING_VERSION_OVERRIDE=${version}" >> "$GITHUB_ENV"
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Check that the commit is on main
+        run: |
+          if ! git merge-base --is-ancestor HEAD origin/main; then
+            echo "::error title=Not on main::${GITHUB_SHA} is not on main. TestFlight builds come from main only."
+            exit 1
+          fi
+
+      - name: Install XcodeGen (pinned, checksum verified)
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/xcodegen.zip" \
+            "https://github.com/yonaskolb/XcodeGen/releases/download/${XCODEGEN_VERSION}/xcodegen.zip"
+          echo "${XCODEGEN_SHA256}  $RUNNER_TEMP/xcodegen.zip" | shasum -a 256 -c -
+          unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP/xcodegen"
+          echo "$RUNNER_TEMP/xcodegen/xcodegen/bin" >> "$GITHUB_PATH"
+
+      - name: Write the build configuration and the API key
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          MAINLOOP_BUNDLE_ID: ${{ vars.MAINLOOP_BUNDLE_ID }}
+          MAINLOOP_ORIGIN: ${{ vars.MAINLOOP_ORIGIN }}
+          MAINLOOP_OIDC_ISSUER: ${{ vars.MAINLOOP_OIDC_ISSUER }}
+          MAINLOOP_OIDC_CLIENT_ID: ${{ vars.MAINLOOP_OIDC_CLIENT_ID }}
+        run: |
+          set -euo pipefail
+          umask 077
+          # xcconfig reads `//` as a comment: escape it as `/$()/`.
+          # shellcheck disable=SC2016,SC2001
+          escape() { sed 's|//|/$()/|g' <<<"$1"; }
+          cat > ios/Config/Local.xcconfig <<EOF
+          DEVELOPMENT_TEAM = ${APPLE_TEAM_ID}
+          MAINLOOP_BUNDLE_ID = ${MAINLOOP_BUNDLE_ID}
+          MAINLOOP_ORIGIN = $(escape "${MAINLOOP_ORIGIN}")
+          MAINLOOP_OIDC_ISSUER = $(escape "${MAINLOOP_OIDC_ISSUER}")
+          MAINLOOP_OIDC_CLIENT_ID = ${MAINLOOP_OIDC_CLIENT_ID}
+          EOF
+          mkdir -p "$RUNNER_TEMP/asc"
+          printf '%s\n' "${ASC_KEY_P8}" > "$RUNNER_TEMP/asc/AuthKey_${ASC_KEY_ID}.p8"
+
+      - name: Archive
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          BUILD_NUMBER: ${{ github.run_number }}
+        working-directory: ios
+        run: |
+          set -euo pipefail
+          xcodebuild -version
+          xcodegen generate
+          overrides=("CURRENT_PROJECT_VERSION=${BUILD_NUMBER}")
+          [[ -z ${MARKETING_VERSION_OVERRIDE} ]] || overrides+=("MARKETING_VERSION=${MARKETING_VERSION_OVERRIDE}")
+          xcodebuild archive -project Mainloop.xcodeproj -scheme Mainloop -configuration Release \
+            -destination 'generic/platform=iOS' -archivePath build/Mainloop.xcarchive \
+            -derivedDataPath build/DerivedData \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$RUNNER_TEMP/asc/AuthKey_${ASC_KEY_ID}.p8" \
+            -authenticationKeyID "${ASC_KEY_ID}" \
+            -authenticationKeyIssuerID "${ASC_ISSUER_ID}" \
+            "${overrides[@]}"
+
+      - name: Check the archive
+        working-directory: ios
+        env:
+          MAINLOOP_BUNDLE_ID: ${{ vars.MAINLOOP_BUNDLE_ID }}
+          BUILD_NUMBER: ${{ github.run_number }}
+        run: |
+          set -euo pipefail
+          plist=build/Mainloop.xcarchive/Products/Applications/Mainloop.app/Info.plist
+          read_key() { /usr/libexec/PlistBuddy -c "Print :$1" "${plist}"; }
+          [[ $(read_key CFBundleIdentifier) == "${MAINLOOP_BUNDLE_ID}" ]] || { echo "::error::The archive's bundle ID is not ${MAINLOOP_BUNDLE_ID}."; exit 1; }
+          [[ $(read_key CFBundleVersion) == "${BUILD_NUMBER}" ]] || { echo "::error::The archive's build number is not ${BUILD_NUMBER}."; exit 1; }
+          [[ $(read_key MainloopAPNsEnvironment) == production ]] || { echo "::error::The archive does not use the production APNs environment."; exit 1; }
+          echo "Archived $(read_key CFBundleIdentifier) $(read_key CFBundleShortVersionString) ($(read_key CFBundleVersion))."
+
+      - name: Export and upload to App Store Connect
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        working-directory: ios
+        run: |
+          set -euo pipefail
+          # destination=upload sends the signed build to App Store Connect from this step, with the
+          # same API key; a failed upload fails the step. The build number is ours, not Xcode's.
+          cat > build/ExportOptions.plist <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>upload</string>
+            <key>teamID</key><string>${APPLE_TEAM_ID}</string>
+            <key>signingStyle</key><string>automatic</string>
+            <key>uploadSymbols</key><true/>
+            <key>manageAppVersionAndBuildNumber</key><false/>
+          </dict>
+          </plist>
+          EOF
+          xcodebuild -exportArchive -archivePath build/Mainloop.xcarchive \
+            -exportOptionsPlist build/ExportOptions.plist -exportPath build/export \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$RUNNER_TEMP/asc/AuthKey_${ASC_KEY_ID}.p8" \
+            -authenticationKeyID "${ASC_KEY_ID}" \
+            -authenticationKeyIssuerID "${ASC_ISSUER_ID}"
+
+      - name: Summary
+        if: success()
+        env:
+          BUILD_NUMBER: ${{ github.run_number }}
+        run: |
+          {
+            echo "### Uploaded to TestFlight"
+            echo
+            echo "Build ${BUILD_NUMBER} of ${GITHUB_SHA::8} (${GITHUB_REF_NAME}). It shows in TestFlight after Apple finishes processing it, usually within 15 minutes."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Remove the key and the local configuration
+        if: always()
+        run: |
+          rm -rf "$RUNNER_TEMP/asc" ios/Config/Local.xcconfig ios/build/ExportOptions.plist

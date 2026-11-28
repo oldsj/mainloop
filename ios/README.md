@@ -102,35 +102,42 @@ in November 2026). Check it again before submitting.
 --display=<name>` writes a display at its native size; `simctl io <device> enumerate` names the
   displays.
 
-## Release (proposed, not built)
+## Release
 
-There is no TestFlight or App Store pipeline yet. The proposal:
+`.github/workflows/ios-release.yml` archives the app and uploads it to TestFlight. Written, not yet
+run: the first upload is the proof, and this section changes with what it shows.
 
-- **A separate workflow,** `ios-release.yml`, run by hand (`workflow_dispatch`) or on a tag
-  `ios-v*` from `main`. Never on a pull request: this is a public repository, and a pull
+- **Triggers:** `workflow_dispatch` (the version in `project.yml`) and a pushed tag
+  `ios-v<version>`, such as `ios-v0.2.0`, which sets the version. Both must be on `main`; the
+  workflow refuses anything else. Never on a pull request: this is a public repository, and a pull
   request's workflow must never reach a signing secret.
-- **GitHub-hosted** `xcode-27` runner, as for CI. The job runs in a GitHub environment,
-  `app-store`, that requires James's approval and allows only `main` and `ios-v*` tags.
+- **GitHub-hosted runner** (`xcode-27`), as for CI. Never self-hosted.
+- **Approval:** the job runs in the GitHub environment `testflight`, which holds the secrets and is
+  set to require the owner's approval, so every upload waits for it.
 - **Signing without certificates in the tree:** an App Store Connect API key (App Manager role)
-  lets `xcodebuild -allowProvisioningUpdates -authenticationKeyPath …` use cloud-managed
-  certificates and profiles, so no `.p12` or profile is stored anywhere. Then `xcodebuild
--exportArchive` and upload with the same key (`xcrun altool --upload-package` or the App Store
-  Connect API).
-- **Secrets from 1Password:** James creates the items in a vault of their own, for example `mainloop-ios-release`:
-  - the API key (`.p8`, key ID, issuer ID);
-  - the team ID, bundle ID, Mainloop origin, Pocket ID issuer and client.
+  with `xcodebuild -allowProvisioningUpdates -authenticationKeyPath/-ID/-IssuerID`. Xcode creates
+  and uses the cloud-managed distribution certificate and profile itself, so no certificate,
+  profile or keychain exists in the repository or in a secret. The key is written to the runner's
+  temporary directory and deleted when the job ends. If Apple refuses cloud signing to that role
+  ("Cloud signing permission error"), create the key with the Admin role instead.
+- **Upload:** `xcodebuild -exportArchive` with `destination: upload` sends the build to App Store
+  Connect with the same key. A failed upload fails the job.
+- **Build number:** the run number (`github.run_number`), so every upload is unique. Re-running a
+  failed run keeps its number: start a new run after a build was uploaded.
+- **Configuration:** the bundle ID, team ID, Mainloop origin and Pocket ID issuer and client are
+  written to `Config/Local.xcconfig` for the job (nothing is committed). The build is `Release`,
+  so `MAINLOOP_APNS_ENVIRONMENT` is `production`.
+- **Fails fast:** a missing or malformed secret or variable fails the first step with the list of
+  what is missing; the workflow cannot finish green without an upload.
 
-  A read-only 1Password service account for that vault is the environment's only GitHub secret.
-  `1password/load-secrets-action` (pinned by SHA) loads the items into the job, which writes
-  `Config/Local.xcconfig` and the key to a temporary file and deletes both at the end. Nothing is
-  echoed. The release build sets `MAINLOOP_APNS_ENVIRONMENT=production`.
+| Where                              | Name                                                                                       |
+| ---------------------------------- | ------------------------------------------------------------------------------------------ |
+| `testflight` secrets               | `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_P8` (the file's contents), `APPLE_TEAM_ID`         |
+| `testflight` variables (no secret) | `MAINLOOP_BUNDLE_ID`, `MAINLOOP_ORIGIN`, `MAINLOOP_OIDC_ISSUER`, `MAINLOOP_OIDC_CLIENT_ID` |
 
-- **Build number:** the run number, so every upload is unique. The version comes from the tag.
-- **Screenshots** stay a manual upload until the screens settle. `fastlane deliver` or the App
-  Store Connect API could upload them later.
-
-Before the first run, James needs: an App ID with Push Notifications and Time Sensitive
-Notifications, an App Store Connect app record, the API key, and the 1Password items above.
+Before the first run: an App ID with Push Notifications and Time Sensitive Notifications, an App
+Store Connect app record for the same bundle ID, and the API key. The server's APNs key is separate
+(see [Notifications](#notifications)). Screenshots stay a manual upload until the screens settle.
 
 ## Rules
 

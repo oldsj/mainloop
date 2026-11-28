@@ -157,7 +157,8 @@ Through APNs (the server side is in [push notifications](push-notifications.md))
 These are planned (see the iOS plan in the pull request that added `ios/`). None is live:
 
 - through the admin gateway once its login lands (see [devices](devices.md), "Through the gateway");
-- Approve and Deny as notification actions.
+- Approve and Deny as notification actions;
+- a TestFlight upload that has run: the pipeline (`.github/workflows/ios-release.yml`, [iOS README](../../ios/README.md#release)) is written, and no build has reached TestFlight.
 
 ## Not proven
 
