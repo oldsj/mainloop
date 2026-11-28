@@ -7,6 +7,7 @@ import { messageTime } from '@/lib/time';
 import { parseChildReport } from './childReport';
 import { DeliveryNotice } from './DeliveryNotice';
 import { imageDataUrl } from './imageLimits';
+import { MessageFiles } from './MessageFiles';
 
 export const STOPPED_NOTE = 'This turn was stopped before it finished.';
 
@@ -125,6 +126,7 @@ export function MessageBubble({
               ))}
             </div>
           ) : null}
+          <MessageFiles message={message} />
           {stopped ? (
             <p className="mt-sm text-muted-foreground text-body" data-testid="turn-stopped-note">
               {STOPPED_NOTE}

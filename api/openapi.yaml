@@ -4789,6 +4789,112 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
+  /sessions/{session_id}/files:
+    post:
+      tags:
+        - sessions
+      summary: Upload Session File
+      description: >-
+        Upload a file (PDF, text, CSV, Markdown or JSON, up to 10 MiB) to attach to the next message
+        sent to this session, the main session included, with `file_ids` on POST /chat or POST
+        /sessions/{session_id}/message. An upload nothing claims is dropped after a day. A session
+        holds at most 10 unclaimed uploads at once.
+      operationId: uploadSessionFile
+      parameters:
+        - name: session_id
+          in: path
+          required: true
+          schema:
+            type: string
+            title: Session Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SessionFileUpload'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SessionFileRef'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPError'
+        '404':
+          description: Not Found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPError'
+        '413':
+          description: Request Entity Too Large
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPError'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /sessions/{session_id}/files/{file_id}:
+    get:
+      tags:
+        - sessions
+      summary: Get Session File
+      description: >-
+        A file attached to a message of this session, or shared by its agent with `share_file`, with
+        its bytes. The client saves it as a download.
+      operationId: getSessionFile
+      parameters:
+        - name: session_id
+          in: path
+          required: true
+          schema:
+            type: string
+            title: Session Id
+        - name: file_id
+          in: path
+          required: true
+          schema:
+            type: string
+            title: File Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SessionFileContent'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPError'
+        '404':
+          description: Not Found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPError'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
   /sessions/{session_id}/model:
     post:
       tags:
@@ -7416,6 +7522,120 @@ components:
         - size_bytes
       title: ChatImageUploadResponse
       description: Response model for an uploaded chat image.
+    SessionFileMediaType:
+      type: string
+      enum:
+        - application/pdf
+        - text/plain
+        - text/csv
+        - text/markdown
+        - application/json
+      title: SessionFileMediaType
+      description: The content types a chat file may have, in both directions.
+    SessionFileUpload:
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+          title: Name
+          description: >-
+            The file name, shown to the owner and the agent. No path separators or control
+            characters.
+        media_type:
+          $ref: '#/components/schemas/SessionFileMediaType'
+        data:
+          type: string
+          format: byte
+          title: Data
+          description: Base64-encoded file bytes, at most 10 MiB decoded.
+      type: object
+      required:
+        - name
+        - media_type
+        - data
+      title: SessionFileUpload
+      description: Request model for uploading a file to attach to the next message of a session.
+    SessionFileRef:
+      properties:
+        id:
+          type: string
+          title: Id
+          description: The uploaded file's id, attached to a message with `file_ids`.
+        name:
+          type: string
+          title: Name
+        media_type:
+          $ref: '#/components/schemas/SessionFileMediaType'
+        size_bytes:
+          type: integer
+          title: Size Bytes
+      type: object
+      required:
+        - id
+        - name
+        - media_type
+        - size_bytes
+      title: SessionFileRef
+      description: Response model for an uploaded session file.
+    SessionFileContent:
+      properties:
+        id:
+          type: string
+          title: Id
+        name:
+          type: string
+          title: Name
+        media_type:
+          $ref: '#/components/schemas/SessionFileMediaType'
+        size_bytes:
+          type: integer
+          title: Size Bytes
+        data:
+          type: string
+          format: byte
+          title: Data
+          description: Base64-encoded file bytes.
+      type: object
+      required:
+        - id
+        - name
+        - media_type
+        - size_bytes
+        - data
+      title: SessionFileContent
+      description: A session file with its bytes.
+    MessageFile:
+      properties:
+        id:
+          type: string
+          title: Id
+        name:
+          type: string
+          title: Name
+        media_type:
+          $ref: '#/components/schemas/SessionFileMediaType'
+        size_bytes:
+          type: integer
+          title: Size Bytes
+        direction:
+          type: string
+          enum:
+            - to_agent
+            - to_owner
+          title: Direction
+          description: >-
+            `to_agent` for a file the owner attached to the message, `to_owner` for one the agent
+            shared with `share_file`.
+      type: object
+      required:
+        - id
+        - name
+        - media_type
+        - size_bytes
+        - direction
+      title: MessageFile
+      description: A file attached to a chat message, without its bytes. Fetch them with GET /sessions/{session_id}/files/{file_id}.
     ChatMessageImage:
       properties:
         id:
@@ -7455,7 +7675,15 @@ components:
           title: Image Ids
           description: >-
             IDs of images uploaded with POST /chat/images (still unattached) to attach to this
-            message, in order. The message may be empty when at least one image is given.
+            message, in order. The message may be empty when at least one image or file is given.
+        file_ids:
+          items:
+            type: string
+          type: array
+          title: File Ids
+          description: >-
+            IDs of files uploaded with POST /sessions/{session_id}/files to the main session (still
+            unattached) to attach to this message, in order. At most 5.
       type: object
       required:
         - message
@@ -8492,6 +8720,12 @@ components:
           type: array
           title: Images
           description: Images pasted into this message, if any. Only ever set on a main-chat message.
+        files:
+          items:
+            $ref: '#/components/schemas/MessageFile'
+          type: array
+          title: Files
+          description: Files attached to this message by the owner, or shared by the agent, if any.
         source:
           type: string
           enum:
@@ -10367,6 +10601,16 @@ components:
             Code works does, instead of queueing behind it. It joins only when the session's agent
             takes steers, a turn is running, and the message is not a slash command; otherwise it is an
             ordinary message. A steer that cannot join after all runs as the next turn, once.
+            A message with files is never a steer.
+        file_ids:
+          items:
+            type: string
+          type: array
+          title: File Ids
+          description: >-
+            IDs of files uploaded with POST /sessions/{session_id}/files (still unattached) to attach
+            to this message, in order. At most 5. The message may be empty when at least one file is
+            given.
       type: object
       required:
         - message

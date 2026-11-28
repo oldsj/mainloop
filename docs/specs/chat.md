@@ -159,12 +159,70 @@ When the main session's agent runs the Agent SDK runner (`GET /main-thread` repo
 
 ### Composer
 
-- The composer accepts a pasted image (clipboard paste on the text box) or a dropped one (drag onto the input bar), read into memory as base64 immediately and shown as a thumbnail strip above the input row, each with a remove control, before send. An unsupported format or an over-size file is refused inline with a short reason; the real backend limits are mirrored on the client so a refusal never needs a round trip. This is the only file/attachment affordance in `web/src`; there was no existing one to extend.
+- The composer accepts a pasted image (clipboard paste on the text box) or a dropped one (drag onto the input bar), read into memory as base64 immediately and shown as a thumbnail strip above the input row, each with a remove control, before send. An unsupported format or an over-size file is refused inline with a short reason; the real backend limits are mirrored on the client so a refusal never needs a round trip. Attached files are a separate affordance (see Files below).
 - The send button (`↵`, named "Send message") and Enter send once there is text, an image, or both; a send with only images carries an empty `message`.
 - The chat view's composer is drawn as the live view's is, so the main thread looks the same in either view: one bordered box holding the `❯` mark, the text and the send button, with the session controls and the model and effort line on one row below it. Its placeholder is "Message, or / for commands" where it offers slash commands and "Message" where it does not. An empty thread says "No messages yet."
 - A send shows the pasted images in the optimistic bubble at once, from what the composer already has in memory, while the upload and the chat send both round-trip; the real message (echoed back with the same images) replaces the bubble once the conversation lists it, the same way the text-only bubble already worked. A refused send puts the images back in the composer alongside the text.
 - A sent message's images render as a small gallery under its text in the transcript, decoded straight from the stored base64 — not through the Markdown renderer, which still never loads an image from message text (its own `img` renders only the alt text, for messages from an untrusted writer); a pasted-image attachment is Mainloop's own structured data, not text the agent wrote, so it is rendered directly.
-- Only the main thread's composer sets `allowImages`; a worker session's composer (`SessionChatSlot`) is passed the same shared `Composer`/`ThreadBody` components with it left off, so paste and drop do nothing there.
+- Only the main thread's composer sets `allowImages`; a worker session's composer (`SessionChatSlot`) is passed the same shared `Composer`/`ThreadBody` components with it left off, so pasting or dropping an image does nothing there. Files (below) are offered on both.
+
+## Files
+
+Status: **implemented**, proven by tests against a scratch PostgreSQL, the fake kagent and MSW, with
+fictional files. **Not measured** against a live kagent or a live provider: whether each native
+harness reads a non-image A2A file part is unverified (see "What the agent receives"). Pasted images
+above are unchanged and stay a separate path.
+
+Both directions use one table, `message_files` (bytea, as `message_images` is; there is no object
+store), and one set of limits:
+
+- **Types:** `application/pdf`, `text/plain`, `text/csv`, `text/markdown`, `application/json`. Anything else is `422`.
+  The file's name must be a plain name (at most 200 characters, no path separator or control character).
+- **Size:** at most 10 MiB decoded. The upload is JSON with base64 data, so `POST /sessions/{id}/files` alone has a larger
+  request body cap (about 14 MiB); every other route keeps the 8 MiB cap, and a larger body is `413`.
+  A device-signed request is still held to the general cap. Multipart or streaming upload is a follow-up, not part of this.
+- **Count:** at most 5 files on one message.
+
+### Owner to agent
+
+- `POST /sessions/{session_id}/files` uploads one file, `{"name", "media_type", "data": "<base64>"}`, to a session of the owner's:
+  the main session's id (from `GET /main-thread`) or a worker's. It answers `{"id", "name", "media_type", "size_bytes"}`. The upload is
+  unattached until a message claims it. A session may hold 10 unclaimed uploads (50 MiB) at once; an upload nobody
+  claims within a day is deleted the next time that session uploads. A session that is not the owner's is `404`.
+- `POST /chat` takes `file_ids` and `POST /sessions/{session_id}/message` takes `file_ids`: the uploads to attach, in order, claimed in
+  the same transaction as the message. An id that is unknown, another session's, or claimed by another message is `422`
+  and nothing is recorded; repeating the same message id repeats the same claim. `message` may be empty when a file is attached.
+  A message with files is never a steer, even with `steer: true`.
+- `Message.files` lists a message's files (`id`, `name`, `media_type`, `size_bytes`, `direction`), without the bytes, on
+  `GET /conversations/{id}` and `GET /sessions/{id}/conversation`. `GET /sessions/{session_id}/files/{file_id}` returns one file
+  with its bytes (`data`, base64) for the web client to save as a download; an upload nothing has claimed is `404`.
+
+### What the agent receives
+
+The turn's text names each attached file (name, type, size). A text file of 64 KiB or less is written into the turn's text between
+marker lines, so the agent reads it whatever its harness does with file parts. A PDF, a larger text file, or one that is not valid UTF-8 is
+sent as an A2A file part (raw bytes with the name and media type) next to the text, built in `server/internal/kagent` like an
+image part. Whether a harness hands a PDF part to its model is the harness's job and is unverified; the text note names the file either way.
+
+### Agent to owner: `share_file`
+
+`share_file` is an MCP tool every live agent holds (main, supervisors, task children and workspace agents). Its arguments are `request_id`, `name`,
+`media_type`, `content` and `encoding` (`utf8`, the default, or `base64`). The content travels inside the tool call, so a shared file is
+at most 1 MiB; a session may share at most 50 files (100 MiB). It stores the file as a `to_owner` row with an assistant
+message, `Shared a file.`, in the calling agent's own session, and publishes a `session:message` event so an open page re-reads.
+It is idempotent per `request_id`: the same request with the same content returns the first result (`replayed`), and
+different content is refused. The owner sees the message with a download chip in that session's conversation: the main thread for
+main, the session page for a worker. The file is served only through the owner's authenticated API; the bytes are saved by the client
+as a download (`Content-Type` of the saved file is the stored type, never rendered inline by Mainloop).
+
+### Composer and transcript
+
+- Both the main composer and a worker session's composer show an attach button (paperclip) and accept a dropped document. An image dropped
+  on the main composer still goes to the image strip. A picked file shows as a chip with its name and size and a remove control, sent
+  with the message; an unsupported type, an empty or over-size file and a sixth file are refused inline. A file alone is enough to send.
+  The button is off until the thread's session is known (the main thread before it has been read).
+- A file the owner attached shows as a plain chip in the optimistic bubble, and as a download chip once the conversation lists the
+  message. A refused send puts the files back in the composer. A file in a message from the agent shows the same way.
 
 ## Conversation history
 

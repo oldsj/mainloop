@@ -1594,6 +1594,46 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/sessions/{session_id}/files': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Upload Session File
+     * @description Upload a file (PDF, text, CSV, Markdown or JSON, up to 10 MiB) to attach to the next message sent to this session, the main session included, with `file_ids` on POST /chat or POST /sessions/{session_id}/message. An upload nothing claims is dropped after a day. A session holds at most 10 unclaimed uploads at once.
+     */
+    post: operations['uploadSessionFile'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/sessions/{session_id}/files/{file_id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Get Session File
+     * @description A file attached to a message of this session, or shared by its agent with `share_file`, with its bytes. The client saves it as a download.
+     */
+    get: operations['getSessionFile'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/sessions/{session_id}/model': {
     parameters: {
       query?: never;
@@ -2520,6 +2560,89 @@ export interface components {
       size_bytes: number;
     };
     /**
+     * SessionFileMediaType
+     * @description The content types a chat file may have, in both directions.
+     * @enum {string}
+     */
+    SessionFileMediaType:
+      | 'application/pdf'
+      | 'text/plain'
+      | 'text/csv'
+      | 'text/markdown'
+      | 'application/json';
+    /**
+     * SessionFileUpload
+     * @description Request model for uploading a file to attach to the next message of a session.
+     */
+    SessionFileUpload: {
+      /**
+       * Name
+       * @description The file name, shown to the owner and the agent. No path separators or control characters.
+       */
+      name: string;
+      media_type: components['schemas']['SessionFileMediaType'];
+      /**
+       * Data
+       * Format: byte
+       * @description Base64-encoded file bytes, at most 10 MiB decoded.
+       */
+      data: string;
+    };
+    /**
+     * SessionFileRef
+     * @description Response model for an uploaded session file.
+     */
+    SessionFileRef: {
+      /**
+       * Id
+       * @description The uploaded file's id, attached to a message with `file_ids`.
+       */
+      id: string;
+      /** Name */
+      name: string;
+      media_type: components['schemas']['SessionFileMediaType'];
+      /** Size Bytes */
+      size_bytes: number;
+    };
+    /**
+     * SessionFileContent
+     * @description A session file with its bytes.
+     */
+    SessionFileContent: {
+      /** Id */
+      id: string;
+      /** Name */
+      name: string;
+      media_type: components['schemas']['SessionFileMediaType'];
+      /** Size Bytes */
+      size_bytes: number;
+      /**
+       * Data
+       * Format: byte
+       * @description Base64-encoded file bytes.
+       */
+      data: string;
+    };
+    /**
+     * MessageFile
+     * @description A file attached to a chat message, without its bytes. Fetch them with GET /sessions/{session_id}/files/{file_id}.
+     */
+    MessageFile: {
+      /** Id */
+      id: string;
+      /** Name */
+      name: string;
+      media_type: components['schemas']['SessionFileMediaType'];
+      /** Size Bytes */
+      size_bytes: number;
+      /**
+       * Direction
+       * @description `to_agent` for a file the owner attached to the message, `to_owner` for one the agent shared with `share_file`.
+       * @enum {string}
+       */
+      direction: 'to_agent' | 'to_owner';
+    };
+    /**
      * ChatMessageImage
      * @description An image attached to a chat message.
      */
@@ -2552,9 +2675,14 @@ export interface components {
       conversation_id?: string | null;
       /**
        * Image Ids
-       * @description IDs of images uploaded with POST /chat/images (still unattached) to attach to this message, in order. The message may be empty when at least one image is given.
+       * @description IDs of images uploaded with POST /chat/images (still unattached) to attach to this message, in order. The message may be empty when at least one image or file is given.
        */
       image_ids?: string[];
+      /**
+       * File Ids
+       * @description IDs of files uploaded with POST /sessions/{session_id}/files to the main session (still unattached) to attach to this message, in order. At most 5.
+       */
+      file_ids?: string[];
     };
     /**
      * ChatResponse
@@ -3175,6 +3303,11 @@ export interface components {
        * @description Images pasted into this message, if any. Only ever set on a main-chat message.
        */
       images?: components['schemas']['ChatMessageImage'][];
+      /**
+       * Files
+       * @description Files attached to this message by the owner, or shared by the agent, if any.
+       */
+      files?: components['schemas']['MessageFile'][];
       /**
        * Source
        * @description Who wrote a user message. `mainloop` marks one Mainloop sent on the owner's behalf (a delegated brief, a task report); `user` is the owner's own. Absent on assistant messages.
@@ -4315,9 +4448,14 @@ export interface components {
       message_id?: string;
       /**
        * Steer
-       * @description Join the session's running turn at its next tool boundary, as a message typed while Claude Code works does, instead of queueing behind it. It joins only when the session's agent takes steers, a turn is running, and the message is not a slash command; otherwise it is an ordinary message. A steer that cannot join after all runs as the next turn, once.
+       * @description Join the session's running turn at its next tool boundary, as a message typed while Claude Code works does, instead of queueing behind it. It joins only when the session's agent takes steers, a turn is running, and the message is not a slash command; otherwise it is an ordinary message. A steer that cannot join after all runs as the next turn, once. A message with files is never a steer.
        */
       steer?: boolean;
+      /**
+       * File Ids
+       * @description IDs of files uploaded with POST /sessions/{session_id}/files (still unattached) to attach to this message, in order. At most 5. The message may be empty when at least one file is given.
+       */
+      file_ids?: string[];
     };
     /**
      * SessionModelRequest
@@ -12737,6 +12875,120 @@ export interface operations {
       };
       /** @description Request Entity Too Large */
       413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPError'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  uploadSessionFile: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        session_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['SessionFileUpload'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['SessionFileRef'];
+        };
+      };
+      401: components['responses']['Unauthorized'];
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPError'];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPError'];
+        };
+      };
+      /** @description Request Entity Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPError'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  getSessionFile: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        session_id: string;
+        file_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['SessionFileContent'];
+        };
+      };
+      401: components['responses']['Unauthorized'];
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPError'];
+        };
+      };
+      /** @description Not Found */
+      404: {
         headers: {
           [name: string]: unknown;
         };

@@ -109,7 +109,7 @@ type Server struct {
 // later adds its function here and nothing else changes.
 func (s *Server) tools() map[string]Tool {
 	all := map[string]Tool{}
-	for _, domain := range [][]Tool{s.coordinationTools(), s.taskTools(), s.transcriptTools(), s.loopTools(), s.pullRequestTools(), s.issueTools(), s.checkTools(), s.devLoopTools(), s.projectTools(), s.onboardingTools(), s.webFetchTools(), s.privilegedTools(), s.screenshotTools(), s.scheduleTools()} {
+	for _, domain := range [][]Tool{s.coordinationTools(), s.taskTools(), s.transcriptTools(), s.loopTools(), s.pullRequestTools(), s.issueTools(), s.checkTools(), s.devLoopTools(), s.projectTools(), s.onboardingTools(), s.webFetchTools(), s.privilegedTools(), s.screenshotTools(), s.scheduleTools(), s.shareFileTools()} {
 		for _, t := range domain {
 			all[t.Name] = t
 		}

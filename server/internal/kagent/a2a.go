@@ -42,6 +42,9 @@ type SendParams struct {
 	// Images are multimodal attachments sent alongside Text, each its own A2A part. Only the main
 	// chat populates this today; a worker session's turn is text-only.
 	Images []ImageAttachment
+	// Files are the owner's files sent alongside Text as A2A file parts: the ones Mainloop does not
+	// put into the text itself (a PDF, a text file past the inline limit).
+	Files []FileAttachment
 
 	// Metadata and Extensions go on the a2a.Message as given; the HITL response is the one user of
 	// them. Extensions name the A2A extensions the message uses.
@@ -53,6 +56,14 @@ type SendParams struct {
 // formats the owner's paste UI accepts (png, jpeg, webp, gif), already validated when the image
 // was uploaded; this type trusts it.
 type ImageAttachment struct {
+	Data      []byte
+	MediaType string
+}
+
+// FileAttachment is one file sent as an A2A file part, with its name and media type. The media type
+// is one the file upload accepted; this type trusts it.
+type FileAttachment struct {
+	Name      string
 	Data      []byte
 	MediaType string
 }
@@ -319,17 +330,23 @@ func (c *Client) SubscribeToTask(ctx context.Context, agent AgentRef, taskID str
 }
 
 // buildMessage builds the A2A message for one turn: the text part, if any, followed by one raw
-// part per image, each carrying its media type. This is the multimodal content block this repo
+// part per image and per file, each carrying its media type (and a file its name). This is the multimodal content block this repo
 // hands to kagent; translating it into a provider's own wire format (e.g. Anthropic's
 // base64-image content block) is the harness's job, not this client's.
 func buildMessage(p SendParams) *a2a.Message {
-	parts := make([]*a2a.Part, 0, 1+len(p.Images))
+	parts := make([]*a2a.Part, 0, 1+len(p.Images)+len(p.Files))
 	if p.Text != "" {
 		parts = append(parts, a2a.NewTextPart(p.Text))
 	}
 	for _, img := range p.Images {
 		part := a2a.NewRawPart(img.Data)
 		part.MediaType = img.MediaType
+		parts = append(parts, part)
+	}
+	for _, f := range p.Files {
+		part := a2a.NewRawPart(f.Data)
+		part.MediaType = f.MediaType
+		part.Filename = f.Name
 		parts = append(parts, part)
 	}
 	msg := a2a.NewMessage(a2a.MessageRoleUser, parts...)
@@ -349,8 +366,8 @@ func buildMessage(p SendParams) *a2a.Message {
 // SendMessage again, and only when NotSent says the first send did not happen.
 func (c *Client) SendMessage(ctx context.Context, agent AgentRef, p SendParams) iter.Seq2[a2a.Event, error] {
 	return singleUse(func(yield func(a2a.Event, error) bool) {
-		if (p.Text == "" && len(p.Images) == 0) || p.MessageID == "" || p.ContextID == "" {
-			yield(nil, errors.New("kagent: a message needs text or an image, a message id and a context id"))
+		if (p.Text == "" && len(p.Images) == 0 && len(p.Files) == 0) || p.MessageID == "" || p.ContextID == "" {
+			yield(nil, errors.New("kagent: a message needs text, an image or a file, a message id and a context id"))
 			return
 		}
 		msg := buildMessage(p)

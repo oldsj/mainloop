@@ -89,3 +89,28 @@ func TestBuildMessageImageOnlyHasNoTextPart(t *testing.T) {
 		t.Fatalf("unexpected text part %+v", msg.Parts[0])
 	}
 }
+
+func TestBuildMessageCarriesAFileAsANamedRawPart(t *testing.T) {
+	msg := buildMessage(SendParams{
+		Text: "read this", MessageID: "m1", ContextID: "c1",
+		Files: []FileAttachment{{Name: "menu.pdf", Data: []byte("%PDF-1.4 fictional"), MediaType: "application/pdf"}},
+	})
+	if len(msg.Parts) != 2 {
+		t.Fatalf("%d parts, want text and file", len(msg.Parts))
+	}
+	p := msg.Parts[1]
+	raw, ok := p.Content.(a2a.Raw)
+	if !ok || string(raw) != "%PDF-1.4 fictional" || p.MediaType != "application/pdf" || p.Filename != "menu.pdf" {
+		t.Fatalf("file part %+v", p)
+	}
+}
+
+func TestBuildMessageFileOnlyHasNoTextPart(t *testing.T) {
+	msg := buildMessage(SendParams{
+		MessageID: "m1", ContextID: "c1",
+		Files: []FileAttachment{{Name: "a.csv", Data: []byte("x,y"), MediaType: "text/csv"}},
+	})
+	if len(msg.Parts) != 1 {
+		t.Fatalf("%d parts", len(msg.Parts))
+	}
+}

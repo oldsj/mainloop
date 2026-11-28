@@ -1,4 +1,4 @@
-import { X } from 'lucide-react';
+import { Paperclip, X } from 'lucide-react';
 import {
   useEffect,
   useId,
@@ -13,6 +13,16 @@ import {
 import { CONVERSATION } from '@/components/shared/measure';
 import { cn } from '@/components/ui/cn';
 import { clearDraft, loadDraft, NEW_CONVERSATION, saveDraft } from './drafts';
+import {
+  FILE_ACCEPT,
+  FILE_TYPES_HELP,
+  fileMediaType,
+  fileToPendingFile,
+  formatBytes,
+  MAX_FILE_BYTES,
+  MAX_FILES,
+  type PendingFile
+} from './fileLimits';
 import {
   fileToPendingImage,
   imageDataUrl,
@@ -48,10 +58,11 @@ export interface ComposerProps {
   /** What the locked box says in place of its text. */
   closedPlaceholder?: string;
   /**
-   * Sends the text, and any pasted images. Resolves true once the backend recorded the message;
-   * false puts the text back in the box. The caller clears the stored draft on success.
+   * Sends the text, and any pasted images and attached files. Resolves true once the backend
+   * recorded the message; false puts the text back in the box. The caller clears the stored draft
+   * on success.
    */
-  onSend: (text: string, images?: PendingImage[]) => Promise<boolean>;
+  onSend: (text: string, images?: PendingImage[], files?: PendingFile[]) => Promise<boolean>;
   /**
    * Text to put in the box once, unsent, with the caret at its end. The box keeps any text already
    * there after it. The caller clears the prefill from its own state in `onPrefillUsed`.
@@ -63,6 +74,11 @@ export interface ComposerProps {
    * the main chat sets this: a worker session's composer stays text-only.
    */
   allowImages?: boolean;
+  /**
+   * Offers an attach button, and accepts a dropped file: a PDF, or a text, CSV, Markdown or JSON
+   * file, up to 10MB. Off where the thread has no session to upload to yet.
+   */
+  allowFiles?: boolean;
   /**
    * Slash commands the autosuggest dropdown offers. Omitted where the box takes no local commands,
    * such as a session's own composer: typed text there always goes to the thread as a message.
@@ -110,6 +126,7 @@ export function Composer({
   prefill,
   onPrefillUsed,
   allowImages = false,
+  allowFiles = false,
   commands,
   modelEffort,
   controls
@@ -119,6 +136,9 @@ export function Composer({
   const [sending, setSending] = useState(false);
   const [images, setImages] = useState<PendingImage[]>([]);
   const [imageError, setImageError] = useState<string | null>(null);
+  const [files, setFiles] = useState<PendingFile[]>([]);
+  const [fileError, setFileError] = useState<string | null>(null);
+  const picker = useRef<HTMLInputElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
   // The prefill last applied, so one prefill fills the box once even while its caller re-renders.
   const appliedPrefill = useRef<string | undefined>(undefined);
@@ -262,6 +282,36 @@ export function Composer({
     setImages((current) => [...current, ...read]);
   }
 
+  /** Reads accepted files into memory and adds them as pending attachments. */
+  async function addDocuments(picked: File[]) {
+    if (!allowFiles || picked.length === 0) return;
+    const valid = picked.filter(
+      (file) => fileMediaType(file) !== null && file.size > 0 && file.size <= MAX_FILE_BYTES
+    );
+    const room = Math.max(0, MAX_FILES - files.length);
+    const accepted = valid.slice(0, room);
+    if (valid.length < picked.length) {
+      setFileError(`Files must be ${FILE_TYPES_HELP}`);
+    } else if (accepted.length < valid.length) {
+      setFileError(`Up to ${MAX_FILES} files per message.`);
+    } else {
+      setFileError(null);
+    }
+    if (accepted.length === 0) return;
+    try {
+      const read = await Promise.all(
+        accepted.map((file) => fileToPendingFile(file, fileMediaType(file)!))
+      );
+      setFiles((current) => [...current, ...read].slice(0, MAX_FILES));
+    } catch {
+      setFileError('Could not read the file.');
+    }
+  }
+
+  function removeFile(index: number) {
+    setFiles((current) => current.filter((_, i) => i !== index));
+  }
+
   function removeImage(index: number) {
     setImages((current) => current.filter((_, i) => i !== index));
   }
@@ -279,17 +329,19 @@ export function Composer({
   }
 
   function drop(event: DragEvent<HTMLDivElement>) {
-    if (!allowImages) return;
-    const files = Array.from(event.dataTransfer.files).filter((file) =>
-      file.type.startsWith('image/')
-    );
-    if (files.length === 0) return;
+    if (!allowImages && !allowFiles) return;
+    const dropped = Array.from(event.dataTransfer.files);
+    // An image goes to the image strip where the box takes images; anything else is a document.
+    const images = allowImages ? dropped.filter((file) => file.type.startsWith('image/')) : [];
+    const documents = allowFiles ? dropped.filter((file) => !images.includes(file)) : [];
+    if (images.length === 0 && documents.length === 0) return;
     event.preventDefault();
-    void addFiles(files);
+    if (images.length > 0) void addFiles(images);
+    if (documents.length > 0) void addDocuments(documents);
   }
 
   function dragOver(event: DragEvent<HTMLDivElement>) {
-    if (allowImages) event.preventDefault();
+    if (allowImages || allowFiles) event.preventDefault();
   }
 
   function acceptCommand(command: SlashCommandSpec) {
@@ -301,15 +353,23 @@ export function Composer({
 
   async function submit() {
     const message = text.trim();
-    if ((!message && images.length === 0) || disabled) return;
+    if ((!message && images.length === 0 && files.length === 0) || disabled) return;
     setSending(true);
     setText('');
     const sentImages = images;
+    const sentFiles = files;
     setImages([]);
+    setFiles([]);
     setImageError(null);
+    setFileError(null);
     let accepted = false;
     try {
-      accepted = sentImages.length > 0 ? await onSend(message, sentImages) : await onSend(message);
+      accepted =
+        sentFiles.length > 0
+          ? await onSend(message, sentImages.length > 0 ? sentImages : undefined, sentFiles)
+          : sentImages.length > 0
+            ? await onSend(message, sentImages)
+            : await onSend(message);
     } finally {
       setSending(false);
     }
@@ -318,6 +378,7 @@ export function Composer({
     if (!accepted) {
       setText((current) => current || message);
       setImages((current) => (current.length > 0 ? current : sentImages));
+      setFiles((current) => (current.length > 0 ? current : sentFiles));
     }
   }
 
@@ -384,6 +445,39 @@ export function Composer({
             ))}
           </div>
         ) : null}
+        {allowFiles && files.length > 0 ? (
+          <ul className="gap-xs px-md pt-sm flex flex-wrap" data-testid="composer-files">
+            {files.map((file, index) => (
+              <li
+                key={index}
+                className="border-border text-body px-sm min-h-control inline-flex items-center gap-1 border"
+                data-testid="composer-file"
+              >
+                <Paperclip className="size-3.5" aria-hidden="true" />
+                <span className="max-w-48 truncate">{file.name}</span>
+                <span className="text-muted-foreground">{formatBytes(file.sizeBytes)}</span>
+                <button
+                  type="button"
+                  onClick={() => removeFile(index)}
+                  aria-label={`Remove ${file.name}`}
+                  data-testid="composer-file-remove"
+                  className="text-muted-foreground hover:text-foreground"
+                >
+                  <X className="size-3.5" aria-hidden="true" />
+                </button>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+        {fileError ? (
+          <p
+            className="text-destructive px-md pt-xs text-caption"
+            role="alert"
+            data-testid="composer-file-error"
+          >
+            {fileError}
+          </p>
+        ) : null}
         {imageError ? (
           <p
             className="text-destructive px-md pt-xs text-caption"
@@ -442,6 +536,34 @@ export function Composer({
             <span className="text-term-accent pb-1" aria-hidden="true">
               ❯
             </span>
+            {allowFiles ? (
+              <>
+                <input
+                  ref={picker}
+                  type="file"
+                  multiple
+                  accept={FILE_ACCEPT}
+                  className="hidden"
+                  tabIndex={-1}
+                  data-testid="composer-file-input"
+                  onChange={(event) => {
+                    void addDocuments(Array.from(event.target.files ?? []));
+                    // The same file picked again must fire a change.
+                    event.target.value = '';
+                  }}
+                />
+                <button
+                  type="button"
+                  disabled={disabled}
+                  onClick={() => picker.current?.click()}
+                  aria-label="Attach a file"
+                  data-testid="composer-attach"
+                  className="text-muted-foreground hover:text-foreground size-control min-h-9 min-w-9 flex-none disabled:pointer-events-none disabled:opacity-40"
+                >
+                  <Paperclip className="mx-auto size-4" aria-hidden="true" />
+                </button>
+              </>
+            ) : null}
             <textarea
               ref={input}
               rows={1}
@@ -472,7 +594,7 @@ export function Composer({
             />
             <button
               type="button"
-              disabled={disabled || (!text.trim() && images.length === 0)}
+              disabled={disabled || (!text.trim() && images.length === 0 && files.length === 0)}
               onClick={() => void submit()}
               aria-label="Send message"
               data-testid="exec-button"

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"regexp"
 	"strings"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -32,6 +33,7 @@ import (
 	"github.com/oldsj/mainloop/server/internal/projects"
 	"github.com/oldsj/mainloop/server/internal/providers"
 	"github.com/oldsj/mainloop/server/internal/schedules"
+	"github.com/oldsj/mainloop/server/internal/sessionfiles"
 	"github.com/oldsj/mainloop/server/internal/sessions"
 	"github.com/oldsj/mainloop/server/internal/tasks"
 	"github.com/oldsj/mainloop/server/internal/transcripts"
@@ -170,6 +172,18 @@ const maxBodyBytes = MaxBodyBytes
 // before the cap's middleware runs.
 const MaxBodyBytes = 8 << 20
 
+// uploadPath is the session file upload route, the one that takes a body past maxBodyBytes.
+var uploadPath = regexp.MustCompile(`^/sessions/[^/]+/files$`)
+
+// bodyLimit is the body cap of a request: sessionfiles.UploadBodyBytes for a file upload (a file
+// of up to 10 MiB, base64 in JSON), maxBodyBytes for everything else.
+func bodyLimit(r *http.Request) int64 {
+	if r.Method == http.MethodPost && uploadPath.MatchString(r.URL.Path) {
+		return sessionfiles.UploadBodyBytes
+	}
+	return maxBodyBytes
+}
+
 // New builds the Server from services the caller has already built.
 func New(d Deps) *Server {
 	devicesAPI := &devices.DevicesAPI{Pool: d.Pool, OwnerID: d.Config.Identity.OwnerID}
@@ -263,7 +277,7 @@ func (s *Server) Handler() (http.Handler, error) {
 		// everything that writes JSON, refusals included.
 		httpx.Compress,
 		authn,
-		httpx.MaxBody(maxBodyBytes),
+		httpx.MaxBodyFor(bodyLimit),
 		requestValidator(spec),
 	)
 	// Preview hosts are routed before the API's Host guard, which would refuse them.

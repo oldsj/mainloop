@@ -36,7 +36,11 @@ const (
 )
 
 // sentMsg is one message the fake kagent received, as the gateway saw it.
-type sentMsg struct{ ID, Text string }
+type sentMsg struct {
+	ID, Text string
+	// Files are the name and media type of each file part, as "name (type)".
+	Files []string
+}
 
 // sentLog records the text of every A2A send. The fake kagent keeps message ids only, so a proxy in
 // front of it reads the bodies.
@@ -87,11 +91,15 @@ func carryOpt(t *testing.T, n int, log *sentLog) envOpt {
 			if json.Unmarshal(body, &call) == nil && call.Method == "SendStreamingMessage" &&
 				json.Unmarshal(call.Params, &send) == nil && send.Message != nil {
 				var text strings.Builder
+				var files []string
 				for _, p := range send.Message.Parts {
 					text.WriteString(p.Text())
+					if p.Filename != "" {
+						files = append(files, p.Filename+" ("+p.MediaType+")")
+					}
 				}
 				log.mu.Lock()
-				log.msgs = append(log.msgs, sentMsg{ID: send.Message.ID, Text: text.String()})
+				log.msgs = append(log.msgs, sentMsg{ID: send.Message.ID, Text: text.String(), Files: files})
 				log.mu.Unlock()
 			}
 			r.Body = io.NopCloser(bytes.NewReader(body))

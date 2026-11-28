@@ -307,6 +307,11 @@ var writeCases = []writeCase{
 			optIn(t, h, a)
 			return map[string]any{"url": "https://example.org/"}
 		}},
+	// share_file stores a file and the message that shows it.
+	{tool: "share_file", role: dbstate.RoleMain, grant: dbstate.GrantCoordination,
+		prepare: func(*testing.T, *harness, *prHarness, authtest.Seeded) map[string]any {
+			return map[string]any{"request_id": "dead", "name": "notes.txt", "media_type": "text/plain", "content": "fictional notes"}
+		}},
 	// preview_screenshot stores the images it captured.
 	{tool: "preview_screenshot", shots: true, role: dbstate.RoleAgent, grant: dbstate.GrantWorkspace,
 		prepare: func(*testing.T, *harness, *prHarness, authtest.Seeded) map[string]any {

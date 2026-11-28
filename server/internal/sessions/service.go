@@ -48,6 +48,7 @@ import (
 	"github.com/oldsj/mainloop/server/internal/kagent"
 	"github.com/oldsj/mainloop/server/internal/progress"
 	"github.com/oldsj/mainloop/server/internal/providers"
+	"github.com/oldsj/mainloop/server/internal/sessionfiles"
 	kagentapi "github.com/oldsj/mainloop/server/third_party/kagentproto/kagent/api/v1"
 )
 
@@ -449,20 +450,27 @@ type SendOptions struct {
 	// otherwise it is an ordinary message. A steer that cannot join after all (the turn ends first, or
 	// kagent refuses it) becomes the session's next turn, once.
 	Steer bool
+	// FileIDs are uploads (UploadFile) the message claims, in order. A message with files is never a
+	// steer: a steer carries text only.
+	FileIDs []string
 }
 
 // recorded is how record wrote a message.
 type recorded struct{ queued, steered bool }
 
-// checkTextOrImages trims and validates a message and its id. The text may be empty only when
-// imageCount is over zero: a pasted image needs no caption, as Claude.ai and Claude Code allow.
-func checkTextOrImages(messageID, text string, imageCount int) (string, error) {
+// checkTextOrAttachments trims and validates a message and its id. The text may be empty only when
+// the message carries an image or a file: a pasted image needs no caption, as Claude.ai and Claude
+// Code allow, and a file may speak for itself.
+func checkTextOrAttachments(messageID, text string, imageCount, fileCount int) (string, error) {
 	text = strings.TrimSpace(text)
-	if text == "" && imageCount == 0 {
+	if text == "" && imageCount == 0 && fileCount == 0 {
 		return "", fmt.Errorf("%w: the message is empty", ErrInvalid)
 	}
 	if imageCount > MaxImagesPerMessage {
 		return "", fmt.Errorf("%w: too many images", ErrInvalid)
+	}
+	if fileCount > sessionfiles.MaxPerMessage {
+		return "", fmt.Errorf("%w: too many files", ErrInvalid)
 	}
 	if utf8.RuneCountInString(text) > MaxMessageRunes {
 		return "", fmt.Errorf("%w: the message is too long", ErrInvalid)
@@ -624,33 +632,45 @@ func busyOrErr(err error) error {
 //
 // It touches only the database. The delivery loop makes the kagent calls.
 func (s *Service) Send(ctx context.Context, messageID, conversationID, text string) (Sent, error) {
-	return s.SendWithImages(ctx, messageID, conversationID, text, nil)
+	return s.sendAs(ctx, SourceUser, messageID, conversationID, text, Attachments{})
 }
 
 // SendAs is Send for a message from source (SourceUser or SourceMainloop).
 func (s *Service) SendAs(ctx context.Context, source Source, messageID, conversationID, text string) (Sent, error) {
-	return s.sendAsWithImages(ctx, source, messageID, conversationID, text, nil)
+	return s.sendAs(ctx, source, messageID, conversationID, text, Attachments{})
+}
+
+// Attachments are the uploads a message claims: images pasted into the main chat (UploadImage) and
+// files (UploadFile), both still unclaimed.
+type Attachments struct {
+	ImageIDs []string
+	FileIDs  []string
+}
+
+// SendWithAttachments is Send for a message that also claims uploads. The main chat is the only
+// caller: a worker session's send claims files through SendOptions.FileIDs.
+func (s *Service) SendWithAttachments(ctx context.Context, messageID, conversationID, text string, a Attachments) (Sent, error) {
+	return s.sendAs(ctx, SourceUser, messageID, conversationID, text, a)
 }
 
 // SendWithImages is Send for a message that also attaches images already uploaded with
-// UploadImage (still unclaimed). The main chat is the only caller: imageIDs is always nil from a
-// worker session's send.
+// UploadImage (still unclaimed).
 func (s *Service) SendWithImages(ctx context.Context, messageID, conversationID, text string, imageIDs []string) (Sent, error) {
-	return s.sendAsWithImages(ctx, SourceUser, messageID, conversationID, text, imageIDs)
+	return s.sendAs(ctx, SourceUser, messageID, conversationID, text, Attachments{ImageIDs: imageIDs})
 }
 
 // SendAsWithImages is SendAs with chat images already stored for this conversation (unclaimed)
 // attached to the message, the way the owner's own pasted images are: a task report delivers the
 // screenshots it shows the owner this way.
 func (s *Service) SendAsWithImages(ctx context.Context, source Source, messageID, conversationID, text string, imageIDs []string) (Sent, error) {
-	return s.sendAsWithImages(ctx, source, messageID, conversationID, text, imageIDs)
+	return s.sendAs(ctx, source, messageID, conversationID, text, Attachments{ImageIDs: imageIDs})
 }
 
-// sendAsWithImages is the shared body of Send, SendAs and SendWithImages.
-func (s *Service) sendAsWithImages(
-	ctx context.Context, source Source, messageID, conversationID, text string, imageIDs []string,
+// sendAs is the shared body of Send and its variants.
+func (s *Service) sendAs(
+	ctx context.Context, source Source, messageID, conversationID, text string, a Attachments,
 ) (Sent, error) {
-	text, err := checkTextOrImages(messageID, text, len(imageIDs))
+	text, err := checkTextOrAttachments(messageID, text, len(a.ImageIDs), len(a.FileIDs))
 	if err != nil {
 		return Sent{}, err
 	}
@@ -669,24 +689,54 @@ func (s *Service) sendAsWithImages(
 		if err != nil {
 			return err
 		}
-		if len(imageIDs) == 0 {
-			return nil
+		if len(a.ImageIDs) > 0 {
+			attached, err := dbq.New(tx).AttachMessageImages(ctx, dbq.AttachMessageImagesParams{
+				MessageID: messageID, Ids: a.ImageIDs, SessionID: main.SessionID,
+			})
+			if err != nil {
+				return fmt.Errorf("attach images: %w", err)
+			}
+			if len(attached) != len(a.ImageIDs) {
+				return fmt.Errorf("%w: an attached image was not found", ErrInvalid)
+			}
 		}
-		attached, err := dbq.New(tx).AttachMessageImages(ctx, dbq.AttachMessageImagesParams{
-			MessageID: messageID, Ids: imageIDs, SessionID: main.SessionID,
-		})
-		if err != nil {
-			return fmt.Errorf("attach images: %w", err)
-		}
-		if len(attached) != len(imageIDs) {
-			return fmt.Errorf("%w: an attached image was not found", ErrInvalid)
-		}
-		return nil
+		return attachFiles(ctx, tx, main.SessionID, messageID, a.FileIDs)
 	})
 	if err = busyOrErr(err); err != nil {
 		return Sent{}, err
 	}
 	return out, nil
+}
+
+// attachFiles claims uploads for a message in the caller's transaction. An id that is unknown,
+// another session's, or claimed by another message refuses the whole send.
+func attachFiles(ctx context.Context, tx pgx.Tx, sessionID, messageID string, fileIDs []string) error {
+	if len(fileIDs) == 0 {
+		return nil
+	}
+	attached, err := dbq.New(tx).AttachMessageFiles(ctx, dbq.AttachMessageFilesParams{
+		MessageID: messageID, Ids: fileIDs, SessionID: sessionID,
+	})
+	if err != nil {
+		return fmt.Errorf("attach files: %w", err)
+	}
+	if len(attached) != len(fileIDs) {
+		return fmt.Errorf("%w: an attached file was not found", ErrInvalid)
+	}
+	return nil
+}
+
+// UploadFile stores a file the owner attaches to a session's next message, for a later send to
+// claim with its id. The main session is a session like any other here.
+func (s *Service) UploadFile(ctx context.Context, sessionID, name, mediaType string, data []byte) (sessionfiles.Ref, error) {
+	ref, err := sessionfiles.Upload(ctx, s.Pool, s.OwnerID, sessionID, name, mediaType, data)
+	switch {
+	case errors.Is(err, sessionfiles.ErrNotFound):
+		return sessionfiles.Ref{}, ErrNotFound
+	case errors.Is(err, sessionfiles.ErrInvalid):
+		return sessionfiles.Ref{}, fmt.Errorf("%w: %s", ErrInvalid, strings.TrimPrefix(err.Error(), sessionfiles.ErrInvalid.Error()+": "))
+	}
+	return ref, err
 }
 
 // ImageRef is an uploaded image, not yet attached to a message.
@@ -763,7 +813,7 @@ func (s *Service) SendToWith(ctx context.Context, source Source, sessionID, mess
 // waits for (the task or its attempt) before calling it. The returned error is not yet mapped to
 // ErrBusy: a duplicate open turn aborts the transaction, and the caller's commit reports it.
 func (s *Service) SendInTx(ctx context.Context, tx pgx.Tx, source Source, sessionID, messageID, text string, o SendOptions) (Sent, error) {
-	text, err := checkTextOrImages(messageID, text, 0)
+	text, err := checkTextOrAttachments(messageID, text, 0, len(o.FileIDs))
 	if err != nil {
 		return Sent{}, err
 	}
@@ -794,13 +844,16 @@ func (s *Service) SendInTx(ctx context.Context, tx pgx.Tx, source Source, sessio
 	if b.WorkspaceAgentName != nil && b.KagentSessionID == nil {
 		return Sent{}, conflict("The workspace is not ready yet; try again when it is.")
 	}
-	steer := o.Steer && !slashCommand(text)
+	steer := o.Steer && !slashCommand(text) && len(o.FileIDs) == 0
 	if steer {
 		ref, aerr := s.bindingAgentOf(b)
 		steer = aerr == nil && s.IsSteerAgent(ref.Name)
 	}
 	r, err := s.record(ctx, tx, source, sessionID, messageID, text, steer)
 	if err != nil {
+		return Sent{}, err
+	}
+	if err := attachFiles(ctx, tx, sessionID, messageID, o.FileIDs); err != nil {
 		return Sent{}, err
 	}
 	return Sent{ConversationID: sessionID, MessageID: messageID, Queued: r.queued, Steered: r.steered}, nil

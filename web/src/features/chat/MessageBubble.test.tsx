@@ -8,7 +8,10 @@ import {
 } from '@tanstack/react-router';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { http, HttpResponse } from 'msw';
 import { describe, expect, it, vi } from 'vitest';
+import { API_URL } from '@/api/config';
+import { server } from '@/test/msw/server';
 import type { DeliveryNotice } from '@/lib/delivery';
 import { messageFixture } from './fixtures';
 import { MessageBubble, STOPPED_NOTE } from './MessageBubble';
@@ -300,5 +303,87 @@ describe('MessageBubble', () => {
       expect(screen.getByTestId('delivery-notice-reason')).toHaveTextContent('<img');
       expect(screen.getByTestId('delivery-notice').querySelector('img')).toBeNull();
     });
+  });
+});
+
+describe('MessageBubble files', () => {
+  const shared = (overrides = {}) =>
+    messageFixture({
+      id: 'm9',
+      conversation_id: 's1',
+      role: 'assistant',
+      content: 'Shared a file.',
+      files: [
+        {
+          id: 'f1',
+          name: 'sales.csv',
+          media_type: 'text/csv',
+          size_bytes: 31,
+          direction: 'to_owner'
+        }
+      ],
+      ...overrides
+    });
+
+  it('shows a shared file with its name and size, and downloads it from its session', async () => {
+    let saved = '';
+    server.use(
+      http.get(`${API_URL}/sessions/s1/files/f1`, () =>
+        HttpResponse.json({
+          id: 'f1',
+          name: 'sales.csv',
+          media_type: 'text/csv',
+          size_bytes: 31,
+          data: btoa('item,units\nrye,25\n')
+        })
+      )
+    );
+    URL.createObjectURL = () => 'blob:fictional';
+    URL.revokeObjectURL = () => undefined;
+    const click = HTMLAnchorElement.prototype.click;
+    HTMLAnchorElement.prototype.click = function (this: HTMLAnchorElement) {
+      saved = this.download;
+    };
+    try {
+      render(<MessageBubble message={shared()} agentKind="claude" />);
+      await userEvent.click(screen.getByRole('button', { name: 'Download sales.csv · 31 B' }));
+      await vi.waitFor(() => expect(saved).toBe('sales.csv'));
+    } finally {
+      HTMLAnchorElement.prototype.click = click;
+    }
+  });
+
+  it('says so when a download fails', async () => {
+    server.use(
+      http.get(`${API_URL}/sessions/s1/files/f1`, () =>
+        HttpResponse.json({ detail: 'File not found' }, { status: 404 })
+      )
+    );
+    render(<MessageBubble message={shared()} agentKind="claude" />);
+    await userEvent.click(screen.getByTestId('message-file'));
+    expect(await screen.findByTestId('message-file-error')).toHaveTextContent(
+      'Could not download sales.csv'
+    );
+  });
+
+  it('shows a file just attached as a plain chip, with nothing to download yet', () => {
+    render(
+      <MessageBubble
+        message={shared({
+          role: 'user',
+          files: [
+            {
+              id: 'pending-file-0',
+              name: 'menu.pdf',
+              media_type: 'application/pdf',
+              size_bytes: 2048,
+              direction: 'to_agent'
+            }
+          ]
+        })}
+      />
+    );
+    expect(screen.getByTestId('message-file')).toHaveTextContent('menu.pdf · 2 KB');
+    expect(screen.queryByRole('button', { name: /Download/ })).not.toBeInTheDocument();
   });
 });

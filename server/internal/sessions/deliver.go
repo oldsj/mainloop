@@ -612,7 +612,11 @@ func (t *turn) send(ctx context.Context) (reconcile.Outcome, error) {
 	if err != nil {
 		return reconcile.Retry(), err
 	}
-	if t.d.Content == "" && len(images) == 0 {
+	files, err := t.files(ctx)
+	if err != nil {
+		return reconcile.Retry(), err
+	}
+	if t.d.Content == "" && len(images) == 0 && len(files) == 0 {
 		return t.settle(ctx, dbstate.DeliveryFailed, "the message text is missing", nil, false)
 	}
 	ksid, err := t.ensureKagentSession(ctx)
@@ -681,11 +685,12 @@ func (t *turn) send(ctx context.Context) (reconcile.Outcome, error) {
 		return reconcile.Retry(), err
 	}
 	t.cur, t.ksid = dbstate.DeliverySending, ksid
+	text, parts := withFiles(text, files)
 	metadata := turnMetadata(t.s.turnModelEffort(t.d))
 	var sendErr error
 	t.s.Progress.Begin(t.progressRef())
 	for ev, err := range t.s.Kagent.SendMessage(ctx, t.agent, kagent.SendParams{
-		Text: text, MessageID: t.c.ID, ContextID: ksid, Images: images, Metadata: metadata,
+		Text: text, MessageID: t.c.ID, ContextID: ksid, Images: images, Files: parts, Metadata: metadata,
 	}) {
 		if err != nil {
 			sendErr = err
@@ -787,6 +792,19 @@ func (t *turn) images(ctx context.Context) ([]kagent.ImageAttachment, error) {
 		images[i] = kagent.ImageAttachment{Data: r.Data, MediaType: r.MediaType}
 	}
 	return images, nil
+}
+
+// files loads the message's attached files, oldest first.
+func (t *turn) files(ctx context.Context) ([]attachedFile, error) {
+	rows, err := dbq.New(t.s.Pool).ListMessageFilesByMessage(ctx, t.c.ID)
+	if err != nil {
+		return nil, fmt.Errorf("load message files: %w", err)
+	}
+	files := make([]attachedFile, len(rows))
+	for i, r := range rows {
+		files[i] = attachedFile{Name: r.Name, MediaType: r.MediaType, Data: r.Data}
+	}
+	return files, nil
 }
 
 func (t *turn) decideSend(ctx context.Context, ksid string) (string, error) {

@@ -78,6 +78,7 @@ export function SessionChatSlot({
           offline={offline}
           label="session conversation"
           closedReason={closedReason}
+          allowFiles
           onSend={intercept}
           commandNotice={commandNotice}
           commands={SLASH_COMMANDS}

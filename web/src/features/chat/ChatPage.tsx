@@ -130,6 +130,7 @@ export function ChatPage({
             onPrefillUsed={onPrefillUsed}
             starters={starters}
             allowImages
+            allowFiles
             onSend={intercept}
             commandNotice={commandNotice}
             commands={SLASH_COMMANDS}
