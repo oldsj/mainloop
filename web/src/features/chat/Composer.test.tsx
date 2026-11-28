@@ -463,3 +463,104 @@ describe('Composer pasted images', () => {
     expect(await screen.findByTestId('composer-image-thumbnail')).toBeInTheDocument();
   });
 });
+
+describe('Composer attached files', () => {
+  const doc = (name = 'sales.csv', type = 'text/csv', bytes = [105, 116, 101, 109]) =>
+    new File([new Uint8Array(bytes)], name, { type });
+  const picker = () => screen.getByTestId('composer-file-input') as HTMLInputElement;
+
+  it('offers no attach button unless the thread takes files', () => {
+    setup();
+    expect(screen.queryByTestId('composer-attach')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('composer-file-input')).not.toBeInTheDocument();
+  });
+
+  it('shows a picked file as a chip and sends it with the text', async () => {
+    const { onSend } = setup({ allowFiles: true });
+    await userEvent.upload(picker(), doc());
+
+    expect(await screen.findByTestId('composer-file')).toHaveTextContent('sales.csv');
+    await userEvent.type(input(), 'totals?');
+    await userEvent.click(screen.getByTestId('exec-button'));
+
+    await waitFor(() =>
+      expect(onSend).toHaveBeenCalledWith('totals?', undefined, [
+        { name: 'sales.csv', mediaType: 'text/csv', data: expect.any(String), sizeBytes: 4 }
+      ])
+    );
+    expect(screen.queryByTestId('composer-file')).not.toBeInTheDocument();
+  });
+
+  it('sends a file with no caption, and types a CSV by its extension', async () => {
+    const { onSend } = setup({ allowFiles: true });
+    await userEvent.upload(picker(), doc('sales.csv', ''));
+    await screen.findByTestId('composer-file');
+    expect(screen.getByTestId('exec-button')).not.toBeDisabled();
+    await userEvent.click(screen.getByTestId('exec-button'));
+    await waitFor(() =>
+      expect(onSend).toHaveBeenCalledWith('', undefined, [
+        expect.objectContaining({ mediaType: 'text/csv' })
+      ])
+    );
+  });
+
+  it('removes a pending file before send', async () => {
+    const { onSend } = setup({ allowFiles: true });
+    fireEvent.change(picker(), { target: { files: [doc()] } });
+    await screen.findByTestId('composer-file');
+    await userEvent.click(screen.getByTestId('composer-file-remove'));
+    expect(screen.queryByTestId('composer-file')).not.toBeInTheDocument();
+    expect(screen.getByTestId('exec-button')).toBeDisabled();
+    expect(onSend).not.toHaveBeenCalled();
+  });
+
+  it('refuses a file type the chat does not take, and an oversize or empty one', async () => {
+    setup({ allowFiles: true });
+    fireEvent.change(picker(), { target: { files: [doc('run.sh', 'application/x-sh')] } });
+    expect(await screen.findByTestId('composer-file-error')).toHaveTextContent('Files must be');
+    expect(screen.queryByTestId('composer-file')).not.toBeInTheDocument();
+
+    const big = doc('big.txt', 'text/plain', new Array(10 * 1024 * 1024 + 1).fill(97));
+    fireEvent.change(picker(), { target: { files: [big] } });
+    expect(await screen.findByTestId('composer-file-error')).toHaveTextContent('up to 10MB');
+
+    fireEvent.change(picker(), { target: { files: [doc('empty.txt', 'text/plain', [])] } });
+    expect(await screen.findByTestId('composer-file-error')).toBeInTheDocument();
+    expect(screen.queryByTestId('composer-file')).not.toBeInTheDocument();
+  });
+
+  it('holds at most five files', async () => {
+    setup({ allowFiles: true });
+    const six = Array.from({ length: 6 }, (_, i) => doc(`f${i}.txt`, 'text/plain'));
+    fireEvent.change(picker(), { target: { files: six } });
+    await waitFor(() => expect(screen.getAllByTestId('composer-file')).toHaveLength(5));
+    expect(screen.getByTestId('composer-file-error')).toHaveTextContent('Up to 5 files');
+  });
+
+  it('attaches a dropped document, and an image alongside it goes to the image strip', async () => {
+    const { onSend } = setup({ allowFiles: true, allowImages: true });
+    fireEvent.drop(screen.getByTestId('input-bar'), {
+      dataTransfer: { files: [doc('menu.pdf', 'application/pdf'), imageFile()] }
+    });
+    await screen.findByTestId('composer-file');
+    await screen.findByTestId('composer-image-thumbnail');
+    await userEvent.click(screen.getByTestId('exec-button'));
+    await waitFor(() =>
+      expect(onSend).toHaveBeenCalledWith(
+        '',
+        [{ mediaType: 'image/png', data: expect.any(String) }],
+        [expect.objectContaining({ name: 'menu.pdf', mediaType: 'application/pdf' })]
+      )
+    );
+  });
+
+  it('puts the file back when the send is not accepted', async () => {
+    const { onSend } = setup({ allowFiles: true });
+    onSend.mockResolvedValue(false);
+    fireEvent.change(picker(), { target: { files: [doc()] } });
+    await screen.findByTestId('composer-file');
+    await userEvent.click(screen.getByTestId('exec-button'));
+    await waitFor(() => expect(onSend).toHaveBeenCalled());
+    expect(await screen.findByTestId('composer-file')).toBeInTheDocument();
+  });
+});

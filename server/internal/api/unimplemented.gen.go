@@ -319,6 +319,11 @@ func (Unimplemented) GetSessionDotfiles(context.Context, GetSessionDotfilesReque
 	return nil, apierr.NotImplemented
 }
 
+// GetSessionFile is not implemented yet.
+func (Unimplemented) GetSessionFile(context.Context, GetSessionFileRequestObject) (GetSessionFileResponseObject, error) {
+	return nil, apierr.NotImplemented
+}
+
 // GetSessionLive is not implemented yet.
 func (Unimplemented) GetSessionLive(context.Context, GetSessionLiveRequestObject) (GetSessionLiveResponseObject, error) {
 	return nil, apierr.NotImplemented
@@ -701,5 +706,10 @@ func (Unimplemented) UpdateSchedule(context.Context, UpdateScheduleRequestObject
 
 // UploadChatImage is not implemented yet.
 func (Unimplemented) UploadChatImage(context.Context, UploadChatImageRequestObject) (UploadChatImageResponseObject, error) {
+	return nil, apierr.NotImplemented
+}
+
+// UploadSessionFile is not implemented yet.
+func (Unimplemented) UploadSessionFile(context.Context, UploadSessionFileRequestObject) (UploadSessionFileResponseObject, error) {
 	return nil, apierr.NotImplemented
 }

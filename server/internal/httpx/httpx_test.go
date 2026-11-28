@@ -351,6 +351,30 @@ func TestMaxBody(t *testing.T) {
 	}
 }
 
+func TestMaxBodyForChoosesTheCapPerRequest(t *testing.T) {
+	h := httpx.MaxBodyFor(func(r *http.Request) int64 {
+		if r.URL.Path == "/big" {
+			return 16
+		}
+		return 4
+	})(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) }))
+	post := func(path, body string) int {
+		req := httptest.NewRequestWithContext(context.Background(), "POST", path, strings.NewReader(body))
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		return rec.Code
+	}
+	if got := post("/small", "12345"); got != 413 {
+		t.Errorf("over the default cap: %d", got)
+	}
+	if got := post("/big", "12345678"); got != 200 {
+		t.Errorf("under the larger cap: %d", got)
+	}
+	if got := post("/big", strings.Repeat("x", 17)); got != 413 {
+		t.Errorf("over the larger cap: %d", got)
+	}
+}
+
 func TestStandardChainStampsTheIDBeforeTheAccessLine(t *testing.T) {
 	var logs bytes.Buffer
 	h := httpx.Chain(ok, httpx.Standard(slog.New(slog.NewJSONHandler(&logs, nil)), map[string]bool{"api.test": true}, false, "/health"))

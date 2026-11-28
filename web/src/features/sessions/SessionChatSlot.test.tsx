@@ -97,6 +97,30 @@ describe('session chat', () => {
     expect(await within(slot).findByText('Check the logs')).toBeInTheDocument();
   });
 
+  it('uploads an attached file to the session and sends its id on the session route', async () => {
+    const user = userEvent.setup();
+    const slot = await openSession();
+    await waitFor(() => expect(composerOf(slot)).toBeEnabled());
+
+    const file = new File(['%PDF-1.4 fictional'], 'menu.pdf', { type: 'application/pdf' });
+    await user.upload(within(slot).getByTestId('composer-file-input'), file);
+    await within(slot).findByTestId('composer-file');
+    await user.type(composerOf(slot), 'read this');
+    await user.click(within(slot).getByRole('button', { name: 'Send message' }));
+
+    await waitFor(() => expect(testChat.state.fileUploads).toHaveLength(1));
+    expect(testChat.state.fileUploads[0]).toEqual({
+      sessionId: 's1',
+      body: { name: 'menu.pdf', media_type: 'application/pdf', data: expect.any(String) }
+    });
+    await waitFor(() =>
+      expect(testChat.state.sessionPosts.s1).toEqual([
+        { message: 'read this', file_ids: [expect.any(String)] }
+      ])
+    );
+    expect(testChat.state.chatPosts).toEqual([]);
+  });
+
   it('keeps an unsent draft under the session, not the main conversation', async () => {
     const user = userEvent.setup();
     const slot = await openSession();

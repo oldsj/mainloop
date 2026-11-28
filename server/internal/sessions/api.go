@@ -48,7 +48,11 @@ func (a *SessionsAPI) SendMessage(ctx context.Context, r api.SendMessageRequestO
 	if r.Body.ImageIds != nil {
 		imageIDs = *r.Body.ImageIds
 	}
-	sent, err := a.Svc.SendWithImages(ctx, id, conv, r.Body.Message, imageIDs)
+	var fileIDs []string
+	if r.Body.FileIds != nil {
+		fileIDs = *r.Body.FileIds
+	}
+	sent, err := a.Svc.SendWithAttachments(ctx, id, conv, r.Body.Message, Attachments{ImageIDs: imageIDs, FileIDs: fileIDs})
 	switch {
 	case errors.Is(err, ErrNotFound):
 		return nil, apierr.NotFound("Conversation not found")
@@ -90,6 +94,48 @@ func (a *SessionsAPI) UploadChatImage(ctx context.Context, r api.UploadChatImage
 	}), nil
 }
 
+// UploadSessionFile implements api.StrictServerInterface. The upload is scoped to the session and
+// unattached until a message sent with its id claims it.
+func (a *SessionsAPI) UploadSessionFile(ctx context.Context, r api.UploadSessionFileRequestObject) (api.UploadSessionFileResponseObject, error) {
+	if r.Body == nil {
+		return nil, apierr.Invalid("the body is required")
+	}
+	ref, err := a.Svc.UploadFile(ctx, r.SessionId, r.Body.Name, string(r.Body.MediaType), r.Body.Data)
+	switch {
+	case errors.Is(err, ErrNotFound):
+		return nil, apierr.NotFound("Session not found")
+	case errors.Is(err, ErrInvalid):
+		return nil, apierr.Invalid(reason(err, ErrInvalid))
+	case err != nil:
+		return nil, err
+	}
+	return api.UploadSessionFile200JSONResponse(api.SessionFileRef{
+		Id: ref.ID, Name: ref.Name, MediaType: api.SessionFileMediaType(ref.MediaType), SizeBytes: ref.SizeBytes,
+	}), nil
+}
+
+// GetSessionFile implements api.StrictServerInterface. Only a file a message carries is served: an
+// upload that nothing has claimed is not shown anywhere.
+func (a *SessionsAPI) GetSessionFile(ctx context.Context, r api.GetSessionFileRequestObject) (api.GetSessionFileResponseObject, error) {
+	q := dbq.New(a.Svc.Pool)
+	if _, err := q.GetSessionRow(ctx, dbq.GetSessionRowParams{ID: r.SessionId, UserID: a.Svc.OwnerID}); errors.Is(err, pgx.ErrNoRows) {
+		return nil, apierr.NotFound("Session not found")
+	} else if err != nil {
+		return nil, err
+	}
+	f, err := q.GetMessageFile(ctx, dbq.GetMessageFileParams{ID: r.FileId, SessionID: r.SessionId})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, apierr.NotFound("File not found")
+	}
+	if err != nil {
+		return nil, err
+	}
+	return api.GetSessionFile200JSONResponse(api.SessionFileContent{
+		Id: f.ID, Name: f.Name, MediaType: api.SessionFileMediaType(f.MediaType),
+		SizeBytes: int(f.SizeBytes), Data: f.Data,
+	}), nil
+}
+
 // GetConversation implements api.StrictServerInterface. The only conversation is the main
 // session's; its messages are the mirrored user and assistant messages.
 func (a *SessionsAPI) GetConversation(ctx context.Context, r api.GetConversationRequestObject) (api.GetConversationResponseObject, error) {
@@ -113,9 +159,13 @@ func (a *SessionsAPI) GetConversation(ctx context.Context, r api.GetConversation
 	if err != nil {
 		return nil, err
 	}
+	files, err := a.messageFiles(ctx, q, c.ID)
+	if err != nil {
+		return nil, err
+	}
 	msgs := make([]api.Message, 0, len(rows))
 	for _, m := range rows {
-		msgs = append(msgs, toMessage(m, providers[m.ID], images[m.ID]))
+		msgs = append(msgs, toMessage(m, providers[m.ID], images[m.ID], files[m.ID]))
 	}
 	title := c.Title
 	return api.GetConversation200JSONResponse(api.ConversationResponse{
@@ -487,10 +537,14 @@ func (a *SessionsAPI) GetSessionConversation(ctx context.Context, r api.GetSessi
 	if err != nil {
 		return nil, err
 	}
+	files, err := a.messageFiles(ctx, q, row.ID)
+	if err != nil {
+		return nil, err
+	}
 	msgs := make([]api.Message, 0, len(rows))
 	for _, m := range rows {
 		// A worker session's message never carries images: only the main chat composer attaches them.
-		msgs = append(msgs, toMessage(m, providers[m.ID], nil))
+		msgs = append(msgs, toMessage(m, providers[m.ID], nil, files[m.ID]))
 	}
 	return api.GetSessionConversation200JSONResponse(api.SessionConversationResponse{Messages: msgs, Session: toSession(row, needs)}), nil
 }
@@ -626,8 +680,12 @@ func (a *SessionsAPI) SendSessionMessage(ctx context.Context, r api.SendSessionM
 	if r.Body.MessageId != nil {
 		id = r.Body.MessageId.String()
 	}
+	var fileIDs []string
+	if r.Body.FileIds != nil {
+		fileIDs = *r.Body.FileIds
+	}
 	sent, err := a.Svc.SendToWith(ctx, SourceUser, r.SessionId, id, r.Body.Message,
-		SendOptions{Steer: r.Body.Steer != nil && *r.Body.Steer})
+		SendOptions{Steer: r.Body.Steer != nil && *r.Body.Steer, FileIDs: fileIDs})
 	switch {
 	case errors.Is(err, ErrNotFound):
 		return nil, apierr.NotFound("Session not found")
@@ -804,8 +862,8 @@ func conflictResponse(err error) *apierr.Error {
 // toMessage maps a stored message. Only a user message has a source, from its delivery; only an
 // assistant message has a provider, looked up by the caller from messageProviders. images is the
 // message's pasted images, looked up by the caller from messageImages; nil for a worker session's
-// message, which never has any.
-func toMessage(m dbq.ListSessionMessagesRow, provider string, images []api.ChatMessageImage) api.Message {
+// message, which never has any. files is its attached or shared files, from messageFiles.
+func toMessage(m dbq.ListSessionMessagesRow, provider string, images []api.ChatMessageImage, files []api.MessageFile) api.Message {
 	msg := api.Message{
 		Id: m.ID, ConversationId: m.SessionID, Role: api.MessageRole(m.Role),
 		Content: m.Content, CreatedAt: m.CreatedAt,
@@ -821,7 +879,30 @@ func toMessage(m dbq.ListSessionMessagesRow, provider string, images []api.ChatM
 	if len(images) > 0 {
 		msg.Images = &images
 	}
+	if len(files) > 0 {
+		msg.Files = &files
+	}
 	return msg
+}
+
+// messageFiles maps a message id to the files attached to or shared in it, without their bytes, for
+// a conversation's messages in one read.
+func (a *SessionsAPI) messageFiles(ctx context.Context, q *dbq.Queries, sessionID string) (map[string][]api.MessageFile, error) {
+	rows, err := q.ListMessageFilesBySession(ctx, sessionID)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string][]api.MessageFile, len(rows))
+	for _, r := range rows {
+		if r.MessageID == nil {
+			continue
+		}
+		out[*r.MessageID] = append(out[*r.MessageID], api.MessageFile{
+			Id: r.ID, Name: r.Name, MediaType: api.SessionFileMediaType(r.MediaType),
+			SizeBytes: int(r.SizeBytes), Direction: api.MessageFileDirection(r.Direction),
+		})
+	}
+	return out, nil
 }
 
 // messageImages maps a message id to the images pasted into it, for a conversation's messages in

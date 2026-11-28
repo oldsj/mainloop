@@ -31,6 +31,8 @@ export interface ThreadBodyProps {
   starters?: ReactNode;
   /** The composer accepts a pasted or dropped image. Only the main thread sets this. */
   allowImages?: boolean;
+  /** The composer takes attached files, for the thread's own session. Off for no thread. */
+  allowFiles?: boolean;
   /**
    * Intercepts a composer send before the thread's own `send`, for a local command such as
    * `/model` that must not become a chat message. Returning null defers to the thread's `send`.
@@ -62,6 +64,7 @@ export function ThreadBody({
   requests,
   starters,
   allowImages = false,
+  allowFiles = false,
   onSend,
   commandNotice = null,
   commands,
@@ -183,10 +186,13 @@ export function ThreadBody({
         closedPlaceholder={closedPlaceholder}
         prefill={prefill}
         onPrefillUsed={onPrefillUsed}
-        onSend={(text, images) =>
-          onSend?.(text) ?? thread.send(text, thread.conversationId, images)
+        onSend={(text, images, files) =>
+          // A message with files is a message, never a local command.
+          (files ? null : onSend?.(text)) ?? thread.send(text, thread.conversationId, images, files)
         }
         allowImages={allowImages}
+        // Files upload to the thread's own session, which the main thread knows only once read.
+        allowFiles={allowFiles && thread.sessionId !== null}
         commands={commands}
         modelEffort={modelEffort}
         controls={controls}

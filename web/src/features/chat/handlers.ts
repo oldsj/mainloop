@@ -90,6 +90,13 @@ export interface ChatBackendState {
   imageUploads: Schemas['ChatImageUpload'][];
   /** Uploaded images, by id, available to a `POST /chat` that names them in `image_ids`. */
   uploadedImages: Record<string, Schemas['ChatMessageImage']>;
+  /** Every `POST /sessions/{id}/files` the backend received, with the session it went to, in order. */
+  fileUploads: { sessionId: string; body: Schemas['SessionFileUpload'] }[];
+  /**
+   * Files by id, served by `GET /sessions/{id}/files/{file_id}`: every upload, and any a test puts
+   * here as a file an agent shared.
+   */
+  files: Record<string, Schemas['SessionFileContent']>;
   /** Every `POST /sessions/{id}/message` body the backend received, by session, in order. */
   sessionPosts: Record<string, Schemas['SessionMessageRequest'][]>;
   /** Every session id that got a stop-turn POST. */
@@ -185,6 +192,8 @@ export function createChatBackend(
     chatPosts: [],
     imageUploads: [],
     uploadedImages: {},
+    fileUploads: [],
+    files: {},
     sessionPosts: {},
     stopped: [],
     failStop: false,
@@ -322,6 +331,25 @@ export function createChatBackend(
     putSessionThread(sessionId, { native: completeTurn(thread.native), messages });
   }
 
+  /** The message-side view of uploaded files a send named: no bytes. */
+  function attachedFiles(ids: string[] | undefined): Schemas['MessageFile'][] | undefined {
+    const files = (ids ?? []).flatMap((id) => {
+      const file = state.files[id];
+      return file
+        ? [
+            {
+              id,
+              name: file.name,
+              media_type: file.media_type,
+              size_bytes: file.size_bytes,
+              direction: 'to_agent' as const
+            }
+          ]
+        : [];
+    });
+    return files.length > 0 ? files : undefined;
+  }
+
   /** The native state behind session_id, main or worker, or undefined for an unknown one. */
   function nativeFor(sessionId: string): NativeSessionInfo | undefined {
     if (sessionId === MAIN_SESSION_ID) return state.mainThread.native ?? undefined;
@@ -437,6 +465,34 @@ export function createChatBackend(
       };
       return HttpResponse.json(response);
     }),
+    http.post(url('/sessions/:sessionId/files'), async ({ params, request }) => {
+      const body = (await request.json()) as Schemas['SessionFileUpload'];
+      state.fileUploads.push({ sessionId: params.sessionId as string, body });
+      const id = `file-${++counter}`;
+      const sizeBytes = Math.ceil((body.data.length * 3) / 4);
+      state.files = {
+        ...state.files,
+        [id]: {
+          id,
+          name: body.name,
+          media_type: body.media_type,
+          size_bytes: sizeBytes,
+          data: body.data
+        }
+      };
+      const response: Schemas['SessionFileRef'] = {
+        id,
+        name: body.name,
+        media_type: body.media_type,
+        size_bytes: sizeBytes
+      };
+      return HttpResponse.json(response);
+    }),
+    http.get(url('/sessions/:sessionId/files/:fileId'), ({ params }) => {
+      const file = state.files[params.fileId as string];
+      if (!file) return HttpResponse.json({ detail: 'File not found' }, { status: 404 });
+      return HttpResponse.json(file);
+    }),
     http.post(url('/chat'), async ({ request }) => {
       const body = (await request.json()) as Schemas['ChatRequest'];
       state.chatPosts.push(body);
@@ -459,7 +515,8 @@ export function createChatBackend(
         conversation_id: conversationId,
         content: body.message,
         created_at: new Date().toISOString(),
-        images: images && images.length > 0 ? images : undefined
+        images: images && images.length > 0 ? images : undefined,
+        files: attachedFiles(body.file_ids)
       });
       state.messages = [...state.messages, message];
       // Native answer: the message is recorded and the turn starts; the reply comes later.
@@ -508,7 +565,8 @@ export function createChatBackend(
         id: `sent-${++counter}`,
         conversation_id: sessionConversationId(sessionId),
         content: body.message,
-        created_at: new Date().toISOString()
+        created_at: new Date().toISOString(),
+        files: attachedFiles(body.file_ids)
       });
       putSessionThread(sessionId, {
         native: startTurn(thread.native, message.id),

@@ -653,6 +653,18 @@ type MergeResult struct {
 	CreatedAt  time.Time
 }
 
+type MessageFile struct {
+	ID        string
+	SessionID string
+	MessageID *string
+	Direction string
+	Name      string
+	MediaType string
+	Data      []byte
+	SizeBytes int32
+	CreatedAt time.Time
+}
+
 type MessageImage struct {
 	ID        string
 	SessionID string

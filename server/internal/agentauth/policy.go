@@ -66,6 +66,7 @@ const (
 	ToolScheduleCreate            = "schedule_create"
 	ToolScheduleUpdate            = "schedule_update"
 	ToolScheduleDelete            = "schedule_delete"
+	ToolShareFile                 = "share_file"
 )
 
 // AllTools lists every tool, in the order api/mcp-tools.json lists them.
@@ -83,6 +84,7 @@ var AllTools = []string{
 	ToolWebFetch,
 	ToolPreviewScreenshot,
 	ToolScheduleList, ToolScheduleCreate, ToolScheduleUpdate, ToolScheduleDelete,
+	ToolShareFile,
 }
 
 // Surface is one of the two MCP endpoints. The approval-gated merge tool is served alone on its
@@ -264,6 +266,8 @@ func (p Policy) actorTools(a Actor) []string {
 	// role reads owner memory too; only main and supervisors record it (remember's handler checks).
 	if len(tools) > 0 {
 		tools = append(tools, ToolProjectContext, ToolRemember, ToolForget, ToolOwnerMemory)
+		// Every live agent may hand the owner a file, which shows in its own session's conversation.
+		tools = append(tools, ToolShareFile)
 	}
 	if slices.Contains(tools, ToolOpenPullRequest) {
 		tools = append(tools, issueTools...)

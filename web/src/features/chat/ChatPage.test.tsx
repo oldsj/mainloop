@@ -259,6 +259,74 @@ describe('sending', () => {
     );
   });
 
+  it('uploads an attached file to the main session, sends its id, and offers it as a download', async () => {
+    const { state } = setup(existing());
+    await screen.findByText('build it');
+
+    const file = new File(['item,units\nrye,25\n'], 'sales.csv', { type: 'text/csv' });
+    await userEvent.upload(screen.getByTestId('composer-file-input'), file);
+    await screen.findByTestId('composer-file');
+    await userEvent.type(input(), 'totals?{Enter}');
+
+    await waitFor(() => expect(state.fileUploads).toHaveLength(1));
+    expect(state.fileUploads[0]).toEqual({
+      sessionId: MAIN_SESSION_ID,
+      body: { name: 'sales.csv', media_type: 'text/csv', data: expect.any(String) }
+    });
+    await waitFor(() => expect(state.chatPosts).toHaveLength(1));
+    expect(state.chatPosts[0]).toEqual(
+      expect.objectContaining({ message: 'totals?', file_ids: [expect.any(String)] })
+    );
+    // The recorded message replaces the optimistic one and still carries the file.
+    await waitFor(() => expect(screen.getAllByTestId('message-file')).toHaveLength(1));
+    expect(await screen.findByRole('button', { name: /Download sales.csv/ })).toBeInTheDocument();
+  });
+
+  it('shows a file the agent shared, and downloads it', async () => {
+    const { state } = setup(
+      existing({
+        messages: [
+          messageFixture({ id: 'm1', content: 'build it' }),
+          messageFixture({
+            id: 'm2',
+            role: 'assistant',
+            content: 'Shared a file.',
+            conversation_id: MAIN_SESSION_ID,
+            files: [
+              {
+                id: 'shared-1',
+                name: 'report.md',
+                media_type: 'text/markdown',
+                size_bytes: 18,
+                direction: 'to_owner'
+              }
+            ]
+          })
+        ]
+      })
+    );
+    state.files['shared-1'] = {
+      id: 'shared-1',
+      name: 'report.md',
+      media_type: 'text/markdown',
+      size_bytes: 18,
+      data: btoa('# Report\nfictional\n')
+    };
+    URL.createObjectURL = () => 'blob:fictional';
+    URL.revokeObjectURL = () => undefined;
+    let saved = '';
+    const click = HTMLAnchorElement.prototype.click;
+    HTMLAnchorElement.prototype.click = function (this: HTMLAnchorElement) {
+      saved = this.download;
+    };
+    try {
+      await userEvent.click(await screen.findByRole('button', { name: /Download report.md/ }));
+      await waitFor(() => expect(saved).toBe('report.md'));
+    } finally {
+      HTMLAnchorElement.prototype.click = click;
+    }
+  });
+
   it('starts the conversation with a null id from an empty thread', async () => {
     const { state } = setup();
     await screen.findByText('No messages yet.');

@@ -6,6 +6,7 @@ import { deliveryNotices } from '@/lib/delivery';
 import { createSendGuard, retryMessage } from '@/lib/messageSend';
 import { uuidV4 } from '@/lib/uuid';
 import { clearDraft, NEW_CONVERSATION, sessionDraftKey } from './drafts';
+import type { PendingFile } from './fileLimits';
 import type { PendingImage } from './imageLimits';
 import { refusalCode, sendRefusalNotice } from './mainProvider';
 import type { NativeSessionInfo } from './types';
@@ -168,6 +169,7 @@ export function useThread(source: ThreadSource) {
   const sequence = useRef(0);
   const mainChat = $api.useMutation('post', '/chat');
   const uploadImage = $api.useMutation('post', '/chat/images');
+  const uploadFile = $api.useMutation('post', '/sessions/{session_id}/files');
   const sessionChat = $api.useMutation('post', '/sessions/{session_id}/message');
   const stopTurn = $api.useMutation('post', '/sessions/{session_id}/stop-turn');
   const [stopError, setStopError] = useState<string | null>(null);
@@ -198,16 +200,31 @@ export function useThread(source: ThreadSource) {
 
   /**
    * Posts one message and returns the id the backend recorded it under. The two routes answer
-   * differently: the main thread gives a delivery id, a session gives its message id. Images are
-   * uploaded first, each its own request, so the chat send carries only their ids; only the main
-   * thread ever has any (the worker session route takes no image field).
+   * differently: the main thread gives a delivery id, a session gives its message id. Images and
+   * files are uploaded first, each its own request, so the send carries only their ids; only the
+   * main thread ever has images (the worker session route takes no image field), while both take
+   * files, uploaded to the thread's own session.
    */
   const post = useCallback(
     async (
       text: string,
       targetConversation: string | null,
-      images?: PendingImage[]
+      images?: PendingImage[],
+      files?: PendingFile[]
     ): Promise<string | null | undefined> => {
+      let fileIds: string[] | undefined;
+      if (files && files.length > 0) {
+        if (!threadSessionId) throw new Error('The thread has no session to attach files to.');
+        // One at a time, so the ids stay in the order the owner attached the files.
+        fileIds = [];
+        for (const file of files) {
+          const uploaded = await uploadFile.mutateAsync({
+            params: { path: { session_id: threadSessionId } },
+            body: { name: file.name, media_type: file.mediaType, data: file.data }
+          });
+          fileIds.push(uploaded.id);
+        }
+      }
       if (isMain) {
         let imageIds: string[] | undefined;
         if (images && images.length > 0) {
@@ -219,18 +236,23 @@ export function useThread(source: ThreadSource) {
           imageIds = uploaded.map((response) => response.id);
         }
         const response = await mainChat.mutateAsync({
-          body: { message: text, conversation_id: targetConversation, image_ids: imageIds }
+          body: {
+            message: text,
+            conversation_id: targetConversation,
+            image_ids: imageIds,
+            file_ids: fileIds
+          }
         });
         // The native backend answers with the delivery id and no message body.
         return response.delivery_message_id ?? response.message?.id;
       }
       const response = await sessionChat.mutateAsync({
         params: { path: { session_id: sessionId } },
-        body: { message: text }
+        body: { message: text, file_ids: fileIds }
       });
       return response.message_id;
     },
-    [isMain, mainChat, sessionChat, sessionId, uploadImage]
+    [isMain, mainChat, sessionChat, sessionId, threadSessionId, uploadFile, uploadImage]
   );
 
   /**
@@ -315,7 +337,8 @@ export function useThread(source: ThreadSource) {
       text: string,
       targetConversation: string | null,
       composer: boolean,
-      images?: PendingImage[]
+      images?: PendingImage[],
+      files?: PendingFile[]
     ): Promise<boolean> => {
       let accepted = false;
       const entry: Optimistic = {
@@ -331,6 +354,13 @@ export function useThread(source: ThreadSource) {
             id: `pending-image-${index}`,
             media_type: image.mediaType,
             data: image.data
+          })),
+          files: files?.map((file, index) => ({
+            id: `pending-file-${index}`,
+            name: file.name,
+            media_type: file.mediaType,
+            size_bytes: file.sizeBytes,
+            direction: 'to_agent' as const
           }))
         }
       };
@@ -350,7 +380,7 @@ export function useThread(source: ThreadSource) {
         return false;
       }
       try {
-        const acceptedId = await post(text, targetConversation, images);
+        const acceptedId = await post(text, targetConversation, images, files);
         accepted = true;
         // Only the composer's own text is a draft; a retry must not wipe what the owner is typing.
         if (composer) clearDraft(draftKey);
@@ -398,11 +428,12 @@ export function useThread(source: ThreadSource) {
     async (
       text: string,
       targetConversation: string | null,
-      images?: PendingImage[]
+      images?: PendingImage[],
+      files?: PendingFile[]
     ): Promise<boolean> => {
       let accepted = false;
       await guard(async () => {
-        accepted = await submit(text, targetConversation, true, images);
+        accepted = await submit(text, targetConversation, true, images, files);
       });
       return accepted;
     },
