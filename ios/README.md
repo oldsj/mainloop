@@ -107,7 +107,7 @@ in November 2026). Check it again before submitting.
 `.github/workflows/ios-release.yml` archives the app and uploads it to TestFlight. Written, not yet
 run: the first upload is the proof, and this section changes with what it shows.
 
-- **Triggers:** `workflow_dispatch` (optionally with a marketing version) and a pushed tag
+- **Triggers:** `workflow_dispatch` (the version in `project.yml`) and a pushed tag
   `ios-v<version>`, such as `ios-v0.2.0`, which sets the version. Both must be on `main`; the
   workflow refuses anything else. Never on a pull request: this is a public repository, and a pull
   request's workflow must never reach a signing secret.

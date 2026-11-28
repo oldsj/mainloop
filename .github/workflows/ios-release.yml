@@ -16,12 +16,7 @@ name: iOS release
 # Without all of them the run fails in its first step; it never finishes green without an upload.
 
 on:
-  workflow_dispatch:
-    inputs:
-      version:
-        description: Marketing version (such as 0.2.0). Empty keeps ios/project.yml's.
-        required: false
-        default: ''
+  workflow_dispatch: {}
   push:
     tags: [ios-v*]
 
@@ -53,7 +48,6 @@ jobs:
           MAINLOOP_ORIGIN: ${{ vars.MAINLOOP_ORIGIN }}
           MAINLOOP_OIDC_ISSUER: ${{ vars.MAINLOOP_OIDC_ISSUER }}
           MAINLOOP_OIDC_CLIENT_ID: ${{ vars.MAINLOOP_OIDC_CLIENT_ID }}
-          INPUT_VERSION: ${{ inputs.version }}
         run: |
           fail() { echo "::error title=TestFlight upload not configured::$1"; exit 1; }
 
@@ -89,7 +83,7 @@ jobs:
           if [[ ${GITHUB_REF} == refs/tags/ios-v* ]]; then
             version=${GITHUB_REF_NAME#ios-v}
           else
-            version=${INPUT_VERSION}
+            version= # a manual run keeps the version in ios/project.yml
           fi
           [[ -z ${version} || ${version} =~ ^[0-9]+(\.[0-9]+){1,2}$ ]] ||
             fail "The version must be like 1.2 or 1.2.3, not ${version}."
