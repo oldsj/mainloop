@@ -1,0 +1,18 @@
+#!/bin/sh
+# agent-browser for a Mainloop workspace. The workspace reaches the web through an egress proxy
+# that re-signs TLS with its own CA. The runtime exports that CA to command-line tools in
+# NODE_EXTRA_CA_CERTS and in the bundle SSL_CERT_FILE, but Chromium on Linux reads neither: it
+# trusts the NSS database. agent-browser imports the PEM file named by AGENT_BROWSER_CA_CERT
+# (--ca-cert) into the NSS database of the browser it launches, with certutil, so this wrapper
+# only supplies the path when the caller has not. It never turns certificate checks off.
+real=/usr/local/lib/mainloop/agent-browser
+if [ -z "${AGENT_BROWSER_CA_CERT-}" ]; then
+	for f in "${NODE_EXTRA_CA_CERTS-}" "${SSL_CERT_FILE-}"; do
+		if [ -n "${f}" ] && [ -r "${f}" ]; then
+			AGENT_BROWSER_CA_CERT=${f}
+			export AGENT_BROWSER_CA_CERT
+			break
+		fi
+	done
+fi
+exec "${real}" "$@"

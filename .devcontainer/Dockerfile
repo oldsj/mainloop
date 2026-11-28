@@ -5,10 +5,14 @@ ARG TARGETARCH
 # XDG_CACHE_HOME onto the durable /data volume, which would hide an image-baked cache.
 # Installs copy from them: hardlinking a file in a read-only image layer forces an
 # overlay copy-up per file and measured far slower than a plain copy.
+# AGENT_BROWSER_NO_VERSION_CHECK: agent-browser compares Debian's patched chromium with upstream
+# stable and warns on every launch; the image is rebuilt for security updates instead.
 ENV HOME=/home/nonroot \
     XDG_CACHE_HOME=/home/nonroot/.cache \
     TRUNK_CACHE=/home/nonroot/.cache/trunk \
     GOTOOLCHAIN=local \
+    AGENT_BROWSER_EXECUTABLE_PATH=/usr/bin/chromium \
+    AGENT_BROWSER_NO_VERSION_CHECK=1 \
     pnpm_config_store_dir=/opt/mainloop-cache/pnpm-store \
     pnpm_config_package_import_method=copy \
     PATH=/usr/local/go/bin:/usr/lib/postgresql/16/bin:/usr/local/bin:/usr/local/sbin:/usr/sbin:/usr/bin:/sbin:/bin
@@ -17,8 +21,12 @@ COPY .devcontainer/install-tools /usr/local/lib/mainloop/install-tools
 RUN apt-get update \
     && apt-get install -y --no-install-recommends bash ca-certificates curl git make ripgrep \
        build-essential pkg-config libatomic1 libpq-dev xz-utils unzip gnupg locales util-linux \
+       chromium fonts-liberation libnss3-tools \
     && /usr/local/lib/mainloop/install-tools "${TARGETARCH}" \
     && rm -rf /var/lib/apt/lists/*
+# agent-browser (pinned in install-tools) drives Debian's chromium. The wrapper imports the egress
+# proxy's CA into the browser's NSS trust store on each launch (libnss3-tools provides certutil).
+COPY .devcontainer/agent-browser-wrapper /usr/local/bin/agent-browser
 
 RUN groupadd --gid 65532 nonroot \
     && useradd --uid 65532 --gid 65532 --create-home --home-dir /home/nonroot --shell /bin/bash nonroot \

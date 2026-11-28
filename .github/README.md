@@ -71,8 +71,10 @@ on those native runners (10 minutes each). Each publishes
 The dependent `merge` job (3 minutes, `ubuntu-latest`) combines both digests into
 a multiarchitecture index with tags `<full commit SHA>`, `sha-<full commit SHA>`
 and `latest`. It validates and exposes the index `digest`, and records the source,
-tags and immutable image reference in the job summary. This workspace image is
-distinct from the application images below.
+tags and immutable image reference in the job summary. This workspace image also carries Debian's `chromium` and a pinned agent-browser
+(`.devcontainer/install-tools`; see the
+[workspaces spec](../docs/specs/workspaces.md#browsing-from-a-workspace)). It is distinct from
+the application images below.
 
 ## Workspace cache image
 
