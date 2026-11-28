@@ -171,9 +171,9 @@ func writeError(what string, err error) error {
 	msg := strings.ToLower(err.Error())
 	switch {
 	case strings.Contains(msg, "permission") || strings.Contains(msg, "not authorized") || strings.Contains(msg, "forbidden") || strings.Contains(msg, "read-only"):
-		return fmt.Errorf("%w: onepassword: %s: %s", privileged.ErrForbidden, what, err)
+		return fmt.Errorf("%w: onepassword: %s: %w", privileged.ErrForbidden, what, err)
 	case strings.Contains(msg, "invalid") || strings.Contains(msg, "validation"):
-		return fmt.Errorf("%w: onepassword: %s: %s", privileged.ErrRejected, what, err)
+		return fmt.Errorf("%w: onepassword: %s: %w", privileged.ErrRejected, what, err)
 	}
 	return fmt.Errorf("onepassword: %s: %w", what, err)
 }

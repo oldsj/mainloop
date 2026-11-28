@@ -25,8 +25,8 @@ func newOPWriteEnv(t *testing.T) *opWriteEnv {
 	t.Helper()
 	e := &opWriteEnv{execEnv: newExecEnv(t), w: privilegedtest.NewOPWriter()}
 	e.svc.OPWriteOn = true
-	e.ex.Service.OPWrite = e.w
-	e.ex.Service.OPConsumers = privilegedtest.Consumers{Names: []string{"widgets/widgets-db", "kagent/db"}}
+	e.ex.OPWrite = e.w
+	e.ex.OPConsumers = privilegedtest.Consumers{Names: []string{"widgets/widgets-db", "kagent/db"}}
 	return e
 }
 
@@ -297,7 +297,7 @@ func TestItemUpdateReplacesAndTheCardNamesConsumers(t *testing.T) {
 // Given a consumers read that fails, the card says so rather than hiding it.
 func TestItemUpdateCardSaysWhenConsumersCannotBeRead(t *testing.T) {
 	e := newOPWriteEnv(t)
-	e.ex.Service.OPConsumers = privilegedtest.Consumers{Err: errors.New("forbidden")}
+	e.ex.OPConsumers = privilegedtest.Consumers{Err: errors.New("forbidden")}
 	e.w.Seed("zz-widgets", "ApiCredentials", nil, map[string]string{"password": "p"})
 	e.request(t, privileged.TypeItemUpdate, updateArgs("zz-widgets", []map[string]any{{"label": "password", "kind": "password"}}), "upd-1")
 	e.runExecutor(t)

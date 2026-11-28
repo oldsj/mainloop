@@ -474,6 +474,10 @@ func preflightItemUpdate(ctx context.Context, s *Service, raw json.RawMessage, n
 	if err := s.opWriteReady(); err != nil {
 		return nil, err
 	}
+	// Before any read: whether a guarded item exists is not for an agent to learn from the refusal.
+	if guardedTitle(s.OPGuardedItems, a.Item) {
+		return nil, refuse("item %q is one the executor, the 1Password operator or op-gate depend on: Mainloop never changes it", a.Item)
+	}
 	item, found, err := s.OPWrite.Find(ctx, OPWriteVault, a.Item)
 	switch {
 	case errors.Is(err, ErrBadTarget):
