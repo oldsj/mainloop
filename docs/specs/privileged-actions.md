@@ -280,6 +280,16 @@ one fits: it observes its target and retries, and this does neither.
   writes to roles and bindings named `<namespace>-…`, and deleting every role or binding of a
   kind; deleting every Namespace; streams but `exec`; writes outside the resource API; and paths
   with escapes or dot segments.
+- The proxy also guards the Postgres of the data namespaces: `mainloop` (prod Mainloop's CloudNativePG
+  cluster and volumes; always, whatever the settings) and those in `executor.dataNamespaces`
+  (`MAINLOOP_EXECUTOR_DATA_NAMESPACES`). In them it refuses every stream (`exec`, `attach`,
+  `port-forward`) and every write, deletes included, to Pods (also `eviction` and
+  `ephemeralcontainers`), PersistentVolumeClaims and the `cnpg.io` groups (clusters, backups,
+  poolers, Barman object stores), and any write to the Namespace itself. Cluster-wide it refuses
+  deleting a PersistentVolume, since a volume's namespace is not in its path. Reads, logs included,
+  pass, as do writes to other objects in those namespaces and to every other namespace (a
+  non-production CloudNativePG pod can be exec'd into). The refusal is
+  `prod Mainloop's database namespace: ...`, before and after approval.
 - Before approval the command runs only as the preview's server dry run, and the proxy makes sure
   of that whatever kubectl sends: every create, update and patch gets `dryRun=All`, a DELETE's or
   an eviction's options are rewritten with it, a body it cannot read is refused, and so are
@@ -526,9 +536,11 @@ from outside). The pod is the boundary, so the script is a script and not a comm
   - The proxy adds the real token and refuses what the executor's kubectl proxy refuses: Secrets,
     impersonation, token requests, admission policies and webhooks, the proxy subresources, and the
     executor's roles and bindings and namespace, and also the toolbox namespace, where the run's
-    own Secrets are. `exec` and `port-forward` into pods pass (attach and other streams do not), so
-    a Service is reached with `kubectl port-forward`. It is cluster-admin otherwise: the card says
-    so, shows the proxy's digest, and tags the run `cluster-admin`.
+    own Secrets are, and the data namespaces' Postgres (`exec`, `port-forward`, `attach`, changes
+    and deletes of its Pods, volume claims and CloudNativePG objects; see the kubectl proxy above;
+    the sidecar gets the list as `MAINLOOP_EXEC_KUBE_DATA`). `exec` and `port-forward` into other
+    pods pass (attach and other streams do not), so a Service is reached with `kubectl port-forward`.
+    It is cluster-admin otherwise: the card says so, shows the proxy's digest, and tags the run `cluster-admin`.
   - The pod's network is the deployment's policy for `mainloop.dev/reach=cluster`: DNS and the
     Kubernetes API, and no internet. The Secrets go with the pod.
   - A script cannot send what it read to the internet (it has none), but its output returns to the

@@ -43,6 +43,9 @@ type ExecKubeProxy struct {
 	OutDir  string
 	// Protected are the namespaces no request may name: the executor's and the toolbox's.
 	Protected []string
+	// Data are the namespaces whose Postgres and volumes no request execs into, port-forwards to or
+	// deletes, beside DataNamespace (always).
+	Data []string
 	// Addr is the listen address; ExecKubeAddr when empty.
 	Addr string
 }
@@ -57,7 +60,7 @@ func (e ExecKubeProxy) Run(ctx context.Context) error {
 	if len(e.Protected) == 0 {
 		return errors.New("exec-kube-proxy: no protected namespace named")
 	}
-	proxy, err := newKubeProxyFor(cfg, e.Protected[0], false, e.Protected[1:], true)
+	proxy, err := newKubeProxyFor(cfg, e.Protected[0], false, e.Protected[1:], true, e.Data)
 	if err != nil {
 		return err
 	}

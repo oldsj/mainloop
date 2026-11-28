@@ -97,6 +97,8 @@ spec:
                   key: token
             - name: MAINLOOP_EXECUTOR_SECRET_NAMESPACES
               value: {{ join "," .secretNamespaces | quote }}
+            - name: MAINLOOP_EXECUTOR_DATA_NAMESPACES
+              value: {{ join "," (.dataNamespaces | default list) | quote }}
             - name: MAINLOOP_EXECUTOR_NAMESPACE
               valueFrom:
                 fieldRef:

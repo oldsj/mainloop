@@ -318,6 +318,9 @@ executor:
   # (kube-*, mainloop*, onepassword*, argocd*, default) are always refused, and the chart fails on
   # the executor's or the release's namespace.
   secretNamespaces: []
+  # Namespaces, beside `mainloop` (always), whose Postgres and volumes no kubectl or command.exec run
+  # execs into, port-forwards to or deletes.
+  dataNamespaces: []
   # The typed Kubernetes actions (k8s.rollout_restart, k8s.scale, k8s.delete, k8s.patch,
   # k8s.apply), argocd.sync and command.kubectl. On, it renders their narrow ServiceAccounts with
   # cluster-wide roles (named after the executor's namespace), an admin account bound to

@@ -260,6 +260,25 @@ func TestParseExecKubeProxy(t *testing.T) {
 	}
 }
 
+// The data namespaces (Postgres) are a list of namespace names, on the executor and the sidecar.
+func TestParseDataNamespaces(t *testing.T) {
+	p, err := config.ParseExecKubeProxy(map[string]string{"MAINLOOP_EXEC_KUBE_PROTECT": "a", "MAINLOOP_EXEC_KUBE_DATA": "mainloop, prod-db"})
+	if err != nil || !slices.Equal(p.Data, []string{"mainloop", "prod-db"}) {
+		t.Fatalf("sidecar data = %v, %v", p.Data, err)
+	}
+	if _, err := config.ParseExecKubeProxy(map[string]string{"MAINLOOP_EXEC_KUBE_PROTECT": "a", "MAINLOOP_EXEC_KUBE_DATA": "Bad_NS"}); err == nil {
+		t.Error("a bad data namespace was accepted on the sidecar")
+	}
+	base := map[string]string{"MAINLOOP_EXECUTOR_OP_TOKEN": "x", "MAINLOOP_EXECUTOR_DATA_NAMESPACES": "prod-db,mainloop"}
+	if e, err := config.ParseExecutor(base); err != nil || !slices.Equal(e.DataNamespaces, []string{"prod-db", "mainloop"}) {
+		t.Fatalf("executor data = %v, %v", e.DataNamespaces, err)
+	}
+	base["MAINLOOP_EXECUTOR_DATA_NAMESPACES"] = "Bad_NS"
+	if _, err := config.ParseExecutor(base); err == nil || !strings.Contains(err.Error(), "MAINLOOP_EXECUTOR_DATA_NAMESPACES") {
+		t.Errorf("a bad data namespace on the executor: %v", err)
+	}
+}
+
 // Given the write switch, the executor reads the guard list: globs only, and the default when empty.
 func TestExecutorOnePasswordWrite(t *testing.T) {
 	base := map[string]string{"MAINLOOP_EXECUTOR_OP_TOKEN": "x", "MAINLOOP_PRIVILEGED_APPROVALS_MODE": "web"}

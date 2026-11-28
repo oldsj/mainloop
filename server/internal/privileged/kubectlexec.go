@@ -32,6 +32,8 @@ type ExecKubectl struct {
 	Binary string
 	// Dir is where each run's directory is made (the executor's /tmp).
 	Dir string
+	// Data are the namespaces whose Postgres and volumes no command touches, beside DataNamespace.
+	Data []string
 }
 
 func (k ExecKubectl) Run(ctx context.Context, run KubectlRun) (CommandOutput, error) {
@@ -41,7 +43,7 @@ func (k ExecKubectl) Run(ctx context.Context, run KubectlRun) (CommandOutput, er
 		return CommandOutput{}, err
 	}
 	creds := []string{cfg.BearerToken}
-	proxy, err := newKubeProxy(cfg, k.Clients.Namespace, run.Preflight)
+	proxy, err := newKubeProxy(cfg, k.Clients.Namespace, run.Preflight, k.Data)
 	if err != nil {
 		return CommandOutput{Credentials: creds}, err
 	}
