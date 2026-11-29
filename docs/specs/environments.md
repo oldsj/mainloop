@@ -143,13 +143,13 @@ on its default branch, not in a Mainloop-only format. Mainloop reads it through 
 (Contents read, one file, at most 64 KiB; JSON with comments and trailing commas) when it onboards
 a project that has no environment ([projects](projects.md#onboarding-proposals)):
 
-| Field                                  | Meaning                                                                                              |
-| -------------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| `customizations.mainloop.image`        | The digest-pinned image to use (`registry/repository@sha256:...`, an allowlisted registry). Wins.    |
-| `image`                                | Used when it is digest-pinned too; a tag is noted and not used, because a tag is mutable.            |
-| `customizations.mainloop.architecture` | `amd64` (default) or `arm64`.                                                                         |
-| `customizations.mainloop.verification_mode` | `auto`, `ci`, `hybrid` or `local`: the project's checks mode, when the proposal names none.      |
-| `build`, `features`, `postCreateCommand` | Recognised, not run. They describe a build Mainloop does not do, so they are noted on the card.    |
+| Field                                       | Meaning                                                                                           |
+| ------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| `customizations.mainloop.image`             | The digest-pinned image to use (`registry/repository@sha256:...`, an allowlisted registry). Wins. |
+| `image`                                     | Used when it is digest-pinned too; a tag is noted and not used, because a tag is mutable.         |
+| `customizations.mainloop.architecture`      | `amd64` (default) or `arm64`.                                                                     |
+| `customizations.mainloop.verification_mode` | `auto`, `ci`, `hybrid` or `local`: the project's checks mode, when the proposal names none.       |
+| `build`, `features`, `postCreateCommand`    | Recognised, not run. They describe a build Mainloop does not do, so they are noted on the card.   |
 
 A bad value (architecture, checks mode, malformed JSON) is noted and the declaration is not used.
 The image then goes through the same static check and registration as any proposed image, so a
