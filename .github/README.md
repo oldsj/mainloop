@@ -73,7 +73,10 @@ a multiarchitecture index with tags `<full commit SHA>`, `sha-<full commit SHA>`
 and `latest`. It validates and exposes the index `digest`, and records the source,
 tags and immutable image reference in the job summary. This workspace image also carries Debian's `chromium` and a pinned agent-browser
 (`.devcontainer/install-tools`; see the
-[workspaces spec](../docs/specs/workspaces.md#browsing-from-a-workspace)). It is distinct from
+[workspaces spec](../docs/specs/workspaces.md#browsing-from-a-workspace)). It also carries pinned `uv` with a managed
+Python 3.12 (`/opt/uv-python`, baked in at build; uv never downloads a Python at run time because a
+workspace has no github.com) and `actionlint`, so `uvx copier` and workflow linting work. Packages
+still come from PyPI at run time, which the `package-registries` egress policy allows. It is distinct from
 the application images below.
 
 ## Workspace cache image

@@ -15,6 +15,9 @@ amd64)
 	go_sha=65efbc80fdc1fa2cd2631cad5b481777a68e8725f34e89f50fc6ac714e379b40
 	golangci_sha=ab90aeb7b066f92a33415b638a50fe5344bbb75a0d32ad30cc248d88f81032ab
 	agent_browser_sha=6f94b49e3393e41d4c7355dca461d0d650addbf3adcc1ddca8a9af335ebe04f6
+	uv_arch=x86_64
+	uv_sha=bf65ac1a0af10f92c522d91ac096c7c0a39657647b155577e7836c2cbbb4526c
+	actionlint_sha=8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
 	;;
 arm64)
 	node_arch=arm64
@@ -26,6 +29,9 @@ arm64)
 	go_sha=a06e99309dbcbdca1a8ccd2282c3ee146e55930886e26b4f1193269587165f49
 	golangci_sha=ee7ec5f3453d15ddf106fae5a4d6c71737712348a979d1fe9cd52ec7ea299bae
 	agent_browser_sha=ae36beee3d602231fcb910f66989e4b7c27fe1a5f8455bd2191929fc47606f13
+	uv_arch=aarch64
+	uv_sha=14590f644805a6234ffe071154340669e38137f38e60aa9629690119704107d2
+	actionlint_sha=325e971b6ba9bfa504672e29be93c24981eeb1c07576d730e9f7c8805afff0c6
 	;;
 *)
 	echo "Unsupported architecture: ${arch}" >&2
@@ -51,6 +57,20 @@ tar -xzf "${scratch}/go.tar.gz" -C /usr/local
 fetch "https://github.com/golangci/golangci-lint/releases/download/v2.14.0/golangci-lint-2.14.0-linux-${arch}.tar.gz" "${golangci_sha}" golangci.tar.gz
 tar -xzf "${scratch}/golangci.tar.gz" -C "${scratch}"
 install "${scratch}/golangci-lint-2.14.0-linux-${arch}/golangci-lint" /usr/local/bin/golangci-lint
+# uv, with a managed Python baked in: a workspace has no github.com, so uv could not download one
+# at run time (UV_PYTHON_DOWNLOADS=never in the Dockerfile). Packages come from PyPI at run time
+# (`uvx copier`), which the package-registries egress policy allows. Python is pinned to a minor
+# version; the build resolves the patch release.
+fetch "https://github.com/astral-sh/uv/releases/download/0.13.10/uv-${uv_arch}-unknown-linux-gnu.tar.gz" "${uv_sha}" uv.tar.gz
+tar -xzf "${scratch}/uv.tar.gz" -C "${scratch}"
+install "${scratch}/uv-${uv_arch}-unknown-linux-gnu/uv" /usr/local/bin/uv
+install "${scratch}/uv-${uv_arch}-unknown-linux-gnu/uvx" /usr/local/bin/uvx
+UV_PYTHON_INSTALL_DIR=/opt/uv-python UV_PYTHON_DOWNLOADS=automatic uv python install --no-bin 3.12
+chmod -R a+rX /opt/uv-python
+# actionlint lints GitHub Actions workflows.
+fetch "https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_${arch}.tar.gz" "${actionlint_sha}" actionlint.tar.gz
+tar -xzf "${scratch}/actionlint.tar.gz" -C "${scratch}" actionlint
+install "${scratch}/actionlint" /usr/local/bin/actionlint
 # pnpm 11+ ships as a native binary; this matches packageManager in package.json.
 fetch "https://registry.npmjs.org/@pnpm/exe.linux-${node_arch}/-/exe.linux-${node_arch}-12.18.0.tgz" "${pnpm_sha}" pnpm.tgz
 tar -xzf "${scratch}/pnpm.tgz" -C "${scratch}"
