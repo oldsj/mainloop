@@ -172,8 +172,9 @@ jobs:
           [[ $(read_key CFBundleIdentifier) == "${MAINLOOP_BUNDLE_ID}" ]] || { echo "::error::The archive's bundle ID is not ${MAINLOOP_BUNDLE_ID}."; exit 1; }
           [[ $(read_key CFBundleVersion) == "${BUILD_NUMBER}" ]] || { echo "::error::The archive's build number is not ${BUILD_NUMBER}."; exit 1; }
           [[ $(read_key MainloopAPNsEnvironment) == production ]] || { echo "::error::The archive does not use the production APNs environment."; exit 1; }
-          # iPhone only: any iPad family makes App Store Connect reject the upload (iPad orientations).
-          [[ $(read_key UIDeviceFamily | tr -d '[:space:]') == "Array{1}" ]] || { echo "::error::UIDeviceFamily in the archive is not exactly [1] (iPhone only)."; exit 1; }
+          # App Store Connect requires all four orientations (multitasking); fail here, not at upload.
+          orientations=$(read_key UISupportedInterfaceOrientations | grep -o 'UIInterfaceOrientation[A-Za-z]*' | sort | tr '\n' ' ')
+          [[ ${orientations} == "UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown " ]] || { echo "::error::The archive does not declare all four orientations: ${orientations}"; exit 1; }
           echo "Archived $(read_key CFBundleIdentifier) $(read_key CFBundleShortVersionString) ($(read_key CFBundleVersion))."
 
       - name: Export and upload to App Store Connect
