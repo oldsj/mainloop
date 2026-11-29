@@ -140,6 +140,8 @@ type Repository struct {
 	// Branches maps a branch name to the commit it points at. The default branch is added with a
 	// fixed tip when absent.
 	Branches map[string]string
+	// Files maps a repository-relative path to the contents of that file on the default branch.
+	Files map[string]string
 	// Suites, Runs and Statuses are the CI facts, by commit.
 	Suites   map[string][]CheckSuite
 	Runs     map[string][]CheckRun
@@ -489,6 +491,8 @@ func need(method string, segs []string) map[string]string {
 		return read("administration")
 	case method == http.MethodGet && len(rest) >= 2 && rest[0] == "branches":
 		return read("contents")
+	case method == http.MethodGet && len(rest) >= 2 && rest[0] == "contents":
+		return read("contents")
 	case method == http.MethodGet && len(rest) == 3 && rest[0] == "rules" && rest[1] == "branches":
 		return read("metadata")
 	case method == http.MethodGet && len(rest) == 2 && rest[0] == "issues",
@@ -598,6 +602,8 @@ func (s *Server) repoCall(w http.ResponseWriter, r *http.Request, segs []string)
 		s.annotations(w, repo, rest[1])
 	case rest[0] == "branches":
 		s.branchCall(w, r, repo, rest[1:])
+	case rest[0] == "contents" && len(rest) >= 2:
+		s.contentsCall(w, repo, strings.Join(rest[1:], "/"))
 	case rest[0] == "rules":
 		s.ruleCall(w, r, repo)
 	case rest[0] == "compare" && len(rest) == 2:
@@ -719,4 +725,19 @@ func (s *Server) TokenAllows(value, owner, name, permission string) bool {
 	}
 	lvl := tok.perms[permission]
 	return lvl == "read" || lvl == "write"
+}
+
+// contentsCall answers one file of the repository's Files, as GitHub's contents API does.
+func (s *Server) contentsCall(w http.ResponseWriter, repo *Repository, path string) {
+	s.mu.Lock()
+	body, ok := repo.Files[path]
+	s.mu.Unlock()
+	if !ok {
+		writeJSON(w, http.StatusNotFound, map[string]string{"message": "Not Found"})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"type": "file", "encoding": "base64", "size": len(body), "path": path,
+		"content": base64.StdEncoding.EncodeToString([]byte(body)),
+	})
 }

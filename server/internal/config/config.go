@@ -36,6 +36,10 @@ type Config struct {
 
 	// EnvironmentRegistryAllowlist limits OCI registries for development environments.
 	EnvironmentRegistryAllowlist RegistryAllowlist `env:"ENVIRONMENT_REGISTRY_ALLOWLIST" envDefault:"[\"ghcr.io\"]"`
+	// EnvironmentDefaultImage is the digest-pinned image a project gets at onboarding when neither
+	// its proposal nor its repository's devcontainer.json names one. Empty means there is no
+	// default, and the owner is asked. It is used for WorkspaceDevelopmentPlatform's architecture.
+	EnvironmentDefaultImage string `env:"ENVIRONMENT_DEFAULT_IMAGE"`
 	// EnvironmentFollowInterval is the least time between two images a following environment
 	// accepts from its watched tag. The first image is always accepted.
 	EnvironmentFollowInterval Seconds `env:"ENVIRONMENT_FOLLOW_MIN_INTERVAL_SECONDS" envDefault:"3600"`

@@ -2,6 +2,7 @@ package main
 
 import (
 	"log/slog"
+	"strings"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -18,7 +19,7 @@ import (
 // registry reader environment registration uses.
 func newOnboarding(cfg *config.Config, pool *pgxpool.Pool, gh *github.App, log *slog.Logger) *onboarding.Service {
 	svc := &onboarding.Service{
-		Pool: pool, OwnerID: cfg.Identity.OwnerID, Log: log,
+		Pool: pool, OwnerID: cfg.Identity.OwnerID, Log: log, Environments: environmentResolver(cfg, gh),
 		Images: &environments.Validator{
 			Client: &environments.AnonymousRegistry{}, Allowlist: cfg.EnvironmentRegistryAllowlist,
 			Budgets: environments.DefaultBudgets(),
@@ -40,10 +41,24 @@ func newProposalApplier(cfg *config.Config, pool *pgxpool.Pool, projectSvc *proj
 	a := &onboarding.Applier{
 		Pool: pool, OwnerID: cfg.Identity.OwnerID, Projects: projectSvc, Verification: ciSvc,
 		Environments: environments.NewAPI(cfg, pool, nil).Service, RegistryAllowlist: cfg.EnvironmentRegistryAllowlist,
-		Log: log,
+		Resolver: environmentResolver(cfg, gh), Log: log,
 	}
 	if gh != nil {
 		a.GitHub = gh
 	}
 	return a
+}
+
+// environmentResolver finds the environment of a project whose proposal names no image: the
+// repository's devcontainer.json (read through the GitHub App, so skipped without one), else the
+// operator's default image, built for the deployment's workspace platform.
+func environmentResolver(cfg *config.Config, gh *github.App) onboarding.Resolver {
+	r := onboarding.Resolver{
+		Allowlist: cfg.EnvironmentRegistryAllowlist, DefaultImage: cfg.EnvironmentDefaultImage,
+		DefaultArchitecture: strings.TrimPrefix(cfg.WorkspaceDevelopmentPlatform, "linux/"),
+	}
+	if gh != nil {
+		r.Files = gh
+	}
+	return r
 }

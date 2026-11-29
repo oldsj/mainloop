@@ -63,7 +63,10 @@ type Applier struct {
 	GitHub InstallChecker
 	// RegistryAllowlist parses a proposed image to find an environment already registered for it.
 	RegistryAllowlist []string
-	Log               *slog.Logger
+	// Resolver finds the environment of a proposal that names no image, when the project has
+	// none: the repository's devcontainer.json, else the operator's default.
+	Resolver Resolver
+	Log      *slog.Logger
 }
 
 func (a *Applier) log() *slog.Logger {
@@ -179,6 +182,11 @@ func (a *Applier) apply(ctx context.Context, p Proposal) (string, error) {
 			return "", err
 		}
 	}
+	if p.Spec.EnvironmentImage == "" {
+		if err := a.defaultEnvironment(ctx, &p, project); err != nil {
+			return "", fmt.Errorf("environment: %w", err)
+		}
+	}
 	if p.Spec.EnvironmentImage != "" {
 		if err := a.environment(ctx, p, project.ID); err != nil {
 			return "", fmt.Errorf("environment: %w", err)
@@ -201,6 +209,36 @@ func (a *Applier) apply(ctx context.Context, p Proposal) (string, error) {
 		}
 	}
 	return project.ID, nil
+}
+
+// defaultEnvironment gives a project whose proposal named no image the environment its repository
+// declares, else the operator's default, so that its first code task does not fail. It changes
+// nothing for a project that already has an environment. When nothing names one it records that
+// and asks the owner in Needs you. A declaration's checks mode applies when the proposal named none.
+func (a *Applier) defaultEnvironment(ctx context.Context, p *Proposal, project dbq.Project) error {
+	_, selected, err := a.Environments.Selection(ctx, a.OwnerID, project.ID)
+	if err != nil {
+		return err
+	}
+	if selected {
+		return a.event(ctx, p.ID, "environment", "unchanged: the project already has one")
+	}
+	choice := a.Resolver.Resolve(ctx, github.Repo{Owner: project.Owner, Name: project.Name})
+	if choice.Image == "" {
+		detail := "no environment: " + strings.Join(choice.Notes, "; ")
+		if err := a.event(ctx, p.ID, "environment", detail+"; asked the owner to pick one"); err != nil {
+			return err
+		}
+		return events.InTxPublish(ctx, a.Pool, func(tx pgx.Tx) ([]events.Draft, error) {
+			return attention.Open(ctx, tx, a.OwnerID, environments.NeededItem(project.ID, project.FullName,
+				"Onboarding found none: "+strings.Join(choice.Notes, "; ")+"."))
+		})
+	}
+	p.Spec.EnvironmentImage, p.Spec.EnvironmentArchitecture = choice.Image, choice.Architecture
+	if p.Spec.VerificationMode == "" {
+		p.Spec.VerificationMode = choice.VerificationMode
+	}
+	return a.event(ctx, p.ID, "environment", fmt.Sprintf("from %s: %s (%s)", choice.Source, choice.Image, choice.Architecture))
 }
 
 // environment selects the proposed image for the project: an environment version the owner

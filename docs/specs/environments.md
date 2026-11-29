@@ -133,6 +133,70 @@ The registry that serves the in-cluster cache image prunes its old per-build tag
 image. A version that is selected explicitly, or a workspace pinned to an old build, depends on
 that build's tag still being kept.
 
+## Repository-declared environment
+
+Status: **reading implemented** (onboarding, `server/internal/environments/devcontainer.go`); the
+image build is **not built** (see below).
+
+A repository declares its environment in the Dev Containers file `.devcontainer/devcontainer.json`
+on its default branch, not in a Mainloop-only format. Mainloop reads it through its GitHub App
+(Contents read, one file, at most 64 KiB; JSON with comments and trailing commas) when it onboards
+a project that has no environment ([projects](projects.md#onboarding-proposals)):
+
+| Field                                       | Meaning                                                                                           |
+| ------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| `customizations.mainloop.image`             | The digest-pinned image to use (`registry/repository@sha256:...`, an allowlisted registry). Wins. |
+| `image`                                     | Used when it is digest-pinned too; a tag is noted and not used, because a tag is mutable.         |
+| `customizations.mainloop.architecture`      | `amd64` (default) or `arm64`.                                                                     |
+| `customizations.mainloop.verification_mode` | `auto`, `ci`, `hybrid` or `local`: the project's checks mode, when the proposal names none.       |
+| `build`, `features`, `postCreateCommand`    | Recognised, not run. They describe a build Mainloop does not do, so they are noted on the card.   |
+
+A bad value (architecture, checks mode, malformed JSON) is noted and the declaration is not used.
+The image then goes through the same static check and registration as any proposed image, so a
+declared image must still run as `65532:65532`. Reading never fails an onboarding: a missing file,
+a GitHub error or an unusable image is a note, and the next source is tried.
+
+**Where a project's environment comes from**, first match wins: the proposal's `environment_image`;
+the environment the project already has (kept, never replaced); the repository's declaration; the
+operator's default image `ENVIRONMENT_DEFAULT_IMAGE` (a digest reference, built for
+`WORKSPACE_DEVELOPMENT_PLATFORM`; unset by default); nothing. With nothing, the proposal card says
+`Environment: NONE found`, and approving imports the project and opens the Needs-you item "Pick an
+environment for owner/repo" ([below](#needs-you)). The card names the source before the owner
+approves, so approving never silently produces a project whose first code task fails.
+
+<a id="needs-you"></a>**A code task with no environment asks the owner.** `POST /tasks` and
+`delegate` still refuse a code task in a project with none, `409 project_environment_required`. Now
+that refusal, whoever hits it (the owner, a supervisor), also opens one Needs-you question, id
+`project_environment_<project id>`, "Pick an environment for owner/repo": high priority, answers
+`Done, I picked one` and `Not now`, pointing to the project's Environment settings. It is opened
+once per project (opening it again changes nothing, even after an answer), so a supervisor retrying
+does not stack items. The `delegate` failure text tells the agent the owner has been asked and not
+to report it as blocked or ask again.
+
+**Design: how a devcontainer becomes an image (not built).** Mainloop does not build images
+(`Build execution` above is not implemented), and a `build` or `features` section cannot be used as
+is. The design is that the repository's own CI builds the devcontainer with the devcontainer CLI
+(`devcontainer build --push`), pushes it to an allowlisted registry, and records the resulting
+digest where Mainloop reads it: `customizations.mainloop.image`, committed back by the CI job, or
+the environment's watched tag, which `follow_watched_tag` already follows
+([above](#following-a-watched-tag)). What the image must contain, chosen **not** to layer anything on
+top and **not** to require a Mainloop base image:
+
+- The existing workspace image contract only: runs as `65532:65532`, has `git`, `bash` and CA
+  certificates, and `/data` and `/workspace` writable by that user (what static validation and
+  `images/opencozy-next-env` already require).
+- Agent CLIs and the egress proxy CA are **not** in the image. kagent's runtime composition supplies
+  the native harness, and the sandbox sets the CA variables (`SSL_CERT_FILE`, `SSL_CERT_DIR`,
+  `NODE_EXTRA_CA_CERTS`) at run time ([workspaces](workspaces.md)); `images/opencozy-next-env`
+  carries none of them and runs. This is read from the existing image and specs, not re-measured for
+  an arbitrary devcontainer; a first real one proves it.
+
+Why not a Mainloop base image: it would couple every repository's Dockerfile to a Mainloop release,
+and the composition layer already exists. Why not layer at Mainloop: that is the build Mainloop does
+not do. The follow-up to build is the CI recipe (a reusable workflow in the repository template)
+and a check that a pushed digest is picked up; the template's contents are listed in the inbox
+brief, not here.
+
 ## Project selection and sharing
 
 Selection accepts `environment_id` and either `version_id` or
@@ -192,7 +256,8 @@ is an explicit action affecting all projects following that environment. Registr
 shows the returned static-validation status; it does not establish runtime readiness.
 Pending-build and obsolete-policy versions cannot be saved. With no selection, new
 sessions use the configured native agent image, but delegated code tasks are refused with
-`project_environment_required` (see [tasks](tasks.md)). Changes apply to newly started
+`project_environment_required` (see [tasks](tasks.md)), which also asks the owner in Needs you
+([repository-declared environment](#needs-you)). Changes apply to newly started
 sessions and do not migrate running sessions. Reads never select or accept defaults
 automatically. Saving uses the observed selection revision; conflicts refresh saved
 state while preserving the draft for review. An unconfirmed registration reply blocks

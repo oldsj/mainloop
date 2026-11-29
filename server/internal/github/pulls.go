@@ -2,6 +2,7 @@ package github
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -399,6 +400,37 @@ func (a *App) BranchTip(ctx context.Context, repo Repo, branch string) (string, 
 		return "", ErrUnavailable
 	}
 	return out.Commit.SHA, nil
+}
+
+// MaxFileBytes bounds a file ReadFile returns.
+const MaxFileBytes = 64 << 10
+
+// ReadFile reads one file of the repository's default branch, as Contents read allows. A missing
+// file, a directory or a repository the App cannot see is [ErrNotFound]; a file over
+// [MaxFileBytes] is [ErrUnavailable], as is any answer that is not the file. The path is
+// repository-relative and plain: a segment that needs escaping is refused before any request.
+func (a *App) ReadFile(ctx context.Context, repo Repo, path string) ([]byte, error) {
+	p, err := branchPath(path)
+	if err != nil {
+		return nil, err
+	}
+	var out struct {
+		Type     string `json:"type"`
+		Encoding string `json:"encoding"`
+		Size     int    `json:"size"`
+		Content  string `json:"content"`
+	}
+	if err := a.call(ctx, repo, Permissions{"contents": Read}, http.MethodGet, repoPath(repo, "contents", p), nil, &out); err != nil {
+		return nil, err
+	}
+	if out.Type != "file" || out.Encoding != "base64" || out.Size > MaxFileBytes {
+		return nil, ErrUnavailable
+	}
+	data, err := base64.StdEncoding.DecodeString(strings.ReplaceAll(out.Content, "\n", ""))
+	if err != nil || len(data) > MaxFileBytes {
+		return nil, ErrUnavailable
+	}
+	return data, nil
 }
 
 func isSHA(s string) bool {

@@ -443,7 +443,7 @@ func taskFailure(err error) error {
 		case tasks.ReasonSupervisorStarting:
 			reason += ": the project's supervisor is starting; send again with the same request_id in a minute"
 		case tasks.ReasonEnvironmentRequired:
-			reason += ": the owner must select a development environment on the project page (Environment section), then delegate again"
+			reason += ": the project has no development environment. Mainloop has asked the owner in Needs you to pick one, so do not report it as blocked or ask again; end your turn and delegate again when the owner has chosen"
 		case tasks.ReasonModelUnavailable:
 			reason += fmt.Sprintf(": allowed models are %v", r.Detail["allowed_models"])
 		case tasks.ReasonEffortUnavailable:

@@ -23,7 +23,11 @@ func (s *Server) onboardingTools() []Tool {
 			"in Needs you; nothing changes until they approve it, and approving imports the repository and applies " +
 			"the settings named here. Mainloop checks whether its GitHub App is installed on the repository and " +
 			"statically checks environment_image (digest-pinned, as environment registration requires); the result " +
-			"says what it found, including what the owner must do when the App is not installed. services and " +
+			"says what it found, including what the owner must do when the App is not installed. Without an " +
+			"environment_image the project gets the environment its repository declares in " +
+			".devcontainer/devcontainer.json (customizations.mainloop.image, a digest-pinned image), else the " +
+			"operator's default image; with neither, the card says so and the owner is asked to pick one when they " +
+			"approve, so a project is never left to fail its first code task unannounced. services and " +
 			"workspace_size are recorded on the card but not applied: Mainloop has no declared services or workspace " +
 			"sizes yet. Reuse request_id to read the same proposal back; a repository with an open proposal returns that one.",
 		InputSchema: objectSchema(map[string]any{
@@ -110,6 +114,14 @@ func proposalResult(p onboarding.Proposal) Result {
 	if p.Facts.ProjectID != nil {
 		fmt.Fprintf(&b, " The repository is already project %s; approving applies the settings to it.", *p.Facts.ProjectID)
 	}
+	if e := p.Facts.Environment; e != nil {
+		switch e.Source {
+		case onboarding.EnvDevcontainer, onboarding.EnvDefault:
+			fmt.Fprintf(&b, " Its environment will be %s, from %s.", e.Image, e.Source)
+		case onboarding.EnvNone:
+			b.WriteString(" No environment was found (no image proposed, none declared in .devcontainer/devcontainer.json, no default): approving still imports it and asks the owner to pick one.")
+		}
+	}
 	if len(p.Spec.Services) > 0 || p.Spec.WorkspaceSize != "" {
 		b.WriteString(" services and workspace_size are recorded on the card, not applied.")
 	}
@@ -128,6 +140,12 @@ func proposalResult(p onboarding.Proposal) Result {
 	}
 	if p.Facts.EnvironmentDigest != "" {
 		m["environment_digest"] = p.Facts.EnvironmentDigest
+	}
+	if e := p.Facts.Environment; e != nil {
+		m["environment_source"] = e.Source
+		if e.Image != "" {
+			m["environment_image"] = e.Image
+		}
 	}
 	if p.ProjectID != nil {
 		m["project_id"] = *p.ProjectID

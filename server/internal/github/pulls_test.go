@@ -376,3 +376,25 @@ func TestCommitSHA(t *testing.T) {
 		t.Errorf("bad ref = %v", err)
 	}
 }
+
+func TestReadFileReadsOneFileOfTheDefaultBranch(t *testing.T) {
+	app, _ := pullApp(t, func(r *githubtest.Repository) {
+		r.Files = map[string]string{".devcontainer/devcontainer.json": `{"image": "x"}`, "big": strings.Repeat("a", github.MaxFileBytes+1)}
+	})
+	ctx := context.Background()
+	got, err := app.ReadFile(ctx, repoON, ".devcontainer/devcontainer.json")
+	if err != nil || string(got) != `{"image": "x"}` {
+		t.Fatalf("file = %q, %v", got, err)
+	}
+	if _, err := app.ReadFile(ctx, repoON, "missing.json"); !errors.Is(err, github.ErrNotFound) {
+		t.Errorf("missing file = %v", err)
+	}
+	if _, err := app.ReadFile(ctx, repoON, "big"); !errors.Is(err, github.ErrUnavailable) {
+		t.Errorf("a file over the cap = %v", err)
+	}
+	for _, bad := range []string{"", "/x", "a/../b", "a//b", "a%2Fb"} {
+		if _, err := app.ReadFile(ctx, repoON, bad); !errors.Is(err, github.ErrBranchName) {
+			t.Errorf("path %q = %v", bad, err)
+		}
+	}
+}
