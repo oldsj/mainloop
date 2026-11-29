@@ -104,16 +104,19 @@ in November 2026). Check it again before submitting.
 
 ## Release
 
-`.github/workflows/ios-release.yml` archives the app and uploads it to TestFlight. Written, not yet
-run: the first upload is the proof, and this section changes with what it shows.
+`.github/workflows/ios-release.yml` archives the app and uploads it to TestFlight. It is a short
+caller of the reusable workflow `ios-testflight.yml` in
+[oldsj/workflows](https://github.com/oldsj/workflows) (pinned by commit; that repository's README
+describes every input and check). A first upload from `main` proved it.
 
 - **Triggers:** `workflow_dispatch` (the version in `project.yml`) and a pushed tag
   `ios-v<version>`, such as `ios-v0.2.0`, which sets the version. Both must be on `main`; the
   workflow refuses anything else. Never on a pull request: this is a public repository, and a pull
   request's workflow must never reach a signing secret.
 - **GitHub-hosted runner** (`xcode-27`), as for CI. Never self-hosted.
-- **Approval:** the job runs in the GitHub environment `testflight`, which holds the secrets and is
-  set to require the owner's approval, so every upload waits for it.
+- **Approval:** the called job runs in the GitHub environment `testflight`, which holds the secrets
+  and is set to require the owner's approval, so every upload waits for it. The caller passes
+  `secrets: inherit`, the only way an environment's secrets reach a reusable workflow.
 - **Signing without certificates in the tree:** an App Store Connect API key (App Manager role)
   with `xcodebuild -allowProvisioningUpdates -authenticationKeyPath/-ID/-IssuerID`. Xcode creates
   and uses the cloud-managed distribution certificate and profile itself, so no certificate,
@@ -124,16 +127,22 @@ run: the first upload is the proof, and this section changes with what it shows.
   Connect with the same key. A failed upload fails the job.
 - **Build number:** the run number (`github.run_number`), so every upload is unique. Re-running a
   failed run keeps its number: start a new run after a build was uploaded.
-- **Configuration:** the bundle ID, team ID, Mainloop origin and Pocket ID issuer and client are
-  written to `Config/Local.xcconfig` for the job (nothing is committed). The build is `Release`,
-  so `MAINLOOP_APNS_ENVIRONMENT` is `production`.
+- **Configuration:** the bundle ID (as `MAINLOOP_BUNDLE_ID`), team ID and the `IOS_XCCONFIG` lines
+  (Mainloop origin, Pocket ID issuer and client) are written to `Config/Local.xcconfig` for the job
+  (nothing is committed). The build is `Release`, so `MAINLOOP_APNS_ENVIRONMENT` is `production`,
+  which the archive check asserts.
 - **Fails fast:** a missing or malformed secret or variable fails the first step with the list of
-  what is missing; the workflow cannot finish green without an upload.
+  what is missing; the archive check fails before the upload when the app supports iPad but
+  declares fewer than all four orientations (App Store Connect's multitasking rule); the workflow
+  cannot finish green without an upload.
+- **Orientations:** `project.yml` declares all four, although the app is iPhone first. The target's
+  effective `TARGETED_DEVICE_FAMILY` is `1,2` (XcodeGen's iOS preset on the target beats the
+  project-level `1`), so Apple applies the iPad rule to it.
 
-| Where                              | Name                                                                                       |
-| ---------------------------------- | ------------------------------------------------------------------------------------------ |
-| `testflight` secrets               | `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_P8` (the file's contents), `APPLE_TEAM_ID`         |
-| `testflight` variables (no secret) | `MAINLOOP_BUNDLE_ID`, `MAINLOOP_ORIGIN`, `MAINLOOP_OIDC_ISSUER`, `MAINLOOP_OIDC_CLIENT_ID` |
+| Where                              | Name                                                                                                                        |
+| ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `testflight` secrets               | `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_P8` (the file's contents), `APPLE_TEAM_ID`                                          |
+| `testflight` variables (no secret) | `IOS_BUNDLE_ID`; `IOS_XCCONFIG`, lines `MAINLOOP_ORIGIN`, `MAINLOOP_OIDC_ISSUER`, `MAINLOOP_OIDC_CLIENT_ID` (`KEY = value`) |
 
 Before the first run: an App ID with Push Notifications and Time Sensitive Notifications, an App
 Store Connect app record for the same bundle ID, and the API key. The server's APNs key is separate
