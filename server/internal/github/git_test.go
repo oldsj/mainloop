@@ -210,3 +210,39 @@ func TestGitFetchRefusesAnUnsupportedProtocolAndMissingInstallation(t *testing.T
 		t.Fatalf("err = %v", err)
 	}
 }
+
+func TestGitFetchPublicSendsNoCredential(t *testing.T) {
+	var sawAuth, sawPath string
+	app, fake := gitApp(t, func(w http.ResponseWriter, r *http.Request) {
+		sawAuth, sawPath = r.Header.Get("Authorization"), r.URL.Path
+		w.Header().Set("Content-Type", advert)
+		_, _ = io.WriteString(w, "001e# service=git-upload-pack\n")
+	})
+	// The sibling is not even installed: a public read needs no installation.
+	sibling := github.Repo{Owner: "oldsj", Name: "workflows"}
+	resp, err := app.GitFetch(context.Background(), sibling, github.GitFetch{Discovery: true, Public: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _ := io.ReadAll(resp.Body)
+	_ = resp.Body.Close()
+	if string(body) != "001e# service=git-upload-pack\n" || sawAuth != "" || sawPath != "/oldsj/workflows.git/info/refs" {
+		t.Fatalf("got %q; upstream saw auth=%q path=%q", body, sawAuth, sawPath)
+	}
+	if mints := fake.Mints(); len(mints) != 0 {
+		t.Fatalf("mints = %+v", mints)
+	}
+}
+
+func TestGitFetchPublicRefusesWhatIsNotPublic(t *testing.T) {
+	for _, status := range []int{http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound} {
+		app, _ := gitApp(t, func(w http.ResponseWriter, _ *http.Request) {
+			w.WriteHeader(status)
+			_, _ = io.WriteString(w, "secret upstream text")
+		})
+		resp, err := app.GitFetch(context.Background(), repo, github.GitFetch{Discovery: true, Public: true})
+		if !errors.Is(err, github.ErrGitNotPublic) || resp != nil {
+			t.Fatalf("status %d: resp=%v err=%v", status, resp, err)
+		}
+	}
+}

@@ -45,6 +45,9 @@ type gitEnv struct {
 	gitBin   string
 	root     string // upstream bare repositories: <root>/<owner>/<name>.git
 
+	// public names the repositories ("owner/name", lower-case) the upstream serves with no credential.
+	public map[string]bool
+
 	mu       sync.Mutex
 	upstream []http.Header // headers of the requests the upstream saw
 }
@@ -56,7 +59,7 @@ func newGitEnv(t *testing.T) *gitEnv {
 		t.Skip("git is not installed")
 	}
 	d := testdb.New(t)
-	e := &gitEnv{t: t, gitBin: gitBin, auth: authtest.NewEnv(d.Pool), fake: githubtest.New(t), root: t.TempDir()}
+	e := &gitEnv{t: t, gitBin: gitBin, auth: authtest.NewEnv(d.Pool), fake: githubtest.New(t), root: t.TempDir(), public: map[string]bool{}}
 	for _, r := range []string{repoA, repoB} {
 		owner, name, _ := strings.Cut(r, "/")
 		e.fake.AddRepo(githubtest.Repository{Owner: owner, Name: name})
@@ -73,7 +76,10 @@ func newGitEnv(t *testing.T) *gitEnv {
 		e.mu.Unlock()
 		user, pass, ok := r.BasicAuth()
 		parts := strings.Split(strings.Trim(r.URL.Path, "/"), "/")
-		if !ok || user != "x-access-token" || len(parts) < 2 ||
+		isPublic := len(parts) >= 2 && e.public[strings.ToLower(parts[0]+"/"+strings.TrimSuffix(parts[1], ".git"))]
+		if !ok && isPublic {
+			// served to anyone, as GitHub serves a public repository
+		} else if !ok || user != "x-access-token" || len(parts) < 2 ||
 			!e.fake.TokenAllows(pass, parts[0], strings.TrimSuffix(parts[1], ".git"), "contents") {
 			http.Error(w, "denied", http.StatusUnauthorized)
 			return
@@ -271,6 +277,53 @@ func TestCloneAndFetchThroughTheProxy(t *testing.T) {
 	}
 }
 
+func TestPublicSiblingRepositoryIsReadWithNoCredential(t *testing.T) {
+	e := newGitEnv(t)
+	e.initUpstream("oldsj", "workflows")
+	e.initUpstream("oldsj", "secret")
+	e.initUpstream("other", "lib")
+	e.public["oldsj/workflows"] = true
+	e.public["other/lib"] = true
+	bearer := e.capability(e.workspace(repoA))
+
+	dir := filepath.Join(t.TempDir(), "workflows")
+	before := len(e.upstreamSaw())
+	if out, err := e.clone(bearer, "oldsj/workflows", dir); err != nil {
+		t.Fatalf("clone of a public sibling: %v\n%s", err, out)
+	}
+	if got, err := os.ReadFile(filepath.Join(dir, "first.txt")); err != nil || string(got) != "one" {
+		t.Fatalf("cloned file = %q, %v", got, err)
+	}
+	// GitHub saw no credential at all: neither the capability nor an installation token.
+	saw := e.upstreamSaw()[before:]
+	if len(saw) == 0 {
+		t.Fatal("the upstream saw nothing")
+	}
+	for _, h := range saw {
+		if h.Get("Authorization") != "" {
+			t.Fatalf("upstream Authorization = %q", h.Get("Authorization"))
+		}
+	}
+	for _, m := range e.fake.Mints() {
+		if m.Repositories[0] == "workflows" {
+			t.Fatalf("a token was minted for the public sibling: %+v", m)
+		}
+	}
+
+	// A private sibling, one that does not exist and another owner's public repository are all
+	// refused with the same code.
+	disc := func(r string) string { return "/" + r + ".git/info/refs?service=git-upload-pack" }
+	for _, r := range []string{"oldsj/secret", "OLDSJ/Secret", "oldsj/missing", "other/lib", "Other/Lib"} {
+		if status, body := e.do("GET", disc(r), bearer, nil, nil); status != 403 || !strings.HasPrefix(body, "repository_denied ") {
+			t.Errorf("%s: %d %q", r, status, body)
+		}
+	}
+	// Reading a sibling never opens a push.
+	if status, body := e.do("GET", "/oldsj/workflows.git/info/refs?service=git-receive-pack", bearer, nil, nil); status != 403 || !strings.HasPrefix(body, "push_not_served ") {
+		t.Errorf("receive-pack: %d %q", status, body)
+	}
+}
+
 func TestProxyRefusals(t *testing.T) {
 	e := newGitEnv(t)
 	bearerA := e.capability(e.workspace(repoA))
@@ -298,9 +351,6 @@ func TestProxyRefusals(t *testing.T) {
 		{"no capability", "GET", disc, "", nil, 401, "authentication_required"},
 		{"unknown capability", "GET", disc, "ml_" + strings.Repeat("0", 64), nil, 401, "authentication_required"},
 		{"foreign bearer", "GET", disc, "ghs_something", nil, 401, "authentication_required"},
-		{"another workspace's capability", "GET", disc, bearerB, nil, 403, "repository_denied"},
-		{"another repository", "GET", "/oldsj/beta.git/info/refs?service=git-upload-pack", bearerA, nil, 403, "repository_denied"},
-		{"repository case is not a way round", "GET", "/OLDSJ/Beta.git/info/refs?service=git-upload-pack", bearerA, nil, 403, "repository_denied"},
 		{"receive-pack advertisement", "GET", "/oldsj/alpha.git/info/refs?service=git-receive-pack", bearerA, nil, 403, "push_not_served"},
 		{"receive-pack post", "POST", "/oldsj/alpha.git/git-receive-pack", bearerA, with(map[string]string{"Content-Type": "application/x-git-receive-pack-request"}), 403, "push_not_served"},
 		{"unknown service", "GET", "/oldsj/alpha.git/info/refs?service=git-upload-archive", bearerA, nil, 403, "route_denied"},

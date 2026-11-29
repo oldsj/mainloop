@@ -35,6 +35,10 @@ const gitIdleTimeout = 60 * time.Second
 // text is dropped, never relayed.
 var ErrGitRefused = errors.New("github: git upstream refused the request")
 
+// ErrGitNotPublic means a [GitFetch] with Public set named a repository GitHub will not serve
+// without a credential: private or not there at all. The two are not told apart.
+var ErrGitNotPublic = errors.New("github: repository is not public")
+
 // ErrGitTokenReflected means a git answer contained the installation token. The answer is cut off
 // before the token reaches the caller.
 var ErrGitTokenReflected = errors.New("github: git upstream response reflected the token")
@@ -46,6 +50,9 @@ type GitFetch struct {
 	Discovery bool
 	// Protocol is the Git-Protocol header to forward: "", "version=1" or "version=2".
 	Protocol string
+	// Public sends the request with no credential at all, for a repository the caller has no
+	// installation token for. Only a public repository answers; any other is [ErrGitNotPublic].
+	Public bool
 	// Body is the request body of a POST. Its length is unknown to GitHub's side, so it is sent
 	// chunked.
 	Body io.Reader
@@ -58,24 +65,27 @@ type GitResponse struct {
 	Body        io.ReadCloser
 }
 
-// GitFetch sends one upload-pack request for repo with a contents:read installation token and
-// streams the answer. The token is minted here, scoped to the one repository, and is neither
+// GitFetch sends one upload-pack request for repo with a contents:read installation token (none
+// when f.Public) and streams the answer. The token is minted here, scoped to the one repository, and is neither
 // returned nor logged; a response that carries it is cut off. Redirects are not followed and any
 // answer other than the fetch protocol's own is [ErrGitRefused].
 func (a *App) GitFetch(ctx context.Context, repo Repo, f GitFetch) (*GitResponse, error) {
 	if f.Protocol != "" && f.Protocol != "version=1" && f.Protocol != "version=2" {
 		return nil, errors.New("github: unsupported git protocol version")
 	}
-	tr, err := a.gitTransport(ctx, repo)
-	if err != nil {
-		return nil, a.opaque(err)
-	}
-	tok, err := tr.Token(ctx)
-	if err != nil {
-		return nil, a.gitMintError(repo, err)
-	}
-	if tok == "" {
-		return nil, &AuthError{}
+	var tok string // empty for a public read
+	if !f.Public {
+		tr, err := a.gitTransport(ctx, repo)
+		if err != nil {
+			return nil, a.opaque(err)
+		}
+		tok, err = tr.Token(ctx)
+		if err != nil {
+			return nil, a.gitMintError(repo, err)
+		}
+		if tok == "" {
+			return nil, &AuthError{}
+		}
 	}
 	u := a.gitBase.JoinPath(repo.Owner, repo.Name+".git")
 	var (
@@ -100,7 +110,9 @@ func (a *App) GitFetch(ctx context.Context, repo Repo, f GitFetch) (*GitResponse
 		cancel()
 		return nil, ErrUnavailable
 	}
-	req.SetBasicAuth("x-access-token", tok)
+	if !f.Public {
+		req.SetBasicAuth("x-access-token", tok)
+	}
 	req.Header.Set("Accept", accept)
 	req.Header.Set("Accept-Encoding", "identity")
 	req.Header.Set("User-Agent", "mainloop-git-transport")
@@ -120,6 +132,12 @@ func (a *App) GitFetch(ctx context.Context, repo Repo, f GitFetch) (*GitResponse
 			return nil, err
 		}
 		return nil, ErrUnavailable
+	}
+	if f.Public && (resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden || resp.StatusCode == http.StatusNotFound) {
+		_ = resp.Body.Close()
+		dog.Stop()
+		cancel()
+		return nil, ErrGitNotPublic
 	}
 	if resp.StatusCode != http.StatusOK || !gitHeadersOK(resp, accept, tok) {
 		_ = resp.Body.Close()
@@ -162,6 +180,9 @@ func gitHeadersOK(resp *http.Response, want, token string) bool {
 // solely by the token at each possible byte alignment. Those fragments match without padding and
 // even when unrelated bytes precede or follow the token inside the encoded value.
 func tokenForms(token string) [][]byte {
+	if token == "" {
+		return nil // a public read carries no token to reflect
+	}
 	enc := base64.StdEncoding
 	forms := [][]byte{
 		[]byte(token),

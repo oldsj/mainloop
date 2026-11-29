@@ -210,16 +210,21 @@ func (s *Server) handle(w http.ResponseWriter, r *http.Request, rq request) erro
 	if err != nil {
 		return err
 	}
-	// The repository in the URL is only a claim; the capability decides. A bearer for one
-	// repository is useless on any other, whoever holds it.
-	if !strings.EqualFold(capability.Repository, rq.repo.FullName()) {
-		return deny("repository_denied")
-	}
+	// The repository in the URL is only a claim; the capability decides. The enrolled repository
+	// is read with an installation token. A public repository under the same owner is read with
+	// no credential at all (GitHub decides what is public); anything else is refused.
 	enrolled, err := github.ParseRepo(capability.Repository)
 	if err != nil {
 		return deny("repository_denied")
 	}
-	fetch := github.GitFetch{Discovery: rq.discovery, Protocol: rq.protocol}
+	target, public := enrolled, false
+	if !enrolled.Same(rq.repo) {
+		if !strings.EqualFold(enrolled.Owner, rq.repo.Owner) {
+			return deny("repository_denied")
+		}
+		target, public = rq.repo, true
+	}
+	fetch := github.GitFetch{Discovery: rq.discovery, Protocol: rq.protocol, Public: public}
 	var body *bodyReader
 	if !rq.discovery {
 		body, err = newBodyReader(r.Body, rq.gzip, s.maxBody())
@@ -228,7 +233,7 @@ func (s *Server) handle(w http.ResponseWriter, r *http.Request, rq request) erro
 		}
 		fetch.Body = body
 	}
-	resp, err := s.Upstream.GitFetch(r.Context(), enrolled, fetch)
+	resp, err := s.Upstream.GitFetch(r.Context(), target, fetch)
 	if err != nil {
 		if body != nil && body.err != nil {
 			return bodyRefusal(body.err)
@@ -264,6 +269,8 @@ func errorClass(err error) string {
 		return "github.ErrUnavailable"
 	case errors.Is(err, github.ErrGitRefused):
 		return "github.ErrGitRefused"
+	case errors.Is(err, github.ErrGitNotPublic):
+		return "github.ErrGitNotPublic"
 	case errors.Is(err, github.ErrGitTokenReflected):
 		return "github.ErrGitTokenReflected"
 	}
@@ -321,6 +328,8 @@ func (s *Server) stream(w http.ResponseWriter, r *http.Request, resp *github.Git
 
 func upstreamRefusal(err error) *refusal {
 	switch {
+	case errors.Is(err, github.ErrGitNotPublic):
+		return deny("repository_denied")
 	case errors.Is(err, github.ErrNotInstalled):
 		return unavailable("repository_unavailable")
 	case errors.Is(err, github.ErrGitTokenReflected):
