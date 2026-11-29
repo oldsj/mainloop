@@ -13,8 +13,8 @@ import (
 // maxCodeGuidanceBytes and maxCoordinationGuidanceBytes bound what the brief adds around the
 // delegator's text, so the guidance cannot grow into the 16 KiB the assigned work may use.
 const (
-	maxCodeGuidanceBytes         = 3072
-	maxCoordinationGuidanceBytes = 1792
+	maxCodeGuidanceBytes         = 3328
+	maxCoordinationGuidanceBytes = 2048
 )
 
 // TestGuidanceDoesNotKeyTheCheckoutOnTheRole holds the wording to what is true of every brief: the
@@ -41,8 +41,8 @@ func TestBriefsStateTheRoleAndShareTheGuidance(t *testing.T) {
 	}{
 		{
 			name: "supervisor/coordination", role: dbstate.AttemptSupervisor, mode: dbstate.TaskModeCoordination,
-			want: []string{"You are the Mainloop task supervisor.", "no repository authority", "yours to `delegate`", "session defaults apply"},
-			not:  []string{"You cannot delegate", "## Workspace environment", "open_pull_request", "dev_sync", "watch_checks", "get_verification", "/opt/cache"},
+			want: []string{"You are the Mainloop task supervisor.", "no repository authority", "yours to `delegate`", "session defaults apply", "one `owner_action` report for them all"},
+			not:  []string{"You cannot delegate", "no `owner_action`", "## Workspace environment", "open_pull_request", "dev_sync", "watch_checks", "get_verification", "/opt/cache"},
 		},
 		{
 			// A root code task is a supervisor by position and has the checkout.
@@ -51,8 +51,9 @@ func TestBriefsStateTheRoleAndShareTheGuidance(t *testing.T) {
 				"You are the Mainloop task supervisor.", "open_pull_request", "## Workspace environment",
 				"sandbox", "SSL_CERT_FILE", "dev_sync", "staging target", "empty commit", "`get_verification`", "push once",
 				"`watch_checks`", "end your turn", "three failed rounds", "starter workflow", "`/opt/cache`", "`GOCACHE`", "do not move them",
+				"one `owner_action` report for them all",
 			},
-			not: []string{"no repository authority"},
+			not: []string{"no repository authority", "no `owner_action`"},
 		},
 		{
 			name: "child/code", role: dbstate.AttemptChild, mode: dbstate.TaskModeCode,
@@ -60,12 +61,14 @@ func TestBriefsStateTheRoleAndShareTheGuidance(t *testing.T) {
 				"You are the Mainloop task child.", "open_pull_request", "## Workspace environment",
 				"sandbox", "SSL_CERT_FILE", "dev_sync", "staging target", "empty commit", "`get_verification`", "push once",
 				"`watch_checks`", "end your turn", "three failed rounds", "starter workflow", "`/opt/cache`", "`GOCACHE`", "do not move them",
+				"with no `owner_action`",
 			},
+			not: []string{"one `owner_action` report for them all"},
 		},
 		{
 			name: "child/coordination", role: dbstate.AttemptChild, mode: dbstate.TaskModeCoordination,
-			want: []string{"You are the Mainloop task child.", "no repository authority", "You cannot delegate", "outcome `completed`", "your parent supervisor delegates it", "never `blocked`"},
-			not:  []string{"yours to `delegate`", "## Workspace environment", "open_pull_request", "dev_sync", "watch_checks", "get_verification", "/opt/cache"},
+			want: []string{"You are the Mainloop task child.", "no repository authority", "You cannot delegate", "outcome `completed`", "your parent supervisor delegates it", "never `blocked`", "with no `owner_action`"},
+			not:  []string{"yours to `delegate`", "one `owner_action` report for them all", "## Workspace environment", "open_pull_request", "dev_sync", "watch_checks", "get_verification", "/opt/cache"},
 		},
 	}
 	for _, c := range cases {

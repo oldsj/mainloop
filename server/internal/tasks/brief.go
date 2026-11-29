@@ -40,6 +40,13 @@ func DelegatedBrief(role dbstate.AttemptRole, mode dbstate.TaskMode, brief, owne
 		b.WriteString(" A child's report with a plan or a request for dispatch is yours to `delegate` (leave `model` and `effort` unset: the owner's session defaults apply)." +
 			" Ask the owner only for owner decisions.")
 	}
+	// One owner item per cause: a worker never asks the owner itself (docs/specs/delegation.md).
+	switch role {
+	case dbstate.AttemptChild:
+		b.WriteString(" If you are otherwise blocked, `report` outcome `blocked` naming the blocker, with no `owner_action`: your supervisor answers it or asks the owner once for all its workers.")
+	case dbstate.AttemptSupervisor:
+		b.WriteString(" Your workers' blockers reach you as reports: answer what you can (`steer`), and when several share a cause raise one `owner_action` report for them all.")
+	}
 	b.WriteString(" Then `report` with task_id, attempt_id, outcome, evidence_refs and a stable request_id.")
 	b.WriteString("\n\n## Assigned work\n")
 	b.WriteString(brief)
