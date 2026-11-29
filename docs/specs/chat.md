@@ -84,6 +84,13 @@ copied into the session, so:
   (a supervisor's falls through to the worker default; the provider's, when there is none);
 - a delegation's `model` and `effort` are overrides and win over the default.
 
+The defaults are account-wide, not per project, and nothing in a delegation path drops them: a
+standing supervisor and every worker it `delegate`s start with no override, so each turn takes the
+owner's default for its role and provider; a retry keeps the attempt's own override; a reassign to
+another provider clears the task's model and effort, so the new provider's defaults apply. Only a
+project's supervisor settings or a delegation's `model` and `effort` override them
+([project supervisor](project-supervisor.md#settings)).
+
 An effort its provider stopped offering (the profile changed after it was set, as when the built-in
 Codex profile dropped `minimal`) is left out of the turn rather than failing it: a session's own
 falls back to the default, and a default to the provider's.

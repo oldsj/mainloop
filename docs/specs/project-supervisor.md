@@ -68,8 +68,8 @@ model settings, and retiring it.
 
 ## The owner's project tasks
 
-<a id="owner-tasks"></a>The owner's `POST /tasks` with a `project_id` (both modes) makes a child of
-the project's standing supervisor, not a root task:
+<a id="owner-tasks"></a>The owner's `POST /tasks` with a `project_id` and mode `code` makes a child of
+the project's standing supervisor, not a root task (a coordination task is refused, below):
 
 - The supervisor is started if the project has none, in the same transaction, as a first use does.
   A project of another owner, or none, is `404 project_not_found`, and nothing is started.
@@ -88,6 +88,20 @@ the project's standing supervisor, not a root task:
 - Its reports go to the supervisor, as any child's do. The owner sees and manages it as any task.
 - A task with no `project_id` is a root task, as before. Main's `delegate` with a `project_id` is still
   refused (above).
+- **Coordination tasks are not children of the supervisor.** A coordination child cannot delegate, so a
+  plan it makes has nobody to dispatch it (on prod a planning child reported "I can't dispatch" and
+  nothing acted on it). `POST /tasks` with mode `coordination` and a `project_id` is refused
+  `409 project_supervisor`, as main's `delegate` is, after the request-id replay and after the
+  project check (a foreign or missing project is still `404 project_not_found`). Nothing is started or
+  made. The error detail carries `project_id` and, when the project has one, `supervisor_task_id`: send
+  the brief to that supervisor with a follow-up on its task, or start it with
+  `POST /projects/{project_id}/supervisor` first. Code tasks are children as above.
+- **A child's plan is the supervisor's to act on.** Child reports already reach the parent, so the
+  fix is in what each side is told: a child's brief says it cannot delegate, to report a plan as
+  `completed` with the plan in the summary, and not to report `blocked` for work it cannot dispatch;
+  the supervisor's brief (every coordination supervisor's, and the standing section) says a
+  report holding a plan or asking for dispatch is its to `delegate`, and that it escalates to the
+  owner only for an owner decision. Not measured: whether agents follow it.
 
 ## How many workers it runs
 
@@ -120,6 +134,15 @@ project, or main does for the owner with `project_settings` (`supervisor`). The 
   Its workers are kept, and the answer's `operation_id` is that operation. When it cannot hand off
   now (an operation pending, or the hourly restart limit), the change is refused `409` and nothing
   changes. A supervisor with no attempt yet simply starts on the new provider.
+- **Model split.** The owner's `supervisor` and `worker` [session defaults](chat.md#session-defaults)
+  are account-wide and read from the session's role at every turn, so the split (for example
+  supervisors on `claude-opus-5-5` at `medium`, workers on `claude-sonnet-5-5` at `high`) applies to
+  every project's standing supervisor and workers with no per-project setting: a supervisor and its
+  `delegate`d workers start with no model or effort override, a retry keeps the attempt's own values,
+  and a reassign to another provider clears them (they were checked against the old one), so
+  the new provider's defaults apply. A project's supervisor settings and a `delegate`'s `model` and
+  `effort` are overrides, and only those. A supervisor does not name a model or effort unless the work
+  needs otherwise.
 - **Its workers are not bound by it.** A standing supervisor's provider is not a provider
   constraint: its workers choose their own, as `delegate` does without one.
 - Setting what the project already has changes nothing. Every change is recorded in

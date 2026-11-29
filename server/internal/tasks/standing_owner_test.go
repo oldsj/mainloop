@@ -2,6 +2,7 @@ package tasks_test
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"sync"
 	"testing"
@@ -12,7 +13,59 @@ import (
 
 // ownerTask is the owner's POST /tasks in p1: a project task that runs under the standing supervisor.
 func ownerTask(req, title string) tasks.CreateInput {
-	return tasks.CreateInput{RequestID: req, Title: title, Brief: "look into it", ProjectID: "p1", UnderSupervisor: true}
+	return tasks.CreateInput{
+		RequestID: req, Title: title, Brief: "look into it", ProjectID: "p1", UnderSupervisor: true,
+		Mode: dbstate.TaskModeCode, Checkout: &tasks.Checkout{Branch: "feature-" + req},
+	}
+}
+
+// The owner's coordination task in a project is refused, as main's is: it would be a child that
+// cannot delegate what it plans. The refusal names the standing supervisor when there is one, and
+// starts none.
+func TestOwnersCoordinationTaskInAProjectIsRefused(t *testing.T) {
+	e := newEnv(t)
+	coordination := func(req string) tasks.CreateInput {
+		return tasks.CreateInput{
+			RequestID: req, Title: "Plan the work", Brief: "plan it", ProjectID: "p1",
+			UnderSupervisor: true, Mode: dbstate.TaskModeCoordination,
+		}
+	}
+
+	// Given a project with no standing supervisor, When the owner starts a coordination task in it
+	_, err := e.create(e.own, coordination("c-1"))
+
+	// Then it is refused, no supervisor is started and no task is made
+	wantRefusal(t, err, 409, tasks.ReasonProjectSupervisor)
+	var refused *tasks.Error
+	if !errors.As(err, &refused) || refused.Detail["project_id"] != "p1" || refused.Detail["supervisor_task_id"] != nil {
+		t.Fatalf("detail = %+v", refused)
+	}
+	if n := e.count(`SELECT count(*) FROM tasks`); n != 0 {
+		t.Fatalf("tasks = %d, want 0", n)
+	}
+
+	// And once the project has a supervisor, the refusal names it
+	view, err := e.svc.EnsureSupervisor(context.Background(), owner, "p1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = e.create(e.own, coordination("c-2"))
+	wantRefusal(t, err, 409, tasks.ReasonProjectSupervisor)
+	if !errors.As(err, &refused) || refused.Detail["supervisor_task_id"] != view.Task.Id {
+		t.Fatalf("detail = %+v, want supervisor %s", refused, view.Task.Id)
+	}
+	if n := e.count(`SELECT count(*) FROM tasks WHERE NOT standing`); n != 0 {
+		t.Fatalf("children = %d, want 0", n)
+	}
+
+	// And a foreign project is still not found, and a coordination task with no project is a root
+	foreign := coordination("c-3")
+	foreign.ProjectID = "foreign"
+	_, err = e.create(e.own, foreign)
+	wantRefusal(t, err, 404, tasks.ReasonProjectNotFound)
+	root := coordination("c-4")
+	root.ProjectID = ""
+	e.mustCreate(e.own, root)
 }
 
 func TestOwnersProjectTaskRunsUnderTheStandingSupervisor(t *testing.T) {

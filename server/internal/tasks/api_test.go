@@ -110,6 +110,9 @@ func TestRESTTaskLifecycle(t *testing.T) {
 	if nf := r.do("POST", "/tasks", map[string]any{"request_id": "r3", "title": "t", "brief": "b", "mode": "coordination", "project_id": "gone"}, 404); reason(nf) != "project_not_found" {
 		t.Fatalf("not found = %v", nf)
 	}
+	if c := r.do("POST", "/tasks", map[string]any{"request_id": "r4", "title": "t", "brief": "b", "mode": "coordination", "project_id": "p1"}, 409); reason(c) != "project_supervisor" {
+		t.Fatalf("coordination in a project = %v", c)
+	}
 
 	got := r.do("GET", "/tasks/"+id, nil, 200)
 	task := got["task"].(map[string]any)
@@ -195,8 +198,8 @@ func TestRESTTaskLifecycle(t *testing.T) {
 // The owner reads a screenshot only through a report of the task that shows it.
 func TestRESTTaskScreenshot(t *testing.T) {
 	r := newRest(t)
-	id := r.do("POST", "/tasks", map[string]any{"request_id": "req-s", "title": "Menu", "brief": "b", "mode": "coordination", "project_id": "p1"}, 202)["task_id"].(string)
-	other := r.do("POST", "/tasks", map[string]any{"request_id": "req-o", "title": "Other", "brief": "b", "mode": "coordination", "project_id": "p1"}, 202)["task_id"].(string)
+	id := r.do("POST", "/tasks", map[string]any{"request_id": "req-s", "title": "Menu", "brief": "b", "mode": "code", "project_id": "p1", "checkout": map[string]any{"branch": "b"}}, 202)["task_id"].(string)
+	other := r.do("POST", "/tasks", map[string]any{"request_id": "req-o", "title": "Other", "brief": "b", "mode": "code", "project_id": "p1", "checkout": map[string]any{"branch": "b"}}, 202)["task_id"].(string)
 	exec := func(sql string, args ...any) {
 		t.Helper()
 		if _, err := r.pool.Exec(context.Background(), sql, args...); err != nil {
