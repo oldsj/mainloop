@@ -158,7 +158,7 @@ These are planned (see the iOS plan in the pull request that added `ios/`). None
 
 - through the admin gateway once its login lands (see [devices](devices.md), "Through the gateway");
 - Approve and Deny as notification actions;
-- a TestFlight upload that has run: the pipeline (`.github/workflows/ios-release.yml`, [iOS README](../../ios/README.md#release)) is written, and no build has reached TestFlight.
+- a build in use from TestFlight: the pipeline (`.github/workflows/ios-release.yml`, [iOS README](../../ios/README.md#release)) has uploaded a build from `main` (the run on 2026-11-29 succeeded); installing it and using it on a phone is not yet confirmed.
 
 ## Not proven
 
