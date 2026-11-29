@@ -16,8 +16,6 @@ settings:
   base:
     SWIFT_VERSION: '6.0'
     SWIFT_STRICT_CONCURRENCY: complete
-    # iPhone only. iPhone Duo is the target device (outer and inner screens).
-    TARGETED_DEVICE_FAMILY: '1'
     MARKETING_VERSION: 0.1.0
     CURRENT_PROJECT_VERSION: '1'
     ENABLE_USER_SCRIPT_SANDBOXING: YES
@@ -38,6 +36,10 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: $(MAINLOOP_BUNDLE_ID)
         PRODUCT_NAME: Mainloop
+        # iPhone only. iPhone Duo is the target device (outer and inner screens). Set on the target:
+        # XcodeGen's iOS preset sets 1,2 there, which beats a project-level value and would make
+        # App Store Connect demand iPad orientations.
+        TARGETED_DEVICE_FAMILY: '1'
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
     # Generated from these properties by XcodeGen (gitignored, like Info.plist). Xcode expands the
@@ -86,6 +88,7 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: $(MAINLOOP_BUNDLE_ID).tests
         GENERATE_INFOPLIST_FILE: YES
+        TARGETED_DEVICE_FAMILY: '1'
         TEST_HOST: $(BUILT_PRODUCTS_DIR)/Mainloop.app/Mainloop
         BUNDLE_LOADER: $(TEST_HOST)
 
