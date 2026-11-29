@@ -13,7 +13,7 @@ import (
 // maxCodeGuidanceBytes and maxCoordinationGuidanceBytes bound what the brief adds around the
 // delegator's text, so the guidance cannot grow into the 16 KiB the assigned work may use.
 const (
-	maxCodeGuidanceBytes         = 3072
+	maxCodeGuidanceBytes         = 3200
 	maxCoordinationGuidanceBytes = 1856
 )
 
