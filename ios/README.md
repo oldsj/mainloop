@@ -139,9 +139,9 @@ describes every input and check). A first upload from `main` proved it.
   effective `TARGETED_DEVICE_FAMILY` is `1,2` (XcodeGen's iOS preset on the target beats the
   project-level `1`), so Apple applies the iPad rule to it.
 
-| Where                              | Name                                                                                |
-| ---------------------------------- | ----------------------------------------------------------------------------------- |
-| `testflight` secrets               | `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_P8` (the file's contents), `APPLE_TEAM_ID`  |
+| Where                              | Name                                                                                                                        |
+| ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `testflight` secrets               | `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_P8` (the file's contents), `APPLE_TEAM_ID`                                          |
 | `testflight` variables (no secret) | `IOS_BUNDLE_ID`; `IOS_XCCONFIG`, lines `MAINLOOP_ORIGIN`, `MAINLOOP_OIDC_ISSUER`, `MAINLOOP_OIDC_CLIENT_ID` (`KEY = value`) |
 
 Before the first run: an App ID with Push Notifications and Time Sensitive Notifications, an App
