@@ -120,6 +120,30 @@ func (s *Service) ownerTaskUnder(ctx context.Context, q *dbq.Queries, p Principa
 	return op, append(drafts, s.updated(t)), nil
 }
 
+// coordinationInProject is the refusal of the owner's coordination task in a project: it would be
+// a child of the project's standing supervisor, and children cannot delegate, so what it plans has
+// nobody to dispatch it. The brief goes to the supervisor as a message instead (follow-up on its
+// task, or POST /projects/{id}/supervisor first when the project has none). The detail names the
+// supervisor's task when there is one. A project of another owner, or none, is 404.
+func (s *Service) coordinationInProject(ctx context.Context, q *dbq.Queries, owner, projectID string) error {
+	project, err := q.GetProject(ctx, projectID)
+	if errors.Is(err, pgx.ErrNoRows) || err == nil && project.UserID != owner {
+		return refusal(404, ReasonProjectNotFound)
+	}
+	if err != nil {
+		return err
+	}
+	detail := map[string]any{"project_id": projectID}
+	sup, err := q.GetStandingTask(ctx, &projectID)
+	switch {
+	case err == nil:
+		detail["supervisor_task_id"] = sup.ID
+	case !errors.Is(err, pgx.ErrNoRows):
+		return err
+	}
+	return refusalDetail(409, ReasonProjectSupervisor, detail)
+}
+
 // noticeText is what a supervisor reads when the owner starts a task under it.
 func noticeText(t dbq.Task) string {
 	return fmt.Sprintf("[the owner started child task %s under you]\n%s (%s): /tasks/%s\n"+

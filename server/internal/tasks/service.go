@@ -389,6 +389,11 @@ func (s *Service) Create(ctx context.Context, p Principal, in CreateInput) (api.
 		}
 		// The owner's project work runs under the project's standing supervisor too.
 		if in.UnderSupervisor && p.Role == "" && !p.Recovery && in.ProjectID != "" {
+			// A coordination child could not delegate what it plans, so project planning goes to the
+			// standing supervisor, which can.
+			if in.Mode == dbstate.TaskModeCoordination {
+				return nil, s.coordinationInProject(ctx, q, p.OwnerID, in.ProjectID)
+			}
 			var drafts []events.Draft
 			op, drafts, err = s.ownerTaskUnder(ctx, q, p, in, dig, payload)
 			return drafts, err

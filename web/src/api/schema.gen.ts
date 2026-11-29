@@ -2085,6 +2085,7 @@ export interface paths {
     /**
      * Create Task
      * @description Records a task and its create operation. A task with a project_id runs under the project's standing supervisor, which this starts if the project has none: the task is its child, counts against its project's worker limit, and the supervisor is told in a message (docs/specs/project-supervisor.md#owner-tasks). A task with no project is a root task.
+     *     A coordination task with a project_id is refused `409 project_supervisor`: it would be a child of the supervisor, and children cannot delegate, so a plan it makes has nobody to dispatch it. Send the brief to the project's standing supervisor instead (`POST /projects/{project_id}/supervisor`, then a follow-up on its task); the error's `supervisor_task_id` names it when it exists. Code tasks in a project are children of the supervisor as before.
      */
     post: operations['createTask'];
     delete?: never;
@@ -4965,6 +4966,10 @@ export interface components {
       allowed_models?: string[];
       /** @description effort_unavailable only: the resolved profile's offered effort levels. */
       allowed_effort_levels?: components['schemas']['EffortLevel'][];
+      /** @description project_supervisor only: the project whose standing supervisor takes the work. */
+      project_id?: string;
+      /** @description project_supervisor only: the standing supervisor task, absent when the project has none yet. */
+      supervisor_task_id?: string;
     } & {
       [key: string]: unknown;
     };

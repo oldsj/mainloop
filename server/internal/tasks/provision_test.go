@@ -53,6 +53,11 @@ func TestDelegateProvisionsAndReports(t *testing.T) {
 	if n := r.count(`SELECT count(*) FROM agent_bindings WHERE session_id = $1 AND role = 'supervisor' AND mcp_grant_kind = 'coordination'`, supSession); n != 1 {
 		t.Fatalf("supervisor bindings = %d", n)
 	}
+	// Neither a supervisor nor a worker that names no model or effort starts with an override, so
+	// each turn takes the owner's session default for its role (sessions: defaults_test.go).
+	if n := r.count(`SELECT count(*) FROM agent_bindings WHERE session_id = $1 AND model_override IS NULL AND effort_override IS NULL`, supSession); n != 1 {
+		t.Fatalf("the supervisor's session has an override (%d)", n)
+	}
 
 	// A code child: one workspace, its session as the attempt's, writer generation 1.
 	child := r.codeChild(sup, "feat")

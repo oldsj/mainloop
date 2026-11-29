@@ -13,8 +13,8 @@ import (
 // maxCodeGuidanceBytes and maxCoordinationGuidanceBytes bound what the brief adds around the
 // delegator's text, so the guidance cannot grow into the 16 KiB the assigned work may use.
 const (
-	maxCodeGuidanceBytes         = 3200
-	maxCoordinationGuidanceBytes = 1856
+	maxCodeGuidanceBytes         = 3328
+	maxCoordinationGuidanceBytes = 1984
 )
 
 // TestGuidanceDoesNotKeyTheCheckoutOnTheRole holds the wording to what is true of every brief: the
@@ -41,8 +41,8 @@ func TestBriefsStateTheRoleAndShareTheGuidance(t *testing.T) {
 	}{
 		{
 			name: "supervisor/coordination", role: dbstate.AttemptSupervisor, mode: dbstate.TaskModeCoordination,
-			want: []string{"You are the Mainloop task supervisor.", "no repository authority", "one `owner_action` report for them all"},
-			not:  []string{"no `owner_action`", "## Workspace environment", "open_pull_request", "dev_sync", "watch_checks", "get_verification", "/opt/cache"},
+			want: []string{"You are the Mainloop task supervisor.", "no repository authority", "yours to `delegate`", "session defaults apply", "one `owner_action` report for them all"},
+			not:  []string{"You cannot delegate", "no `owner_action`", "## Workspace environment", "open_pull_request", "dev_sync", "watch_checks", "get_verification", "/opt/cache"},
 		},
 		{
 			// A root code task is a supervisor by position and has the checkout.
@@ -67,8 +67,8 @@ func TestBriefsStateTheRoleAndShareTheGuidance(t *testing.T) {
 		},
 		{
 			name: "child/coordination", role: dbstate.AttemptChild, mode: dbstate.TaskModeCoordination,
-			want: []string{"You are the Mainloop task child.", "no repository authority", "with no `owner_action`"},
-			not:  []string{"one `owner_action` report for them all", "## Workspace environment", "open_pull_request", "dev_sync", "watch_checks", "get_verification", "/opt/cache"},
+			want: []string{"You are the Mainloop task child.", "no repository authority", "You cannot delegate", "outcome `completed`", "your parent supervisor delegates it", "never `blocked`", "with no `owner_action`"},
+			not:  []string{"yours to `delegate`", "one `owner_action` report for them all", "## Workspace environment", "open_pull_request", "dev_sync", "watch_checks", "get_verification", "/opt/cache"},
 		},
 	}
 	for _, c := range cases {
@@ -121,5 +121,15 @@ func TestBriefCarriesProjectInstructionsBeforeTheGuidance(t *testing.T) {
 	}
 	if got := tasks.DelegatedBrief(dbstate.AttemptChild, dbstate.TaskModeCode, work, "", ""); strings.Contains(got, "Project instructions") {
 		t.Errorf("a project without instructions got a section:\n%s", got)
+	}
+}
+
+// TestStandingSupervisorActsOnItsWorkersPlans: the standing supervisor's guidance tells it that a
+// worker's plan is its to delegate, with the owner's session defaults, and not to pass to main.
+func TestStandingSupervisorActsOnItsWorkersPlans(t *testing.T) {
+	for _, w := range []string{"holds a plan or asks for dispatch is yours to act on", "`delegate` it", "session defaults apply", "Do not bounce a plan back to main"} {
+		if !strings.Contains(tasks.StandingGuidance, w) {
+			t.Errorf("standing guidance lacks %q", w)
+		}
 	}
 }
