@@ -168,6 +168,8 @@ func TestReassignMovesTheTaskToTheTarget(t *testing.T) {
 	r := newRig(t)
 	r.run()
 	id, _ := r.supervisor()
+	// Given a model and effort chosen for the old provider
+	r.exec(`UPDATE tasks SET model = 'claude-opus-5-5', effort = 'high' WHERE id = $1`, id)
 	in := action(id, r.view(r.own, id), "move-1")
 	in.TargetProfileID = "codex"
 	if _, err := r.svc.Reassign(context.Background(), r.own, in); err != nil {
@@ -180,6 +182,17 @@ func TestReassignMovesTheTaskToTheTarget(t *testing.T) {
 	}
 	if got := r.str(`SELECT profile_id FROM task_attempts WHERE id = $1`, attempt); got != "codex" {
 		t.Fatalf("attempt provider = %s, want codex", got)
+	}
+	// Then the old provider's model and effort do not follow it: the session starts with no override,
+	// so the owner's session defaults for the new provider apply
+	if n := r.count(`SELECT count(*) FROM tasks WHERE id = $1 AND (model IS NOT NULL OR effort IS NOT NULL)`, id); n != 0 {
+		t.Fatal("the task kept the old provider's model or effort")
+	}
+	if n := r.count(`SELECT count(*) FROM task_attempts WHERE id = $1 AND (model IS NOT NULL OR effort IS NOT NULL)`, attempt); n != 0 {
+		t.Fatal("the new attempt carries the old provider's model or effort")
+	}
+	if n := r.count(`SELECT count(*) FROM agent_bindings WHERE session_id = $1 AND (model_override IS NOT NULL OR effort_override IS NOT NULL)`, session); n != 0 {
+		t.Fatal("the new session has an override")
 	}
 	if brief := r.firstMessage(session); !strings.Contains(brief, "This task was reassigned from provider claude.") {
 		t.Fatalf("brief does not say where the task came from:\n%s", brief)

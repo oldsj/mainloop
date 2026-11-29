@@ -32,6 +32,14 @@ func DelegatedBrief(role dbstate.AttemptRole, mode dbstate.TaskMode, brief, owne
 	} else {
 		b.WriteString(" Do the assigned coordination work; you have no repository authority.")
 	}
+	switch {
+	case role == dbstate.AttemptChild:
+		b.WriteString(" You cannot delegate: report a plan, or work that needs more tasks, as outcome `completed` with the plan in the summary," +
+			" and your parent supervisor delegates it; never `blocked` for work you cannot dispatch.")
+	case mode == dbstate.TaskModeCoordination:
+		b.WriteString(" A child's report with a plan or a request for dispatch is yours to `delegate` (leave `model` and `effort` unset: the owner's session defaults apply)." +
+			" Ask the owner only for owner decisions.")
+	}
 	b.WriteString(" Then `report` with task_id, attempt_id, outcome, evidence_refs and a stable request_id.")
 	b.WriteString("\n\n## Assigned work\n")
 	b.WriteString(brief)
@@ -62,7 +70,9 @@ const StandingGuidance = "## Standing supervisor\n" +
 	"the workers and reviewers you `delegate` report to you and cannot delegate.\n" +
 	"- You never complete. When a batch of work is done, `report` outcome `completed` with a summary and end your turn; " +
 	"the next message wakes you. Report `blocked`, never `failed`.\n" +
-	"- Hand code to workers (`delegate` mode `code`) and manage them with the task tools; arm a loop or end your turn rather than poll.\n"
+	"- Hand code to workers (`delegate` mode `code`) and manage them with the task tools; arm a loop or end your turn rather than poll.\n" +
+	"- A worker's report that holds a plan or asks for dispatch is yours to act on: `delegate` it. Leave `model` and `effort` unset unless the work needs otherwise, so the owner's session defaults apply (planning and workers differ).\n" +
+	"- Project work reaches you as messages. Do not bounce a plan back to main or the owner; ask the owner only for a decision.\n"
 
 // attemptBrief renders the brief an attempt's agent receives. Every task carries the owner's active
 // memory as of the owner memory sequence pinned on the attempt by its first render; a task with a
