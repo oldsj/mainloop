@@ -1097,3 +1097,34 @@ func TestAuthChecksTheAttemptScope(t *testing.T) {
 		return err
 	}(), 403, tasks.ReasonInactivePrincipal)
 }
+
+// A code task refused for want of an environment becomes one Needs-you item for the owner, however
+// often it is refused and whoever asked, so the failure does not stay with an agent.
+func TestRefusalForWantOfAnEnvironmentAsksTheOwnerOnce(t *testing.T) {
+	e := newEnv(t)
+	in := func(req string) tasks.CreateInput {
+		return tasks.CreateInput{RequestID: req, Mode: dbstate.TaskModeCode, ProjectID: "bare", Checkout: &tasks.Checkout{Branch: "b"}}
+	}
+	for _, req := range []string{"a", "b"} {
+		_, err := e.create(e.own, in(req))
+		wantRefusal(t, err, 409, tasks.ReasonEnvironmentRequired)
+	}
+	var title, kind string
+	if n := e.count(`SELECT count(*) FROM attention_items WHERE source_kind = 'queue' AND source_id = 'project_environment_bare'`); n != 1 {
+		t.Fatalf("Needs-you items = %d, want 1", n)
+	}
+	if err := e.pool.QueryRow(context.Background(),
+		`SELECT title, kind FROM attention_items WHERE source_id = 'project_environment_bare'`).Scan(&title, &kind); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(title, "Pick an environment for ") {
+		t.Fatalf("title = %q", title)
+	}
+	// And a project that has an environment asks nothing
+	if _, err := e.create(e.own, tasks.CreateInput{RequestID: "c", Mode: dbstate.TaskModeCode, ProjectID: "p1", Checkout: &tasks.Checkout{Branch: "b"}}); err != nil {
+		t.Fatal(err)
+	}
+	if n := e.count(`SELECT count(*) FROM attention_items WHERE source_id = 'project_environment_p1'`); n != 0 {
+		t.Fatalf("items for a project with an environment = %d", n)
+	}
+}

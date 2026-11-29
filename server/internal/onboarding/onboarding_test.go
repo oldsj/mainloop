@@ -208,7 +208,8 @@ func TestProposeSaysWhenTheAppIsNotInstalled(t *testing.T) {
 	if !strings.Contains(it.Needed, "The GitHub App is not installed on it yet.") ||
 		!strings.Contains(it.QueueItem.Content, "Supervisor task task-9 proposes") ||
 		!strings.Contains(it.QueueItem.Content, "GitHub App: NOT installed. "+onboarding.InstallHint("oldsj/opencozy-next")) ||
-		!strings.Contains(it.QueueItem.Content, "Environment: unchanged") {
+		!strings.Contains(it.QueueItem.Content, "Environment: NONE found") ||
+		!strings.Contains(it.Needed, "No environment was found for it.") {
 		t.Fatalf("item = %+v\n%s", it, it.QueueItem.Content)
 	}
 }

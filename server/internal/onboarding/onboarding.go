@@ -100,8 +100,11 @@ type Facts struct {
 	ProjectID *string `json:"project_id,omitempty"`
 	// EnvironmentDigest is the image's platform manifest digest, set when an image was proposed
 	// and passed the static check.
-	EnvironmentDigest string    `json:"environment_digest,omitempty"`
-	CheckedAt         time.Time `json:"checked_at"`
+	EnvironmentDigest string `json:"environment_digest,omitempty"`
+	// Environment is where the project's environment comes from when the proposal names no image:
+	// the repository's declaration, the operator's default, or none.
+	Environment *EnvironmentChoice `json:"environment,omitempty"`
+	CheckedAt   time.Time          `json:"checked_at"`
 }
 
 // Proposer is who proposes, resolved by the server from the calling session.
@@ -150,8 +153,10 @@ type Service struct {
 	GitHub InstallChecker
 	// Images checks a proposed environment image; nil refuses a proposal that names one.
 	Images ImageChecker
-	Log    *slog.Logger
-	Now    func() time.Time
+	// Environments finds the environment of a proposal that names no image.
+	Environments Resolver
+	Log          *slog.Logger
+	Now          func() time.Time
 }
 
 func (s *Service) now() time.Time {
@@ -298,7 +303,34 @@ func (s *Service) check(ctx context.Context, q *dbq.Queries, repo github.Repo, s
 		if v.PlatformManifestDigest != nil {
 			f.EnvironmentDigest = *v.PlatformManifestDigest
 		}
+		return f, nil
 	}
+	// No image was proposed: say where the project's environment will come from, so approving
+	// never leaves a project whose first code task fails.
+	choice := EnvironmentChoice{Source: EnvSelected}
+	selected := false
+	if f.ProjectID != nil {
+		if _, err := q.GetWorkspaceEnvironmentVersion(ctx, *f.ProjectID); err == nil {
+			selected = true
+		} else if !errors.Is(err, pgx.ErrNoRows) {
+			return Facts{}, err
+		}
+	}
+	if !selected {
+		choice = s.Environments.Resolve(ctx, repo)
+		if choice.Image != "" && s.Images != nil {
+			if v, err := s.Images.Validate(ctx, choice.Image, choice.Architecture, "proposal", "proposal"); err != nil {
+				var re *environments.RegistryError
+				if !errors.As(err, &re) {
+					return Facts{}, err
+				}
+				choice = EnvironmentChoice{Source: EnvNone, Notes: append(choice.Notes, "the image failed its static check: "+re.Message)}
+			} else if v.PlatformManifestDigest != nil {
+				choice.Digest = *v.PlatformManifestDigest
+			}
+		}
+	}
+	f.Environment = &choice
 	return f, nil
 }
 

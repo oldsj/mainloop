@@ -58,7 +58,8 @@ A code task also needs its project to resolve to a validated development environ
 version, or the accepted default of a followed environment). Without one the create is refused with
 409 `project_environment_required` and nothing is recorded: the push gate attests only a workspace
 pinned to an environment, so such a task could commit but never push. The owner's action is to select
-an environment for the project (`PUT /projects/{id}/environment`) and delegate again.
+an environment for the project (`PUT /projects/{id}/environment`) and delegate again. The refusal also
+opens one Needs-you item, "Pick an environment for owner/repo", for the owner ([environments](environments.md#needs-you)), so it does not wait on the agent that hit it.
 
 An omitted checkout `depth` is 0, which clones full history; a positive
 value requests that shallow depth. Existing tasks keep the depth stored in their snapshot.

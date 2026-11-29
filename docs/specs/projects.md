@@ -80,7 +80,10 @@ reads "Approve onboarding owner/name as a Mainloop project?" and its text lists:
 - who proposed it, and why
 - the GitHub App's installation
 - whether the repository is new or already a project
-- the image and the platform manifest digest the check found
+- the environment: the proposed image, or where it will come from (the repository's declaration or
+  the operator's default, with the image and its manifest digest) or `NONE found`, which also says
+  so in the card's one-line summary. The same static check runs on a declared image; one that fails
+  it is shown as none, with the reason
 - the checks mode and workspace service
 - what is recorded but not applied
 
@@ -110,10 +113,15 @@ step reads the current state first:
    project when there is one.
 2. **GitHub App.** It checks the installation again and records the result. A missing App does
    not stop the import; the audit line carries the install hint.
-3. **Environment**, when an image was proposed. It reuses the owner's statically validated
-   environment version for the same registry, repository, architecture and digest (index or
-   platform manifest), or registers a new environment named after the repository. It then selects
-   that version for the project, unless the project already uses it.
+3. **Environment.** The proposed image, else (for a project with no environment) the repository's
+   `.devcontainer/devcontainer.json`, else the operator's `ENVIRONMENT_DEFAULT_IMAGE`
+   ([environments](environments.md#repository-declared-environment)). It reuses the owner's
+   statically validated environment version for the same registry, repository, architecture and
+   digest (index or platform manifest), or registers a new environment named after the repository.
+   It then selects that version for the project, unless the project already uses it. A project that
+   already has an environment keeps it. When nothing names one, the step records that and opens the
+   Needs-you item "Pick an environment for owner/repo" instead of leaving the project to fail its
+   first code task. A declaration's `verification_mode` applies when the proposal names none.
 4. **Checks mode** (`verification_mode`), when one was proposed.
 5. **Workspace service**, when one was proposed. It replaces the project's service and ports.
 
