@@ -281,6 +281,22 @@ let digest = "f16d05ec6b29248d2c61adb1e9263f78e4f7bace1b955014a2d17872cfe4064d"
         #expect(try credential.signer().publicJWK == key.signer.publicJWK)
     }
 
+    /// The Go server writes `time.Time` as RFC 3339 with fractional seconds (Postgres keeps
+    /// microseconds), and whole seconds when the fraction is zero: the client reads both.
+    @Test(arguments: ["2026-11-29T14:42:21.123456Z", "2026-11-29T14:42:21Z", "2026-11-29T14:42:21.5+00:00"])
+    func registeringReadsTheServersTimestamps(_ createdAt: String) async throws {
+        let json = """
+        {"id":"\(deviceID)","name":"Test iPhone","platform":"ios","key_thumbprint":"abc",
+         "created_at":"\(createdAt)","last_seen_at":"\(createdAt)","revoked_at":null,"current":false,
+         "push":null,"approval_key":null}
+        """
+        let transport = FakeTransport(status: .created, json: json)
+        let credential = try await DeviceEnrollment.register(
+            origin: origin, idToken: "t", name: "n", key: .software(), transport: transport
+        )
+        #expect(credential.deviceID == deviceID)
+    }
+
     @Test func registeringSendsASecondKeyForApprovals() async throws {
         let transport = FakeTransport(status: .created, json: deviceJSON)
         let key = NewDeviceKey.software()
@@ -519,5 +535,28 @@ let fixtureOrigin = URL(string: "https://mainloop.test")!
         #expect(PocketIDSignIn.fromSettings(issuer: "https://id.example.test", clientID: "") == nil)
         #expect(PocketIDSignIn.fromSettings(issuer: nil, clientID: nil) == nil)
         #expect(PocketIDSignIn.fromSettings(issuer: "https:", clientID: "x") == nil)
+    }
+}
+
+@Suite struct ErrorDetailTests {
+    @Test func namesTheTypeAndTheDescription() {
+        #expect(DeviceError.detail(DeviceError.keychain(-34018)) == "DeviceError: keychain(-34018)")
+    }
+
+    @Test func aClientErrorShowsItsCauseNotTheRequest() async throws {
+        let transport = FakeTransport(status: .created, json: #"{"id":1}"#)
+        do {
+            _ = try await DeviceEnrollment.register(origin: origin, idToken: "t", name: "n", key: .software(), transport: transport)
+            Issue.record("expected a decoding failure")
+        } catch {
+            let detail = DeviceError.detail(error)
+            #expect(detail.hasPrefix("DecodingError: "))
+            #expect(!detail.contains("operationInput"))
+        }
+    }
+
+    @Test func isShort() {
+        let detail = DeviceError.detail(NSError(domain: String(repeating: "x", count: 500), code: 1))
+        #expect(detail.count <= 203)
     }
 }

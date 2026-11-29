@@ -75,3 +75,17 @@ import Testing
         }
     #endif
 }
+
+/// The pairing failure's sentence (AccountModel).
+@MainActor @Suite struct PairingFailureTests {
+    let host = URL(string: "https://mainloop.example.org")!
+
+    @Test func anUnknownFailureSaysWhatItIs() {
+        let message = AccountModel.describe(DeviceError.keychain(-34018), origin: host)
+        #expect(message == "Couldn't pair this iPhone: DeviceError: keychain(-34018)")
+    }
+
+    @Test func aKnownFailureKeepsItsOwnSentence() {
+        #expect(AccountModel.describe(DeviceError.noSecureEnclave, origin: host).hasPrefix("This iPhone has no Secure Enclave"))
+    }
+}

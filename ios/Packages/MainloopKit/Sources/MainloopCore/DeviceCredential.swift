@@ -100,6 +100,16 @@ public enum DeviceError: Error, Equatable {
     case keychain(OSStatus)
 }
 
+extension DeviceError {
+    /// Any error's type and description, short, for a failure with no sentence of its own. The
+    /// generated client's errors carry the whole request, so the cause inside one is what shows.
+    public static func detail(_ error: any Error) -> String {
+        let cause = (error as? ClientError)?.underlyingError ?? error
+        let text = "\(type(of: cause)): \(cause)".replacing(/\s+/, with: " ")
+        return text.count > 200 ? String(text.prefix(200)) + "..." : text
+    }
+}
+
 /// Where the credential is kept.
 public protocol CredentialStore: Sendable {
     func load() throws -> DeviceCredential?

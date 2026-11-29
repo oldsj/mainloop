@@ -96,7 +96,7 @@ final class AccountModel {
         phase = origin != nil && signIn != nil ? .signedOut : .unavailable
     }
 
-    private static func describe(_ error: Error, origin: URL) -> String {
+    static func describe(_ error: Error, origin: URL) -> String {
         let host = origin.host() ?? origin.absoluteString
         switch error {
         case DeviceError.registrationRefused(403):
@@ -112,7 +112,7 @@ final class AccountModel {
         case is URLError:
             return "Couldn't reach Pocket ID or \(host). They run on your home network: connect to it or to its VPN, then try again."
         default:
-            return "Couldn't pair this iPhone. Try again."
+            return "Couldn't pair this iPhone: \(DeviceError.detail(error))"
         }
     }
 }

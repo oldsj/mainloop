@@ -19,6 +19,7 @@ public enum MainloopAPI {
     ) -> Client {
         Client(
             serverURL: apiBaseURL(origin: origin),
+            configuration: .init(dateTranscoder: ServerDateTranscoder()),
             transport: transport,
             middlewares: [ClientHeaderMiddleware()] + middlewares
         )
@@ -37,6 +38,22 @@ public enum MainloopAPI {
         parts.fragment = nil
         parts.path = "/api"
         return parts.url ?? origin.appending(path: "api")
+    }
+}
+
+/// Reads the server's timestamps. The Go server writes `time.Time` as RFC 3339, with fractional
+/// seconds unless they are zero; the runtime's default transcoder rejects fractional seconds, which
+/// failed every response that carries a timestamp (the TestFlight pairing, 2026-11-29).
+public struct ServerDateTranscoder: DateTranscoder {
+    private let whole = ISO8601DateTranscoder()
+    private let fractional = ISO8601DateTranscoder(options: [.withInternetDateTime, .withFractionalSeconds])
+
+    public init() {}
+
+    public func encode(_ date: Date) throws -> String { try fractional.encode(date) }
+
+    public func decode(_ string: String) throws -> Date {
+        do { return try fractional.decode(string) } catch { return try whole.decode(string) }
     }
 }
 
