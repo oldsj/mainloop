@@ -57,9 +57,13 @@ targets:
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         UILaunchScreen: {}
-        # The outer screen rotates; the inner screen ignores this list (iPhone Duo).
+        # The outer screen rotates; the inner screen ignores this list (iPhone Duo). All four, because
+        # the app supports multitasking and App Store Connect then requires every orientation. (The
+        # target's effective TARGETED_DEVICE_FAMILY is 1,2: XcodeGen's iOS preset on the target beats
+        # the project-level 1 below, so the archive is iPad-compatible and Apple applies the iPad rule.)
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
           - UIInterfaceOrientationLandscapeLeft
           - UIInterfaceOrientationLandscapeRight
         # The one origin the app talks to. A placeholder origin means sample data.
