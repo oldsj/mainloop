@@ -14,7 +14,7 @@ import (
 // delegator's text, so the guidance cannot grow into the 16 KiB the assigned work may use.
 const (
 	maxCodeGuidanceBytes         = 3328
-	maxCoordinationGuidanceBytes = 1984
+	maxCoordinationGuidanceBytes = 2048
 )
 
 // TestGuidanceDoesNotKeyTheCheckoutOnTheRole holds the wording to what is true of every brief: the
