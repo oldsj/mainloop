@@ -114,6 +114,9 @@ function PaletteBody({
       case 'settings':
         void navigate({ to: '/settings', search: {} });
         break;
+      case 'board':
+        void navigate({ to: '/board', search: {} });
+        break;
       case 'schedules':
         void navigate({ to: '/schedules', search: {} });
         break;

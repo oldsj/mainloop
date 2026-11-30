@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root';
 import { Route as IndexRouteImport } from './routes/index';
 import { Route as AgentsRouteImport } from './routes/agents';
+import { Route as BoardRouteImport } from './routes/board';
 import { Route as HealthRouteImport } from './routes/health';
 import { Route as InboxRouteImport } from './routes/inbox';
 import { Route as SettingsRouteImport } from './routes/settings';
@@ -34,6 +35,11 @@ const IndexRoute = IndexRouteImport.update({
 const AgentsRoute = AgentsRouteImport.update({
   id: '/agents',
   path: '/agents',
+  getParentRoute: () => rootRouteImport,
+} as any);
+const BoardRoute = BoardRouteImport.update({
+  id: '/board',
+  path: '/board',
   getParentRoute: () => rootRouteImport,
 } as any);
 const HealthRoute = HealthRouteImport.update({
@@ -110,6 +116,7 @@ const PreviewsWorkspacePortRoute = PreviewsWorkspacePortRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute;
   '/agents': typeof AgentsRoute;
+  '/board': typeof BoardRoute;
   '/health': typeof HealthRoute;
   '/inbox': typeof InboxRoute;
   '/settings': typeof SettingsRoute;
@@ -128,6 +135,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute;
   '/agents': typeof AgentsRoute;
+  '/board': typeof BoardRoute;
   '/health': typeof HealthRoute;
   '/inbox': typeof InboxRoute;
   '/settings': typeof SettingsRoute;
@@ -147,6 +155,7 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport;
   '/': typeof IndexRoute;
   '/agents': typeof AgentsRoute;
+  '/board': typeof BoardRoute;
   '/health': typeof HealthRoute;
   '/inbox': typeof InboxRoute;
   '/settings': typeof SettingsRoute;
@@ -167,6 +176,7 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/agents'
+    | '/board'
     | '/health'
     | '/inbox'
     | '/settings'
@@ -185,6 +195,7 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/agents'
+    | '/board'
     | '/health'
     | '/inbox'
     | '/settings'
@@ -203,6 +214,7 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/agents'
+    | '/board'
     | '/health'
     | '/inbox'
     | '/settings'
@@ -222,6 +234,7 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute;
   AgentsRoute: typeof AgentsRoute;
+  BoardRoute: typeof BoardRoute;
   HealthRoute: typeof HealthRoute;
   InboxRoute: typeof InboxRoute;
   SettingsRoute: typeof SettingsRoute;
@@ -252,6 +265,13 @@ declare module '@tanstack/react-router' {
       path: '/agents';
       fullPath: '/agents';
       preLoaderRoute: typeof AgentsRouteImport;
+      parentRoute: typeof rootRouteImport;
+    };
+    '/board': {
+      id: '/board';
+      path: '/board';
+      fullPath: '/board';
+      preLoaderRoute: typeof BoardRouteImport;
       parentRoute: typeof rootRouteImport;
     };
     '/health': {
@@ -358,6 +378,7 @@ declare module '@tanstack/react-router' {
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AgentsRoute: AgentsRoute,
+  BoardRoute: BoardRoute,
   HealthRoute: HealthRoute,
   InboxRoute: InboxRoute,
   SettingsRoute: SettingsRoute,

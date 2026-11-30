@@ -279,18 +279,22 @@ mainloop/
 
 ## UI
 
-- **Desktop**: an activity bar of icons (main chat, Inbox, the sidebar, search, orchestration
+- **Desktop**: an activity bar of icons (main chat, Inbox, Board, the sidebar, search, orchestration
   health, Settings), a sidebar with the main thread pinned above the agents grouped by project, the
   page under a tab strip with one tab per agent of the current project, and a status bar with the
   connection and the Needs-you, working and problem counts.
 - **Mobile**: one agent full screen, with the same tabs on top and a bottom bar (Chat / Inbox /
-  Agents / Search).
+  Board / Agents / Search).
 
 **Chat** is the main thread. Work starts there: there is no create button for tasks, agents or
 workspaces. A turn's tool calls fold into one line, and an agent's row opens its own conversation.
 
 **Inbox** holds **Needs you** (questions, plan reviews and approvals, answered in place) and
 **Activity**. Every badge in the app shows the same Needs-you count.
+
+**Board** shows every task as a card in one of four columns (Needs you, Working, Waiting, Done),
+read from the task's own state, with filters by project and a lane per project
+([board](docs/specs/board.md)).
 
 The **command palette** (⌘K, or Ctrl+K off a Mac) jumps to any task, session, workspace, project,
 schedule or page. [Layout](docs/specs/layout.md) has the detail.
@@ -302,6 +306,7 @@ implemented, what is proven live and what is proposed. [Status](#status) links t
 others worth knowing:
 
 - [Layout](docs/specs/layout.md) - Desktop and mobile shells, keys and the command palette
+- [Board](docs/specs/board.md) - Every task in a column: Needs you, Working, Waiting, Done
 - [Authentication](docs/specs/authentication.md) and [credentials](docs/specs/credentials.md) - Who may call the owner API, and what an agent holds
 - [Live updates](docs/specs/events.md) and [seen state](docs/specs/seen.md) - How the app stays current
 - [Task handoff](docs/specs/task-handoff.md) and [provider profiles](docs/specs/providers.md) - Moving work between Claude and Codex
