@@ -203,10 +203,26 @@ describe('MessageList with a request card', () => {
     expect(list.scrollTop).toBe(292);
   });
 
-  it('keeps following new messages to the bottom while the owner is there', () => {
+  it('keeps the newest message in view above the cards while the owner is following', () => {
     const { list, log } = setup();
+    // The log ends 300 px into the pane (its bottom edge), the newest message 100 px tall above that,
+    // and the tall card below it: the view rests on the message, not on the card's end.
     geometry(list, 700, 1400);
+    vi.spyOn(log, 'getBoundingClientRect').mockReturnValue({ top: -700, bottom: 300 } as DOMRect);
+    const newest = log.lastElementChild as Element;
+    vi.spyOn(newest, 'getBoundingClientRect').mockReturnValue({ top: 200 } as DOMRect);
     fire([log]);
-    expect(list.scrollTop).toBe(1400);
+    expect(list.scrollTop).toBe(892);
+  });
+
+  it('shows the whole reply when it is taller than the pane', () => {
+    const { list, log } = setup();
+    geometry(list, 700, 2400);
+    vi.spyOn(log, 'getBoundingClientRect').mockReturnValue({ top: -700, bottom: 300 } as DOMRect);
+    const newest = log.lastElementChild as Element;
+    vi.spyOn(newest, 'getBoundingClientRect').mockReturnValue({ top: -500 } as DOMRect);
+    fire([log]);
+    // Its bottom edge at the pane's bottom edge: 1000 - 300.
+    expect(list.scrollTop).toBe(700);
   });
 });

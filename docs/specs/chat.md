@@ -339,7 +339,17 @@ MSW fixtures typed from `api/openapi.yaml`.
   screen reader does not announce their every change. While the owner is at the bottom, new messages
   keep the view there, and a card that fills in is brought into view from its top. Once the owner
   works inside a card (**Show all**, **Request data**), its growth moves nothing until the next
-  message.
+  message. "Keep the view there" means resting on the newest message, not on the end of the cards: a
+  tall card after the reply never pushes the reply out of view. The view shows the newest message from
+  its top when it fits the pane, or its bottom edge while a longer reply is written, unless the owner
+  scrolled up on purpose. The scroll-to-newest button goes to that same place.
+- The thread lists only the requests still waiting on the owner, plus the ones answered in this
+  browser until reload. A request that was already decided when its card appears (delivered,
+  approved, rejected, answered elsewhere or expired) is one closed line, such as "▸ Rejected:
+  home-tools-approval secure_control · 2d ago", and opens to the whole card on a tap. A decision still
+  on its way (recorded, sending, uncertain) is not folded. The same holds for a card opened by
+  `?hitl=`, the inbox or the health page. A card that was waiting when it appeared stays whole after
+  it is answered, so its receipt is the owner's feedback.
 - An empty thread shows suggestion chips inside its empty state (**What needs me?**,
   **Start a task in <first project>**, **What's running?**, **Pause a schedule**). Each fills the
   composer, unsent. They go once the thread has a message.

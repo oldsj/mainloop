@@ -15886,6 +15886,16 @@ components:
           $ref: '#/components/schemas/HITLContext'
         writes_enabled:
           type: boolean
+        requested_at:
+          description: When the request was first observed. Lets a client say how old a request is.
+          type: string
+          format: date-time
+        decided_at:
+          description: When the live decision was recorded. Absent or null while no decision stands, including after a response kagent never took.
+          anyOf:
+            - type: string
+              format: date-time
+            - type: 'null'
         merge:
           description: Server-resolved proposal, repository, PR, pinned commits, policy and summary for each configured merge tool call. No client interpretation of tool arguments grants authority.
           anyOf:

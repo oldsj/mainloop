@@ -221,8 +221,11 @@ Built:
   becomes `rejected_transport` whether the ask still waits or the task moved on, and the owner may
   answer again.
 - **Inbox.** `inbox:updated.unread_count` counts open attention items that are unread.
-  `GET /sessions/{id}/hitl` lists the newest 100 requests, oldest first within them, so a
-  conversation reads top to bottom and the cap drops the oldest.
+  `GET /sessions/{id}/hitl` lists the newest 100 open requests (availability `pending` or `stale`),
+  oldest first within them. A request that was answered, or can no longer be answered, is history: it
+  is not listed, so a conversation never shows a days-old decision as if it were waiting. It stays
+  readable through `GET /hitl/{id}`, which carries `requested_at` and, once a decision stands,
+  `decided_at`.
 - **Routes.** `GET /sessions/{id}/hitl`, `GET /hitl/{id}`, `POST /hitl/{id}/respond`,
   `GET /hitl-observer/status`.
 
