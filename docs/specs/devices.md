@@ -311,6 +311,10 @@ Automated, against each instance, with `$H` its frontend host:
   cleared; following it once gives the Pocket ID redirect.
 - With no cookie: the Pocket ID redirect, as today.
 - With a made-up token of the right length: as revoked.
+- On dev only, the live and revoked tokens come from a throwaway device with a software key, seeded
+  in `mainloop-dev`'s database for the proof: start a web session with its key, run the checks,
+  revoke it and run them again, then remove it. Production is never seeded; there the owner's phone
+  proves the live case.
 - A browser sign-in through Pocket ID still loads the page (the web app's browser tests against
   the instance, or a manual sign-in).
 
