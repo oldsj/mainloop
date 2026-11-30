@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/oldsj/mainloop/server/internal/attention"
 	"github.com/oldsj/mainloop/server/internal/notify"
 	"github.com/oldsj/mainloop/server/internal/reconcile"
 	"github.com/oldsj/mainloop/server/internal/testdb"
@@ -282,5 +283,30 @@ func TestOwnerDecisionBlockIsLeftToAttention(t *testing.T) {
 	e.drain(t)
 	if got := e.ntfy.count(); got != 0 {
 		t.Fatalf("published %d for an owner-decision block", got)
+	}
+}
+
+// A task waiting on publication whose pull request closed without merging is an attention item the
+// sweep opens, so it is pushed once through the ordinary attention path, opening the task.
+func TestClosedPullRequestNotifiesOnce(t *testing.T) {
+	e := newEnv(t)
+	e.enqueue(t) // sets the floor
+	e.exec(t, `INSERT INTO tasks (id, owner_id, root_task_id, title, brief, mode, assigned_profile_id, selection_source, status, reason,
+		pr_number, pr_repository, pr_head_sha, pr_state, projected_at) VALUES ('t1', $1, 't1', 'Ship push', 'brief', 'coordination', 'p',
+		'explicit', 'waiting', 'publication', 7, 'o/n', repeat('a', 40), 'closed', now())`, owner)
+	att := &attention.Service{Pool: e.db.Pool, OwnerID: owner}
+	for range 3 {
+		if err := att.SyncTasks(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+		e.enqueue(t)
+		e.drain(t)
+	}
+	if got := e.ntfy.count(); got != 1 {
+		t.Fatalf("published %d, want 1", got)
+	}
+	m := e.ntfy.published[0]
+	if m["message"] != "Pull request closed: cancel or retry" || m["click"] != "https://ml.test/tasks/t1" || m["priority"].(float64) != 3 {
+		t.Fatalf("message: %+v", m)
 	}
 }

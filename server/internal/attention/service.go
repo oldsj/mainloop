@@ -23,6 +23,9 @@
 //     due for review, lapsed or already in the dotfiles (docs/specs/owner-memory.md), opened,
 //     rewritten and resolved by [Service.SyncTasks] like project_memory. The same sweep first
 //     lapses the entries whose review window and grace have run out.
+//   - publication_closed: one owner_decision item per task waiting on publication whose pull
+//     request was closed without merging ('Pull request closed: cancel or retry'), keyed by task and
+//     pull request number, opened and resolved by [Service.SyncTasks] from the task's own row.
 //   - queue: written by [Open], for questions other slices put to the owner. The owner's answer is
 //     stored on the row (detail.response) for that slice to read; nothing is delivered from here.
 //
@@ -61,14 +64,15 @@ import (
 
 // The attention sources.
 const (
-	SourceHITL           = "hitl_request"
-	SourceTaskDecision   = "task_decision"
-	SourceReconciliation = "task_reconciliation"
-	SourceMerge          = "merge_proposal"
-	SourceStalledTurn    = "turn_stalled"
-	SourceQueue          = "queue"
-	SourceProjectMemory  = "project_memory"
-	SourceOwnerMemory    = "owner_memory"
+	SourceHITL              = "hitl_request"
+	SourceTaskDecision      = "task_decision"
+	SourceReconciliation    = "task_reconciliation"
+	SourceMerge             = "merge_proposal"
+	SourceStalledTurn       = "turn_stalled"
+	SourceQueue             = "queue"
+	SourceProjectMemory     = "project_memory"
+	SourceOwnerMemory       = "owner_memory"
+	SourcePublicationClosed = "publication_closed"
 )
 
 // noticePrefix marks the queue_item_id of an input notice (a hitl_diagnostics row).
@@ -183,6 +187,7 @@ func (s *Service) SyncTasks(ctx context.Context) error {
 			q.OpenProjectMemoryAttention, q.ResolveProjectMemoryAttention,
 			openOwnerMemory, resolveOwnerMemory,
 			q.OpenLoopNoProgressAttention, q.ResolveLoopNoProgressAttention,
+			q.OpenPublicationClosedAttention, q.ResolvePublicationClosedAttention,
 			q.ResolveFinishedSessionAttention, q.ResolveAttentionHiddenForGood,
 		} {
 			ids, err := step(ctx, s.OwnerID)
@@ -392,6 +397,11 @@ func (s *Service) item(r dbq.AttentionItem) (api.AttentionItem, bool) {
 			return out, false
 		}
 		out.Id, out.TaskId = "task:"+*r.TaskID, r.TaskID
+	case SourcePublicationClosed:
+		if r.TaskID == nil {
+			return out, false
+		}
+		out.Id, out.TaskId = "publication:"+r.SourceID, r.TaskID
 	case SourceReconciliation:
 		out.Id, out.TaskId = "reconciliation:"+r.SourceID, r.TaskID
 	case SourceStalledTurn:

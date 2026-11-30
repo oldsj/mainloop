@@ -1004,3 +1004,57 @@ func TestSweepClosesItemsHiddenForGood(t *testing.T) {
 		}
 	})
 }
+
+// publicationTask writes a task waiting on publication with a pull request in the given state.
+func (e *env) publicationTask(t *testing.T, id string, number int, prState string) {
+	t.Helper()
+	e.exec(t, `INSERT INTO tasks (id, owner_id, root_task_id, title, brief, mode, assigned_profile_id, selection_source, status, reason,
+		pr_number, pr_repository, pr_head_sha, pr_state, projected_at) VALUES ($1, $2, $1, 'Ship it', 'brief', 'coordination', 'p',
+		'explicit', 'waiting', 'publication', $3, 'o/n', repeat('a', 40), $4, now())`, id, owner, number, prState)
+}
+
+// A task waiting on publication whose pull request closed without merging is an owner decision: it
+// is listed once, counts, pushes through the ordinary attention path, and resolves when the task
+// moves on. A new pull request that closes later is a new item.
+func TestPublicationClosedAttention(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	e.publicationTask(t, "t-open", 5, "open")
+	e.publicationTask(t, "t-closed", 7, "closed")
+	e.sweep(t, e.svc, 2) // the second pass changes nothing
+	snap, err := e.svc.Snapshot(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if snap.Count != 1 || len(snap.Items) != 1 {
+		t.Fatalf("only the closed pull request needs the owner: %+v", snap)
+	}
+	it := snap.Items[0]
+	if it.Id != "publication:t-closed:7" || it.Kind != api.AttentionItemKindOwnerDecision ||
+		it.Needed != "Pull request closed: cancel or retry" || it.Href != "/tasks/t-closed" ||
+		it.TaskId == nil || *it.TaskId != "t-closed" {
+		t.Fatalf("%+v", it)
+	}
+	if evs := e.inboxEvents(t); len(evs) != 1 || unread(t, evs[0]) != 1 {
+		t.Fatalf("one event for one change, got %+v", evs)
+	}
+
+	// The task moves onto a new pull request: the item resolves; that one closing is a new item.
+	e.exec(t, `UPDATE tasks SET pr_number = 8, pr_state = 'open' WHERE id = 't-closed'`)
+	e.sweep(t, e.svc, 1)
+	if snap, _ = e.svc.Snapshot(ctx); snap.Count != 0 {
+		t.Fatalf("a new open pull request resolves the item: %+v", snap)
+	}
+	e.exec(t, `UPDATE tasks SET pr_state = 'closed' WHERE id = 't-closed'`)
+	e.sweep(t, e.svc, 1)
+	if snap, _ = e.svc.Snapshot(ctx); snap.Count != 1 || snap.Items[0].Id != "publication:t-closed:8" {
+		t.Fatalf("the next closed pull request is a new item: %+v", snap)
+	}
+
+	// Cancelling the task ends the need.
+	e.exec(t, `UPDATE tasks SET status = 'cancelled', reason = NULL WHERE id = 't-closed'`)
+	e.sweep(t, e.svc, 1)
+	if snap, _ = e.svc.Snapshot(ctx); snap.Count != 0 {
+		t.Fatalf("a cancelled task needs nothing: %+v", snap)
+	}
+}
