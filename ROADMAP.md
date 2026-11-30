@@ -68,6 +68,8 @@ The workspace runtime is not an inference proxy. It does not rebuild model promp
 
 The workspace runtime is kagent. Mainloop is an A2A client of the kagent gateway: each native session binding maps to one kagent Session, and Mainloop records every message in its delivery ledger before sending it. kagent owns agent pods, native harness processes, workspace bootstrap, snapshots and session expiry. Mainloop does not run a second scheduler or session owner alongside it.
 
+An approval card is enforced where the credential is, not only in the harness. Tools that wait for the owner's approval are reached only through Mainloop, which forwards a call to the tool server once, and only when the owner's recorded approval matches that exact tool and arguments, with a bearer that no Session can obtain. See [approval gates](docs/specs/approval-gates.md) (proposed).
+
 ### Implementation direction (implemented)
 
 The Go/React migration is done. The cutover ([#191](https://github.com/oldsj/mainloop/pull/191), 2026-10-12) made `main` build the Go server and the React app. The Python backend, the SvelteKit frontend and DBOS are removed. [docs/architecture.md](docs/architecture.md) describes the current implementation.

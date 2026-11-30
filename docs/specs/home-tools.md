@@ -11,7 +11,7 @@ doors locked, did the doorbell ring, what's drawing power, which TVs are on, how
 a child has left, what's waiting for approval. It can only read. A change (unlock a door, open the
 TVs, approve a chore) isn't available yet. Main says exactly what the change would be and stops.
 Writes come later as privileged actions the owner approves (oldsj/mainloop#435,
-`docs/design/privileged-actions.md`).
+`docs/design/privileged-actions.md`). Any home-tools tool behind a card goes through [approval gates](approval-gates.md) (proposed).
 
 ## The tools
 

@@ -313,6 +313,7 @@ others worth knowing:
 - [GitHub reads](docs/specs/github-reads.md) and [issue and pull request comments](docs/specs/issue-writes.md) - The GitHub tools beyond pull requests
 - [Web fetch](docs/specs/web-fetch.md), [canary](docs/specs/canary.md) and [orchestration health](docs/specs/orchestration-health.md)
 - [Ops agent](docs/specs/ops-agent.md), [home tools](docs/specs/home-tools.md) and [personal tools](docs/specs/personal-tools.md) - Tool servers a deployment can bind to the main thread; they are deployment configuration, and the last two are proposed
+- [Approval gates](docs/specs/approval-gates.md) - Proposed: tools behind an approval card are reached only through Mainloop, which forwards exactly approved calls with a bearer no Session holds
 
 **Guides**:
 
