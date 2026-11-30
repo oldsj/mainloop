@@ -115,7 +115,7 @@ pass would override a manual default change. Environments without the flag are n
 changed automatically.
 
 The intended use is a warm workspace image: an in-cluster build publishes `cache-main`
-when `main` changes the image's inputs, and once a day otherwise (see `.github/README.md`),
+when `main` changes the image's inputs, and once a day otherwise (see `docs/github-automation.md`),
 and the project's environment follows it.
 The image carries the Go build cache, Go modules and pnpm store for that commit under
 `/opt/cache`, so a new session's first build compiles little or nothing.
@@ -129,7 +129,7 @@ Follow-up: every accepted digest leaves a runtime template and golden snapshot i
 runtime until its own retention exists; the interval above bounds how fast they grow.
 
 The registry that serves the in-cluster cache image prunes its old per-build tags (see
-`.github/README.md`). An environment that follows `cache-main` always resolves to a current
+`docs/github-automation.md`). An environment that follows `cache-main` always resolves to a current
 image. A version that is selected explicitly, or a workspace pinned to an old build, depends on
 that build's tag still being kept.
 

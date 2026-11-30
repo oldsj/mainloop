@@ -259,7 +259,7 @@ use a fully successful run for a pin update.
 
 The other images (the workspace development and cache images, the `command.exec` toolbox and the
 workspace environment images under `images/`) have their own workflows; see
-[GitHub automation](.github/README.md).
+[GitHub automation](docs/github-automation.md).
 
 ## Project Structure
 
@@ -316,7 +316,7 @@ others worth knowing:
 - [Agents and permissions](docs/architecture/agents-and-permissions.md) - kagent Agents, sandboxes, approvals, delegation and delivery to prod
 - [Development environment](docs/dev-environment.md) - Make targets and the shared live dev instance
 - [Production rollout](docs/production-rollout.md) - The chart, site contract and GitOps boundary
-- [GitHub automation](.github/README.md) - CI and image workflows
+- [GitHub automation](docs/github-automation.md) - CI and image workflows
 - [iOS app](ios/README.md) - Building the iPhone app
 - [Performance](docs/performance.md) - Open performance items for the current stack
 - [Contributing](CONTRIBUTING.md) - Local setup, development commands, and contribution guidance
