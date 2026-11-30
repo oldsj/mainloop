@@ -66,6 +66,13 @@ export function createFakeRunner(
   opts: {
     step?: number;
     backlog?: Out[];
+    /**
+     * More of the scripted turn, for the browser tests (web/e2e): `extraTools` further Bash calls
+     * after the first, and `answer`, a closing reply streamed word by word once the calls are done.
+     * Both are off by default, so a turn ends on its first tool's output as it always has.
+     */
+    extraTools?: number;
+    answer?: string;
     /** Whether Mainloop's endpoints answer for a session; the others fall through. All by default. */
     owns?: (sessionId: string, runner: FakeRunner) => boolean;
   } = {}
@@ -245,6 +252,31 @@ export function createFakeRunner(
       }
     });
     // The tool boundary: messages sent meanwhile join the turn here.
+    for (let i = 1; i <= (opts.extraTools ?? 0); i++) {
+      const more = `${tool}_${i}`;
+      sdk({
+        type: 'assistant',
+        message: {
+          id: `${id}_tool${i}`,
+          content: [
+            {
+              type: 'tool_use',
+              id: more,
+              name: 'Bash',
+              input: { command: `cat /data/workspace/file-${i}.txt`, description: 'Read a file' }
+            }
+          ]
+        }
+      });
+      await wait();
+      if (interrupted) return;
+      sdk({
+        type: 'user',
+        message: {
+          content: [{ type: 'tool_result', tool_use_id: more, content: `contents of file ${i}` }]
+        }
+      });
+    }
     const joined = steers.splice(0);
     if (joined.length) {
       send({ k: 'turn', state: 'running', uuids: joined.map((m) => m.uuid) });
@@ -258,7 +290,30 @@ export function createFakeRunner(
     }
     await wait();
     if (interrupted) return;
+    if (opts.answer) await streamAnswer(`${id}_answer`, opts.answer);
+    if (interrupted) return;
     finish('success');
+  };
+
+  /** A closing reply, streamed a word at a time as a native session does. */
+  const streamAnswer = async (id: string, text: string) => {
+    sdk({
+      type: 'stream_event',
+      event: { type: 'message_start', message: { id } }
+    });
+    sdk({
+      type: 'stream_event',
+      event: { type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } }
+    });
+    for (const w of text.match(/\S+\s*/g) ?? []) {
+      await wait();
+      if (interrupted) return;
+      sdk({
+        type: 'stream_event',
+        event: { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: w } }
+      });
+    }
+    sdk({ type: 'assistant', message: { id, content: [{ type: 'text', text }] } });
   };
 
   runner.answerDeferred = (allow: boolean) => {
