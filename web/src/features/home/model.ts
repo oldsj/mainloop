@@ -5,7 +5,7 @@
  */
 import type { TaskView } from '@/lib/contract';
 import { statusLabel, reasonLabel } from '@/lib/taskState';
-import { hasAvailableAction, needsOwner } from '@/features/tasks/cache';
+import { hasAvailableAction, needsOwner, publicationClosed } from '@/features/tasks/cache';
 
 export type WorkGroup = 'needs-you' | 'working' | 'blocked' | 'problem' | 'finished';
 
@@ -82,6 +82,8 @@ export function statusLine(view: TaskView): string {
     return 'Waiting for your approval';
   }
   if (isIdle(view)) return 'Idle';
+  // The pull request is gone: say what the owner decides, not the reason it was waiting.
+  if (publicationClosed(view)) return 'Pull request closed: cancel or retry';
   const reason = reasonLabel(view.task.reason);
   return reason ? `${statusLabel(view.task.status)} · ${reason}` : statusLabel(view.task.status);
 }

@@ -169,6 +169,23 @@ describe('tasksNeedingOwner', () => {
     expect(tasksNeedingOwner([merged])).toEqual([]);
   });
 
+  it('includes a waiting/publication task whose PR was closed without merging', () => {
+    // The superseded-PR case: nothing will ever merge it, so only the owner can end the task.
+    const closed = view(
+      { id: 'closed', status: 'waiting', reason: 'publication' },
+      { projection: projection({ pr_state: 'closed', pr_number: 228 }) }
+    );
+    expect(tasksNeedingOwner([closed]).map((v) => v.task.id)).toEqual(['closed']);
+  });
+
+  it('excludes a closed PR on a task that is not waiting on publication', () => {
+    const done = view(
+      { id: 'done', status: 'completed', reason: null },
+      { projection: projection({ pr_state: 'closed' }) }
+    );
+    expect(tasksNeedingOwner([done])).toEqual([]);
+  });
+
   it('excludes an open, green PR on a task that is not waiting on publication', () => {
     const running = view(
       { id: 'running', status: 'running', reason: null },

@@ -92,7 +92,9 @@ export interface PublicationAsk {
  *
  * - open with CI passed and no merge proposed: someone has to ask for the merge;
  * - merged: complete within a minute if the task's own merge did it, else never;
- * - closed without merging, or no pull request at all: nothing is left to merge.
+ * - closed without merging: only the owner can end it (cancel) or send the agent for a new pull
+ *   request, so it is the owner's turn;
+ * - no pull request at all: nothing is left to merge, and it may only not be linked yet.
  *
  * While CI is still running or failed, or a merge is under way, there is nothing to ask: null.
  */
@@ -115,8 +117,8 @@ export function publicationAsk(view: TaskView): PublicationAsk | null {
     return {
       ...base,
       kind: 'closed',
-      needsOwner: false,
-      text: `${pr} was closed without merging, so this task will keep waiting. Ask its agent in a follow-up to open a new one, or cancel the task.`
+      needsOwner: true,
+      text: `${pr} was closed without merging, so this task cannot finish on its own. Cancel the task, or ask its agent in a follow-up to open a new pull request.`
     };
   }
   if (p.pr_state === 'open') {

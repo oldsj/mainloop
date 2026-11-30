@@ -30,14 +30,16 @@ describe('what a task that waits on publication needs', () => {
     ).toBeNull();
   });
 
-  it('explains a merged, a closed and a missing pull request without calling them the owner’s turn', () => {
+  it('explains a merged and a missing pull request without calling them the owner’s turn, and a closed one as theirs', () => {
     const merged = publicationAsk(waiting({ pr_state: 'merged', pr_number: 7 }));
     expect(merged).toMatchObject({ kind: 'merged', needsOwner: false });
     expect(merged?.text).toMatch(/cancel it to close it/);
 
     const closed = publicationAsk(waiting({ pr_state: 'closed', pr_number: 7 }));
-    expect(closed).toMatchObject({ kind: 'closed', needsOwner: false });
+    // Closed without merging, it can never complete by itself: only the owner can end it.
+    expect(closed).toMatchObject({ kind: 'closed', needsOwner: true });
     expect(closed?.text).toMatch(/^PR #7 was closed without merging/);
+    expect(closed?.text).toMatch(/Cancel the task/);
 
     const none = publicationAsk(waiting({ pr_state: 'unknown', pr_number: null, pr_url: null }));
     expect(none).toMatchObject({ kind: 'none', needsOwner: false, prNumber: null, prUrl: null });
