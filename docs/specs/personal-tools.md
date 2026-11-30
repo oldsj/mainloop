@@ -113,7 +113,7 @@ The server draws this line, not the prompt: `/mcp` neither lists nor runs a gate
 match a fixed allowlist of method, host and path, so no tool can reach another endpoint (no
 settings, forwarding, filters, link sharing, copies, emptying the trash or permanent delete). The approval itself is the harness's;
 the tool server can't verify that the owner approved, and trusts that only the gated binding reaches
-`/mcp/approval`, as the home tools do.
+`/mcp/approval`, as the home tools do. That trust is a gap: the gateway adds the bearer by host, so a Session can reach `/mcp/approval` directly. [Approval gates](approval-gates.md) (proposed) close it: the approval path will accept only a bearer Mainloop holds, and Mainloop forwards only exactly approved calls.
 
 ## Credentials
 
