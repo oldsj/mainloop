@@ -156,6 +156,12 @@ const attached = () =>
     expect(screen.getByTestId('live-session')).toHaveAttribute('data-conn', 'attached');
     expect(screen.getByTestId('session-controls')).toHaveTextContent('opus-5-5');
   });
+/** Tool calls across the log's groups, read from their closed lines. */
+const toolCalls = () =>
+  screen
+    .queryAllByTestId('live-tools-toggle')
+    .reduce((sum, el) => sum + Number(/^.\s*(\d+) tool/.exec(el.textContent ?? '')?.[1] ?? 0), 0);
+
 const idle = () =>
   waitFor(() => expect(screen.getByTestId('live-status')).toHaveTextContent('ready'));
 
@@ -325,6 +331,11 @@ describe('live session', () => {
     await waitFor(() =>
       expect(screen.getByTestId('live-text')).toHaveTextContent('I will list the workspace.')
     );
+    // The turn's tool calls are one closed line until it is opened.
+    const group = await screen.findByTestId('live-tools-toggle');
+    expect(group).toHaveTextContent('1 tool call');
+    expect(screen.queryByTestId('live-tool')).not.toBeInTheDocument();
+    await user.click(group);
     const tool = screen.getByTestId('live-tool');
     expect(tool).toHaveTextContent('Bash');
     expect(tool).toHaveTextContent('ls /data/workspace');
@@ -419,7 +430,7 @@ describe('live session', () => {
     expect(runner.echoed).not.toContain('carry on');
     runner.answerDeferred(true);
     await waitFor(() => expect(runner.echoed).toContain('carry on'));
-    await waitFor(() => expect(screen.getAllByTestId('live-tool')).toHaveLength(2));
+    await waitFor(() => expect(toolCalls()).toBe(2));
     await idle();
     expect(box).toHaveAttribute('placeholder', 'Message, or / for commands');
   });
@@ -451,7 +462,7 @@ describe('live session', () => {
     await waitFor(() => expect(screen.queryByText(/queued ·/)).not.toBeInTheDocument());
     await idle();
     // One turn: the message joined it rather than running after it.
-    expect(screen.getAllByTestId('live-tool')).toHaveLength(1);
+    expect(toolCalls()).toBe(1);
     expect(screen.getAllByText('then this')).toHaveLength(1);
   });
 
@@ -463,7 +474,7 @@ describe('live session', () => {
     await user.type(screen.getByRole('textbox', { name: 'Message' }), '/compact {Enter}');
     expect(await screen.findByText(/queued · sends when this turn ends/)).toBeInTheDocument();
     await user.click(await screen.findByRole('button', { name: '1. Yes' }));
-    await waitFor(() => expect(screen.getAllByTestId('live-tool')).toHaveLength(2));
+    await waitFor(() => expect(toolCalls()).toBe(2));
     await idle();
   });
 
@@ -684,6 +695,48 @@ describe('live session', () => {
       expect(runner.attaches).toHaveLength(0);
     });
 
+    it("puts a turn's tool calls in one closed line between the question and the answer", async () => {
+      // Given a record of one turn: three tool calls, one failed, then the answer.
+      world.active = false;
+      world.messages = [
+        { role: 'user', content: 'how is the PR?' },
+        { role: 'assistant', content: 'Let me look.' },
+        {
+          role: 'tool',
+          name: 'mcp__mainloop__get_pull_request',
+          input: { number: 7 },
+          result: '{}',
+          error: false
+        },
+        { role: 'tool', name: 'task_get', input: { id: 't1' }, result: 'nope', error: true },
+        { role: 'tool', name: 'Bash', input: { command: 'ls' }, result: 'a', error: false },
+        { role: 'assistant', content: 'It is green.' }
+      ];
+      const { user } = setup();
+      await conn('asleep');
+
+      // Then the line reads "3 tool calls · 1 failed", closed, and no call or JSON is drawn.
+      const toggle = await screen.findByTestId('live-tools-toggle');
+      expect(toggle).toHaveTextContent('3 tool calls · 1 failed');
+      expect(toggle).toHaveAttribute('aria-expanded', 'false');
+      expect(screen.queryByTestId('live-tool')).not.toBeInTheDocument();
+      expect(screen.queryByText(/get_pull_request/)).not.toBeInTheDocument();
+
+      // And the answer is prose in the log, after the one tool line.
+      const log = screen.getByTestId('live-log');
+      const order = [
+        ...log.querySelectorAll(
+          '[data-testid="live-user"], [data-testid="live-tools"], [data-testid="live-text"]'
+        )
+      ].map((el) => el.getAttribute('data-testid'));
+      expect(order).toEqual(['live-user', 'live-text', 'live-tools', 'live-text']);
+
+      // And opening it shows every call, unchanged.
+      await user.click(toggle);
+      expect(screen.getAllByTestId('live-tool')).toHaveLength(3);
+      expect(screen.getByText(/get_pull_request/)).toBeInTheDocument();
+    });
+
     it('keeps a long one-line tool result to one line until the call is opened', async () => {
       // Given a record with a tool call whose result is one long line of JSON.
       const blob = JSON.stringify({ summary: 'x'.repeat(3000), task_status: 'waiting' });
@@ -703,6 +756,7 @@ describe('live session', () => {
       // When the session opens.
       const { user } = setup();
       await conn('asleep');
+      await user.click(await screen.findByTestId('live-tools-toggle'));
       const [report, bash] = await screen.findAllByTestId('live-tool');
 
       // Then the result is held to one truncated line, and the line count is still in view.
