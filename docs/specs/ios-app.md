@@ -77,7 +77,10 @@ software approval key, which asks for nothing.
   VPN; the server is too old for device web sessions; the first page was sent to another site (a
   gateway sign-in this app can't complete, which the server's gateway must let a device's web
   session past, see [devices](devices.md#through-the-gateway)); or the first page didn't finish
-  loading in 25 seconds. The mark and spinner never wait longer than that.
+  loading in 25 seconds. The mark and spinner never wait longer than that. Proposed, with the
+  gateway's check ([devices](devices.md#through-the-gateway)): when the first page is sent to
+  another site, the app first starts a new web session and reloads once, so a session that lapsed
+  in the background recovers; only a second such page shows Unreachable.
 - **This iPhone** (from the web app's Settings): the device, where its keys live, notifications
   (with **Turn on notifications** or **Open iOS Settings**, and a token Apple stopped accepting),
   and **Sign out**, after a confirmation. Sign out ends the device's web sessions

@@ -171,13 +171,152 @@ never returned.
 
 ## Through the gateway
 
+Status: **proposed**. Nothing below is implemented yet. Today the gateway sends the app's web view
+to Pocket ID and the app shows Unreachable ([iOS app](ios-app.md#the-web-app-in-the-app)). The
+gateway's routes and policies live in the deployment repository; this section is the contract
+they and `serve-api` follow.
+
 The admin gateway's Pocket ID login ([authentication](authentication.md)) covers the web app's pages
 (the frontend route) and sends a request without its login cookie through the browser login. The
 owner API at `/api` is a route of its own that the login does not cover, so the app's signed
-requests reach it; `serve-api` verifies every device token itself.
+requests reach it; `serve-api` verifies every credential itself, including the web session cookie.
 
-The app's web view holds the device's web session cookie, not a Pocket ID login, so the deployment
-serves the frontend to a request carrying `__Host-mainloop-device` through a route the login does not
-cover (the pages are the static web build; the API still checks the session). Without it the
-gateway answers the web view's first request with a redirect to Pocket ID, which the app does not
-follow: it shows Unreachable and says so ([iOS app](ios-app.md#the-web-app-in-the-app)).
+The app's web view holds the device's web session cookie, not a Pocket ID login. The gateway lets
+it load the pages only after asking Mainloop whether that cookie is a live web session of an
+unrevoked device. Carrying a cookie named `__Host-mainloop-device` is never enough on its own.
+
+### The check
+
+`serve-api` answers the gateway's question on a listener of its own, `MAINLOOP_GATEWAY_AUTHZ_ADDR`
+(the chart sets `:8005`; unset, there is no listener). That listener serves the check and nothing
+else, on every path and method, because Envoy's HTTP external authorization appends the request's
+path to its own prefix and keeps its method. It never serves the owner API.
+
+The gateway (Envoy Gateway `SecurityPolicy.extAuth.http`) sends:
+
+| Part                              | Value                                                                           |
+| --------------------------------- | ------------------------------------------------------------------------------- |
+| method                            | the request's method                                                            |
+| path                              | `/gateway/device-session` followed by the request's path and query              |
+| `Host`                            | the request's host                                                              |
+| `Cookie`                          | the request's cookies (`headersToExtAuth: [cookie]`); nothing else, and no body |
+| `X-Forwarded-For`, `X-Request-Id` | as Envoy sets them; logged only                                                 |
+
+`serve-api` reads only `__Host-mainloop-device` from `Cookie` and checks it as the owner API does a
+web session (`auth.Devices.Session`): the token's SHA-256 names a session that has not expired or
+ended, of a device that is not revoked. `Host` must be the instance's frontend host
+(`FRONTEND_DOMAIN`); otherwise it denies.
+
+- **Allow:** `200`, empty body, no headers for upstream (`headersToBackend` is empty: the frontend
+  is static and needs no identity). It records the device's `last_seen_at` like any of its requests.
+- **Deny** (no cookie, a malformed, unknown, expired or ended token, a revoked device, a wrong
+  host): the cookie is cleared with
+  `Set-Cookie: __Host-mainloop-device=; Path=/; Max-Age=0; Secure; HttpOnly; SameSite=Strict`, and
+  - a `GET` or `HEAD` gets `302` to the same path and query (`Location` relative), so the next
+    request no longer carries the cookie and takes the Pocket ID route (below);
+  - any other method gets `401` with `WWW-Authenticate: Bearer realm="mainloop"` and the API's
+    error body.
+
+  Envoy hands a denial's status, `Location` and `Set-Cookie` to the client as they are. That is
+  Envoy's default for HTTP external authorization; step 3 of the rollout confirms it on dev.
+
+- **Error** (the database can't be read): `503`. It never allows on an error.
+
+Each answer is logged as `gateway-authz: allow` or `deny` with the reason, device id (when known),
+method and path, suppressed like the owner API's auth lines. Never the token.
+
+### Which requests it guards
+
+The frontend route gets a rule ahead of its current one, for the same hosts and paths, matching
+requests whose `Cookie` header carries `__Host-mainloop-device=` (a header regular-expression match
+on `(^|;\s*)__Host-mainloop-device=`). That rule has a `SecurityPolicy` with `extAuth` and no
+`oidc`. Every other request to the frontend keeps today's Pocket ID policy unchanged.
+
+- A browser has no device cookie (the `__Host-` prefix stops a sibling host from planting one), so
+  it takes the Pocket ID rule and its login works as before.
+- If a browser does hold one, a valid one is a real device session and loads the page. An invalid
+  one is cleared by the deny and the redirect sends the browser through its login, so a stale
+  device cookie can't lock the owner out. This matches the owner API, where the login decides when
+  both cookies come.
+- `/api` is not guarded by the check. `serve-api` already verifies the cookie on every request,
+  and the API also takes bearers that this check knows nothing of.
+- The check gives the page only: the static web build. Everything the page does still goes through
+  the owner API's own checks and a device's limits (above).
+
+### Budget and failure
+
+- One lookup of the session by its primary key and one of the device: under 10 ms at p99 on the
+  instance's database. No cache, in Mainloop or the gateway, so a revoked device or an ended
+  session is refused on the next page request.
+- The gateway waits at most 1 second (`extAuth.timeout`, where the gateway's version has it) and
+  fails closed (`failOpen: false`): a timeout, an unreachable `serve-api` or a `5xx` is a denial
+  (`403` from Envoy). The app then shows Unreachable; a browser is unaffected because it takes the
+  Pocket ID rule.
+- A page load is a few dozen requests (the page and its assets), each checked. The listener
+  allows at most 64 checks at once and answers `503` past that.
+
+### Only the gateway reaches it
+
+- The chart renders a Service `mainloop-gateway-authz` (port 8005) and a NetworkPolicy
+  `mainloop-gateway-authz-ingress` that lets in only the peers in
+  `networkPolicy.gatewayAuthzIngress` (the gateway's Envoy pods), on 8005 only. Empty, the
+  default, lets no one in.
+- The listener isn't behind any route, so it is not reachable as `/api/...` from outside.
+- A caller who did reach it learns only whether a token it already holds is valid.
+
+### Revocation
+
+Revoking the device, signing out, ending or replacing the web session, or its expiry each make the
+next check deny: there is nothing cached to wait out. A page already loaded keeps running, but its
+next API call is refused (`401`) as above, and its streams end as above.
+
+### Production and dev
+
+Each instance checks against its own database, so a dev session never opens production and the
+reverse. The deployment repository gives each its own pieces, with the same shape:
+
+| Piece                                          | Production                             | Dev                                        |
+| ---------------------------------------------- | -------------------------------------- | ------------------------------------------ |
+| frontend host                                  | the production frontend host           | the dev frontend host                      |
+| check Service                                  | `mainloop-gateway-authz` in `mainloop` | `mainloop-gateway-authz` in `mainloop-dev` |
+| route rule and `SecurityPolicy` with `extAuth` | on the production frontend route       | on the dev frontend route (Vite)           |
+| `networkPolicy.gatewayAuthzIngress`            | the gateway's Envoy pods               | the gateway's Envoy pods                   |
+
+If the `SecurityPolicy` lives in another namespace than the Service, a `ReferenceGrant` in the
+Mainloop namespace lets it name the Service.
+
+### Rollout
+
+Browsers keep the Pocket ID rule throughout; only requests that carry the device cookie change.
+
+1. Mainloop ships the listener, Service and NetworkPolicy (peers empty). Nothing routes to it.
+2. The deployment repository adds the gateway's peers to `gatewayAuthzIngress`, dev first. An
+   in-cluster call from the gateway's namespace proves the listener answers (allow and deny).
+3. The deployment repository adds the cookie rule with `extAuth` to the dev frontend route. Proof
+   on dev, below. Then the same for production.
+4. The deployment repository's cookie-presence pass-through (a route that lets the frontend through
+   for any request carrying the cookie, unchecked) is closed without merging. If it was ever
+   merged, it is removed in the same change as step 3.
+
+Undoing step 3 restores today's behaviour (the web view sees Pocket ID and the app says so); no
+browser is affected by any step.
+
+### Proof
+
+Automated, against each instance, with `$H` its frontend host:
+
+- `curl -si -b "__Host-mainloop-device=$TOKEN" https://$H/` with a live session's token: `200` and
+  the page's HTML.
+- The same with a revoked device's or an ended session's token: `302` to `/` with the cookie
+  cleared; following it once gives the Pocket ID redirect.
+- With no cookie: the Pocket ID redirect, as today.
+- With a made-up token of the right length: as revoked.
+- On dev only, the live and revoked tokens come from a throwaway device with a software key, seeded
+  in `mainloop-dev`'s database for the proof: start a web session with its key, run the checks,
+  revoke it and run them again, then remove it. Production is never seeded; there the owner's phone
+  proves the live case.
+- A browser sign-in through Pocket ID still loads the page (the web app's browser tests against
+  the instance, or a manual sign-in).
+
+On the phone: the TestFlight build, paired with the instance, loads the web app instead of
+Unreachable.
