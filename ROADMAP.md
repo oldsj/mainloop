@@ -135,6 +135,7 @@ Status: proposed, see [docs/specs/work-items.md](docs/specs/work-items.md).
 
 - A **work item** is one tracked ask from the owner, captured from chat by the agent that receives it (main or a supervisor) without prompting, and answered with a one-line link. Follow-ups amend the open item; questions are not items. Tasks and pull requests serve items; an item's state (`open`, `done`, `dropped`, `merged`) stays separate from task lifecycle, attention and publication. "Card" stays reserved for approval requests.
 - The tier is per item, not per project or repository: an item is internal to Mainloop, or linked to one issue in an external tracker through an explicit, generic adapter (GitHub Issues, then GitLab). One repository holds both side by side. A project's tracker setting and capture default (`internal`, `issue` or `ask`) only choose the tier for new captures, and an internal item can be promoted to an issue later, one way.
+- Granular internal items can instead be tracked under an open issue (roll-up): the issue gets debounced digests, never a comment per step, and the Board groups them under it. Expect to tune.
 - Tracker writes (file, comment, close) follow the reconciler rule: intent row, idempotency key, remote lookup before any retry. The tracker wins on title, description and open/closed; Mainloop owns sources, links and decisions. Credentials stay server-side.
 - The Board shows items, internal and tracked in the same columns with a source marker, as its primary cards with their tasks nested, and falls back to tasks that serve no item.
 

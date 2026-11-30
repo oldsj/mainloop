@@ -42,6 +42,27 @@ one) and linking it. It is one way: a tracked item is never unlinked back to int
 item is the way out), so the item and its issue never disagree about whether a link exists. The
 filing is a reconciled remote write like any other (below).
 
+### Tracked under: roll-up
+
+Status: proposed, **expect to tune**; ships in slice 2 at the earliest, kept minimal.
+
+Much of the owner's work is too granular for a shared tracker, yet belongs to an issue colleagues
+follow. So an **internal** item can be **tracked under** one open tracker issue, its parent. The
+item stays internal: no issue is filed for it, and nothing granular goes to the tracker. Many items
+can sit under one issue. This is separate from promotion (one item becomes one issue); a tracked
+item has its own issue and is never tracked under another.
+
+- **Capture suggests it.** When an ask clearly belongs to an open issue the project's items already
+  touch, the agent records the item internal and says so: `Tracked: <title> (internal, under #318)
+· <link>`. "Not under #318" or "under #320" corrects it.
+- **Updates are digests.** The agent does not comment per step. It posts a short summary on the
+  parent issue when an item under it finishes or its pull request merges, or when the issue's own
+  state should change (all items done: it proposes closing; it does not close the parent itself).
+  Digests are debounced per issue (one per window, `tracker_digest_window`, a project setting,
+  default an hour) and written through the reconciler like any comment.
+- **Board.** Items under one issue group beneath a collapsible card for that issue, in the column of
+  their most urgent item.
+
 The tracker interface is generic: an adapter implements create, look up by marker or id, read since
 a cursor, comment, and set state, plus its own config fields. Another tracker is a new adapter, not
 a change to the item model.
@@ -58,6 +79,7 @@ a change to the item model.
 | `state`     | `open`, `done`, `dropped` or `merged` (into another item)                      |
 | `links`     | Tasks, pull or merge requests that serve it                                    |
 | `decisions` | Owner decisions recorded on it, plus those of its linked tasks (derived)       |
+| `parent`    | For an internal item, the tracker issue it is tracked under, if any            |
 | `external`  | Absent for internal; tracker kind, issue id, number, URL, last remote version  |
 
 Item state is the owner's ask, not the agents' work. It is kept apart from task status, agent
@@ -206,6 +228,8 @@ and open pull requests at implementation time; `01110` onwards is free as of wri
      credential name, poll cursor, health), nullable `work_items.external_*`, `work_item_syncs`.
    - Contract: `GET`/`PUT`/`DELETE /projects/{id}/tracker`, `WorkItem.external` and sync state,
      `POST /work-items/{id}/promote`, `tier` on create.
+   - Tracked-under roll-up (expect to tune): nullable `work_items.parent_external_*`,
+     `project_trackers.digest_window`; `parent` on `WorkItem` and `work_item_update`.
    - MCP: `tier` (`default`, `internal`, `issue`) on `work_item_create`; `work_item_adopt(project_id,
 number)`; `work_item_promote(id, number?)`. The `mainloop_tracker_sync` loop and poll sweep. No
      new App permission.
