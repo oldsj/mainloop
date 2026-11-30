@@ -20,8 +20,8 @@ sends the requesting session one message with the outcome.
 - Slice 3, fourth part: `http.unifi`, one request to the UniFi console's Network application, sent
   by `serve-executor` with its own API key to the console's pinned certificate.
 - Slice 3, fifth part: `command.exec`, one bash script run in a fresh, single-use pod of the
-  toolbox image, with internet reach only. The cluster reach, run secrets and run hosts are
-  proposed, not built.
+  toolbox image, with internet reach, cluster reach (through a kube proxy sidecar), and run
+  secrets and hosts (per-run egress). `lan:<host>` and `save` are not built.
 - Slice 3, sixth part: `onepassword.item_create` and `onepassword.item_update`, which write items of
   the `kubernetes` vault behind approval cards, with values the executor generates. Tested with fakes;
   not yet proven against a live 1Password account (the dev proof steps are in the pull request).
@@ -495,8 +495,8 @@ from outside). The pod is the boundary, so the script is a script and not a comm
   `bash -euo pipefail`; `stdin` is up to 64 KiB. Both allow newlines and tabs and no other control
   or invisible character, and a carriage return only before a newline. `timeout_seconds` is 1 to
   600, default 60. A script or stdin that looks like it holds a credential is refused
-  (`contains_secret`): the card shows them as they are. An unknown field, including `secrets` and
-  `hosts`, is refused.
+  (`contains_secret`): the card shows them as they are. `secrets` and `hosts` are optional (below);
+  any other unknown field is refused.
 - `reach` is `internet` or `cluster`. A run reaches the internet or the Kubernetes API, never both;
   a job that needs both is two runs. `lan:<host>` is not built.
 - **The image** is `executor.toolbox.image`, pinned by digest (a tag is refused at render and at

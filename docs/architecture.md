@@ -5,9 +5,11 @@ plane stores messages and delivery state; native Claude Code and Codex sessions 
 Sessions. Branch workspace Sessions have their own git checkout. Mainloop uses attention as a compute
 budget: active workspaces run, while kagent puts inactive ones to sleep until they are used again.
 
-Production has run the Go/React stack since 2026-10-12, and read-only smoke run 11 passed. These
-diagrams describe implemented code paths; they do not claim further live cluster proof. Known
-verification gaps are listed below.
+Production has run the Go/React stack since 2026-10-12. This page describes the code in this
+repository. Labels: **implemented** means the code path exists and is tested, mostly against
+fakes; **proposed** means it does not exist yet; **measured** means a number was observed, and
+nothing here is measured unless it says so. What each feature has proven live is in its spec
+under [`docs/specs/`](specs/); this page does not repeat those lists.
 
 ## System overview
 
@@ -85,9 +87,17 @@ sequenceDiagram
   Kagent->>Agent: Run the turn in the native session
   Agent-->>Kagent: Task status and artifacts
   Kagent-->>Mainloop: Stream of task events
+  Mainloop-->>UI: session:progress frames while the turn runs (not stored)
   Mainloop->>DB: Save delivery outcome and the mirrored reply
-  UI->>Mainloop: Poll the conversation for the reply
+  Mainloop-->>UI: session:message event on /events
+  UI->>Mainloop: Re-read the conversation
 ```
+
+The app holds one server-sent event stream (`GET /events`, [live updates](specs/events.md)). A
+`session:progress` frame carries the whole live state of the running turn (text so far, status,
+tool calls) and is not stored; a stored `session:message` event says the reply landed and the app
+reads it through the normal endpoint. Events only announce changes. While the stream is down the
+app polls, and with it open a poll is a slower safety net.
 
 Recording the delivery before connecting gives Mainloop a stable delivery to reconcile if a
 connection drops. kagent keeps no event cursor, so after a drop or restart Mainloop reads the
@@ -98,20 +108,21 @@ outcome is resolved by finding the task that holds that `messageId`, never by se
 Mainloop calls kagent as its own Kubernetes ServiceAccount: the pod mounts a projected token
 for the audience `kagent-invocation`, which kagent verifies by TokenReview (its principal is
 the ServiceAccount's UID, so recreating the ServiceAccount changes who owns the Sessions). With
-`KAGENT_CONTROL_TOKEN_FILE` naming that file, the backend validates a bounded token file
-at startup and rereads it for every lifecycle, discovery and A2A request/reconnect, so the
-kubelet's rotation is picked up. It sends
-only a bearer Authorization header, and requires `KAGENT_USER_ID=mainloop` as expected
-principal configuration. Auth refusals are service configuration failures: they never mean
-a Session was deleted, and cannot cause replacement or turn resend. Unknown delivery still
-requires observation. With the token file unset, legacy insecure `x-user-id: KAGENT_USER_ID`
-behavior is preserved; changing that legacy identity loses access to existing Sessions.
+`KAGENT_CONTROL_TOKEN_FILE` naming that file, the backend validates a bounded token file at
+startup and rereads it for every lifecycle, discovery and A2A request and reconnect, so the
+kubelet's rotation is picked up. It sends only a bearer Authorization header, and requires
+`KAGENT_USER_ID=mainloop` as the expected principal. Auth refusals are service configuration
+failures: they never mean a Session was deleted, and cannot cause replacement or turn resend.
+Unknown delivery still requires observation. With the token file unset, the legacy
+`x-user-id: KAGENT_USER_ID` behaviour is kept; changing that legacy identity loses access to
+existing Sessions.
 
-Server enforcement depends on enabling kagent's `service-token` mode and default-deny policy
-in deployment, with a trusted HTTPS control endpoint and actor exclusion. This enforcement
-is not yet deployed. The control bearer is backend-only, separate from provider authentication
-and per-binding MCP grants; see [credentials](specs/credentials.md). A genuine NOT_FOUND or
-deleted Session can still be replaced on the next message under the existing lifecycle rules.
+The chart's `kagentControlAuth.enabled` wires this, and the production values and the
+deployment's kagent run with it on (kagent in `service-token` mode, with a policy naming the
+Agents and credential Secrets Mainloop may use). The control bearer is backend-only, separate
+from provider authentication and per-binding MCP grants; see [credentials](specs/credentials.md).
+A genuine NOT_FOUND or deleted Session can still be replaced on the next message under the
+existing lifecycle rules.
 
 ## Development workspaces and previews
 
@@ -137,22 +148,20 @@ wake nothing: the `CONNECT` through the router is what wakes a sleeping Actor. A
 not `READY` gets the "waking up" page (`503`, `Retry-After: 2`) and the router is not contacted.
 A preview of a just-woken workspace can fail until the agent has started the dev server again.
 
+The router connection (previews and the live-view relay) is the one place Mainloop talks to
+Substrate itself, over mutual TLS. [AGENTS.md](../AGENTS.md) says the Substrate workspace adapter
+is being removed: do not extend this path, and do not add another workspace runtime.
+
 ## Isolation and known gaps
 
 - Preview and live-view CONNECT traffic goes through the Substrate router over mutual TLS: the
   backend presents a pod certificate whose SPIFFE ID must be on the router's allow-list, and
   verifies the router against the servicedns trust bundle. The router knows nothing of owners or
-  ports; those checks live in Mainloop.
-- The backend reaches Substrate only through the router CONNECT path.
+  ports; those checks live in Mainloop. The backend reaches Substrate only through this path.
 - Workspace lifecycle and preview have fake-backed and Postgres-backed tests. Sleep and wake on
-  the current kagent API (Substrate 1.0) are tested with fakes only; a live check on a Kind stack
-  is pending. Create, first and second turn and stopping a turn were verified live on a Kind
-  cluster before the Go/React cutover, on the retired Python backend and the previous kagent API
-  (Substrate 0.4); the suspend, resume and idle-out checks of that run describe calls that no
-  longer exist. Still unverified live: the cold-clone first turn against the client's 30
-  second timeout, the K1 negative cases, stopping a parked turn, WebSocket previews of a sleeping
-  workspace, and the review repairs (they were not redeployed). `docs/specs/workspaces.md` lists
-  both. No live write-path run of the Go server is recorded here yet.
+  the current kagent API (`kagent.api.v1`, Substrate 1.0) are tested with fakes only, and no
+  sleep or wake latency has been measured. [Workspaces](specs/workspaces.md) lists what is
+  verified live and what is not.
 - The Agent Harness's git origins are a kagent installation setting.
 
 ## Glossary
@@ -167,100 +176,81 @@ A preview of a just-woken workspace can fail until the agent has started the dev
 
 ## Agent tools and network isolation
 
-Default-off Git enrollment stores an immutable original create plan, purpose hashes and current
-field-20 runtime association in PostgreSQL. Native creation freezes MCP/read/optional-push refs
-before bytes; durable owned non-turn warmup and fresh GetSession precede usable Git publication.
-Native send confirms required publication. Injectable listeners use a PostgreSQL adapter
-with one caller-owned connection through ordered dispatch/outcome locks. Each quarantine seed
-read revalidates the same credential stamp. No transaction spans external I/O.
+A workspace agent holds no GitHub credential and no Kubernetes credential. It reaches Mainloop
+through three listeners and nothing else of ours. Substrate is not part of this path: kagent runs
+the Session, and Mainloop's tools are ordinary HTTP services the actor calls.
 
-The existing publication ledger fences unresolved Git writes by owner/repository/branch across
-rotation, restart and successors. Cancellation revokes both purposes while retaining source,
-claim and operation state. Independent cleanup tombstones delete Git Secrets with UID
-preconditions. Tracked source and GitOps manifests include the `git` container (`serve-git`) from the backend image
-sidecar, `mainloop-git-read` / `mainloop-git-push` port-80 Services, and ingress restricted to
-`ate-system` pods labelled `app=atenet-egress` on listener ports 8003/8004. The upstream uses
-repository-scoped GitHub App installation tokens with `contents: read` for fetches and
-`contents: write` for pushes. `GIT_TRANSPORT_ENABLED` and `PUSH_GATE_ENABLED` remain default off;
-disabled listeners refuse traffic. This tracked wiring is not proof of a deployed image,
-GitOps rollout or live Actor containment. Native handoff/retention/checkout adapters and
-live/runtime/package gates remain separate.
-See [Git authority](specs/push-gate.md).
+| Listener           | Container, port   | Service (port 80)                        | What it serves                                                       |
+| ------------------ | ----------------- | ---------------------------------------- | -------------------------------------------------------------------- |
+| REST API           | `backend`, 8000   | `mainloop-backend`                       | The owner's API. Agents hold no credential for it.                   |
+| MCP                | `mcp`, 8002       | `mainloop-mcp`                           | Stateless Streamable HTTP tools at `/mcp` and `/mcp/merge-approval`. |
+| Git read, Git push | `git`, 8003, 8004 | `mainloop-git-read`, `mainloop-git-push` | Smart-HTTP fetch, and a push gate.                                   |
 
-Native agents use the `mainloop` MCP server, a dedicated stateless Streamable HTTP listener
-on port 8002. Service `mainloop-mcp` serves port 80 at
-`http://mainloop-mcp.mainloop.svc.cluster.local/mcp`; it exposes no REST API.
-The Substrate egress gateway replaces the agent's literal `Authorization: Bearer
-kagent-credential-injected` placeholder with its binding credential. Mainloop stores a token
-hash on the binding and creates a runtime-owned `kagent/mainloop-mcp-<credential-identity>` Secret
-with the full header in its `authorization` key, labeled `mainloop.dev/actor-egress=true`
-and `mainloop.dev/purpose=mcp`. Terminal or archived bindings lose tool access; cleanup
-deletes their Secret.
-Ordinary bindings use the binding ID as their credential identity. An explicit idle
-main-provider switch rotates that identity while retaining the product session, child
-ownership and report routing. It leaves the old native Session as it is (kagent puts it to sleep), records it in
-`main_native_history`, then provisions the persisted new native create contract. Main's
-Agent reference is pinned with that contract. Chat is blocked and reports are held during
-preparation; an owner repeats the same selection to recover an interrupted operation.
-Recovery uses the pinned contract independently of current catalog admission. A confirmed
-absent or settled failed preparation target can be explicitly abandoned for a fresh identity;
-uncertain creation retains its original request. MCP intent commits share the retirement
-authority lock, and delivery completion, reply and turn accounting commit atomically.
-The current main-owner slot belongs to a valid coordination binding. Bootstrap releases
-an inactive binding's slot and revokes its remaining bearer in the same transaction that
-claims its replacement, retaining old native contracts, history and delivery receipts.
-`native_bindings.main_user_id` persists historical main membership separately from the
-unique `main_owner_id` reservation. It survives role/authority changes and migration replay.
-Provider operations require a valid main when historical membership exists; only ordinary
-bootstrap can establish a replacement. True first use can still create a main. Migration
-backfills membership once from retained main role, reservation, pinned contract or native history,
-without treating ordinary workers/children in the same main thread as main bindings.
-See [main-provider selection](specs/chat.md#selecting-the-main-provider).
+All three are one image and one pod (`mainloop-backend`) rendered by the Helm chart. Implemented.
 
-A **NetworkPolicy-enforcing CNI is required**. The REST API has no application authorization;
-its port 8000 must admit only the frontend and the Tailscale gateway. MCP port 8002 admits
-only `ate-system` egress pods labelled `app: atenet-egress`. Verify those gateway pod labels
-and the Tailscale gateway selector against the installation, and prove blocked connections
-fail before deployment. A default Kind CNI does not provide this enforcement. The cleartext
-gateway-to-Mainloop hop depends on this isolation and the pinned stock agentgateway path;
-never expose the MCP Service outside the cluster.
+**Credentials.** Each binding gets its own `ml_` bearers (MCP, Git read, Git push). Mainloop keeps
+only their SHA-256, publishes each as an immutable Secret in the `kagent` namespace before it
+creates the kagent Session, and passes the Session a reference to the Secret, not the bearer.
+kagent's egress proxy attaches the header when the actor calls the named origin. Revoking a
+binding revokes its credentials in the same transaction, and every request is checked against the
+current binding, so a cached bearer stops working at once, whether or not the Secret is deleted
+yet. Mainloop needs only `create` and `delete` on these Secrets. Details and the revoke and
+cleanup rules are in [credentials](specs/credentials.md). Implemented. The injection itself is
+kagent's and is not measured here.
 
-The base includes the dedicated MCP container, Service and ingress policy. Cross-namespace
-integration resources are separately rendered with `k8s/integrations/kagent`: the
-Role/RoleBinding and RemoteMCPServer. Binding Secrets are created by Mainloop at runtime.
-The trusted backend Role grants namespace-wide Secret `get/create/delete` in `kagent`.
-RBAC cannot constrain dynamic creates by name or label; admission policy can restrict writes,
-while prefix-scoped reads require a separate broker or authorization boundary.
-Main and child AgentTemplates must bind that RemoteMCPServer.
-Mainloop picks a kagent Agent by role (main, supervisor, code task or workspace, coordination
-child); the settings, defaults and harnesses are in
-[Agents and permissions](architecture/agents-and-permissions.md#the-agents).
+**MCP.** An actor sees only the tools its role and grant allow, from one table recorded in
+[`api/mcp-tools.json`](../api/mcp-tools.json). The merge tools are off unless
+`MAINLOOP_MERGE_TOOLS_ENABLED` is `true`; the approval variant is served alone on
+`/mcp/merge-approval`, bound with `requireApproval`, so the owner approves it. Implemented.
 
-A workspace needs its own Agents because kagent measures idle time from the last A2A event
-(previews do not count) and deletes the Session and its actor on expiry,
-along with uncommitted and unpushed work. kagent puts idle compute to sleep by itself (Mainloop
-makes no suspend or resume call); snapshots are data-only, so files survive sleep and processes
-such as a dev server do not. Archiving or deleting ends the
-Session. Main and child templates bind the `mainloop` RemoteMCPServer. Standalone workspace Agents
-have no Mainloop tool identity and do not bind that server. Gateway port 8083 must admit only
-Mainloop, and TaskStore must admit only actors, using installation-specific policies.
+**Git.** Reads stream upload-pack to GitHub with a repository-scoped GitHub App installation
+token (`contents: read`) that never leaves the server; a workspace may also read public
+repositories of its own repository's owner, with no credential. Pushes go through a gate that
+accepts one create or fast-forward of the task's own branch with a `contents: write` token, and
+`git-receive-pack` is refused on the read route. Both are off in the chart
+(`GIT_TRANSPORT_ENABLED`, `PUSH_GATE_ENABLED`; disabled listeners refuse traffic) and on in the
+dev and production deployments. Enrollment is a durable intent row: Mainloop freezes the
+references before the Session is created, publishes the Secrets after a fresh `GetSession`, and
+fences unresolved pushes by owner, repository and branch across restarts. Implemented; see
+[git transport](specs/git-transport.md) and [Git authority](specs/push-gate.md).
 
-The supported gateway is stock Substrate v0.3.0-alpha3 using agentgateway revision
-`50999825cb55904801f7fd6b18b865179d0d50c4`, image digest
-`sha256:f1907a50b2e74a071da53fcd2008d585b6a63d31b4e1ba3ee46cf22b342cf04b`.
-That dataplane injects complete header values on HTTP and HTTPS when a configured placeholder
-header is present. The credential provider must authorize the actor's atespace to read the
-per-binding Secrets in `kagent`, selected by `mainloop.dev/actor-egress=true`; Mainloop's
-namespace-scoped publisher Role does not grant the provider that access. Keep this version
-pinned and repeat the gateway regression proof on every Substrate/agentgateway upgrade: HTTP injection is not a portable guarantee of
-other dataplanes. The proposed atenet cleartext allowlist patch is parked and is not required.
+**Switching the main provider.** An idle switch rotates the main thread's credential identity and
+keeps the product session, child ownership and report routing. The old native Session is left to
+kagent (it sleeps), recorded in `main_native_history`, and the new one is created from a
+persisted contract pinned with the Agent reference. Chat is blocked and reports are held during
+preparation; the owner repeats the same selection to recover an interrupted switch, which
+resumes from the pinned contract whatever the catalog now admits. One main binding holds the
+`main_owner_id` slot at a time; `native_bindings.main_user_id` records historical main
+membership separately. Implemented; see [chat](specs/chat.md#selecting-the-main-provider).
 
-The hash-only live gateway proof established HTTP/HTTPS injection and placeholder
-isolation on that pinned stock dataplane. The joint proof (a native agent calling the Mainloop MCP
-server through the gateway, and blocked connections) passed on a Cilium cluster; the Kind
-overlay's default CNI does not enforce NetworkPolicy, so the blocked-connection check needs a
-policy-enforcing CNI. The Secret holds the complete `Bearer ml_…` header value; NetworkPolicy
-remains required.
+**Network.** The cluster needs a CNI that enforces NetworkPolicy; the default Kind CNI does not.
+The chart renders three policies on the backend pod: `mainloop-backend-ingress` (the peers a
+deployment lists, which in production is the actor egress proxy on 8002 plus the gateway's peer
+for 8000, added by the deployment), `mainloop-git-ingress` (only `ate-system` pods labelled
+`app=atenet-egress`, on 8003 and 8004) and one for metrics. The hop from the egress proxy to
+Mainloop is cleartext, so the policy is what keeps it private: never expose the MCP or Git
+Services outside the cluster, and prove blocked connections fail on a policy-enforcing cluster.
+An earlier joint proof (a native agent calling MCP through the gateway, and blocked connections)
+passed on a Cilium cluster; it was not repeated on Kind.
+
+**The REST API authenticates every caller.** Reachability is not identity: `serve-api` verifies
+the owner's Pocket ID token, a device-signed request, or an allowed ServiceAccount token, in
+`off`, `observe` or `enforce` mode. The chart defaults to `observe`; the dev and production
+deployments set `enforce`. See [authentication](specs/authentication.md). Port 8000 should still
+admit only the frontend and the gateway.
+
+**Who owns what.** The chart renders the backend, frontend, policies and the optional database,
+canary, executor and screenshot pieces. The deployment repository owns the kagent Agents,
+Harnesses and WorkerPools, the Role that lets `mainloop-backend` create and delete Secrets in
+`kagent`, the `mainloop` RemoteMCPServer (an example is in `k8s/integrations/kagent/`), and the
+policies that let the backend reach kagent and the router. RBAC cannot restrict dynamic creates
+by name or label; admission policy can restrict writes. Mainloop picks a kagent Agent by role
+(main, supervisor, code task or workspace, coordination child); the settings, defaults and
+harnesses are in [Agents and permissions](architecture/agents-and-permissions.md#the-agents).
+
+kagent measures a Session's idle time from its last A2A event (previews do not count), so a
+workspace has its own Agent with an idle TTL that fits. Main and child templates bind the
+`mainloop` MCP server; a standalone workspace Agent has no Mainloop tool identity.
 
 ## Repository layout
 

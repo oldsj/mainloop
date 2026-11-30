@@ -2,21 +2,22 @@
 
 The owner API (`serve-api`, `:8000`) verifies who is calling. Being on the LAN, the tailnet, inside
 the cluster or on the pod's loopback (where a `kubectl port-forward` arrives) is not an identity.
-Implemented in `server/internal/auth`. It is tested with a fake OIDC issuer and a fake TokenReview,
-and is not yet proven live.
+Implemented in `server/internal/auth`. It is tested with a fake OIDC issuer and a fake TokenReview.
+The dev and production deployments run it in `enforce` mode (set in the deployment repository).
 
 ## Rollout status
 
-| Piece                                                                                          | Status                           |
-| ---------------------------------------------------------------------------------------------- | -------------------------------- |
-| Contract: security schemes, `401`/`403` on every operation but `/health`                       | implemented                      |
-| Backend verification, scopes, write checks, `off`/`observe`/`enforce`; chart default `observe` | implemented                      |
-| Canary, in-pod smoke and operator ServiceAccount tokens (chart); `--token-file`                | implemented                      |
-| Web app sends `X-Mainloop-Client`, re-login on `401`, sign-out in Settings                     | implemented                      |
-| Production web build served same-origin at `/api` (needs the gateway's `/api` route first)     | implemented (image build)        |
-| Pocket ID login at the admin gateway (Envoy SecurityPolicy) for dev, then prod                 | proposed (deployment repository) |
-| Device-signed requests from the owner's phones ([devices](devices.md))                         | implemented                      |
-| `enforce` on dev, then prod; `mainloop-api.<domain>` route removed                             | proposed                         |
+| Piece                                                                                          | Status                              |
+| ---------------------------------------------------------------------------------------------- | ----------------------------------- |
+| Contract: security schemes, `401`/`403` on every operation but `/health`                       | implemented                         |
+| Backend verification, scopes, write checks, `off`/`observe`/`enforce`; chart default `observe` | implemented                         |
+| Canary, in-pod smoke and operator ServiceAccount tokens (chart); `--token-file`                | implemented                         |
+| Web app sends `X-Mainloop-Client`, re-login on `401`, sign-out in Settings                     | implemented                         |
+| Production web build served same-origin at `/api` (needs the gateway's `/api` route first)     | implemented (image build)           |
+| Pocket ID login at the admin gateway (Envoy SecurityPolicy) for dev and prod                   | implemented (deployment repository) |
+| Device-signed requests from the owner's phones ([devices](devices.md))                         | implemented                         |
+| `enforce` on dev and prod                                                                      | implemented (deployment repository) |
+| `mainloop-api.<domain>` route removed                                                          | proposed                            |
 
 Workspace previews (`*.preview.<domain>`) are routed ahead of this layer. They have their own
 sign-in, a per-host preview cookie granted by `POST /workspaces/{id}/previews/{port}/grant` to the

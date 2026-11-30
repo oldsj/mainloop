@@ -1,7 +1,8 @@
 # Design: a standing supervisor per project
 
-Status: **proposed**. Nothing here is built yet; each section names the slice that builds it.
-Current behaviour is in [delegation](../specs/delegation.md), [tasks](../specs/tasks.md),
+Status: **design, partly built.** The standing supervisor's identity, rest, routing and recovery
+exist; [project supervisor](../specs/project-supervisor.md) is current wherever the two differ, and
+says what is not built. Each section names the slice that builds it. Other current behaviour is in [delegation](../specs/delegation.md), [tasks](../specs/tasks.md),
 [task handoff](../specs/task-handoff.md) and [loops](../specs/loops.md).
 
 ## Why
