@@ -1,6 +1,7 @@
 # CI checks
 
-Workspaces are small (a Kata microVM with 2 CPUs and 3 GiB), so the heavy checks of a project
+Workspaces are small (a Kata microVM with 2 CPUs and about 2 GB, measured 2026-11-30; see
+[workspace sizes](workspace-sizes.md)), so the heavy checks of a project
 (full race-enabled test suites, full frontend test runs, image builds) belong on the project's own
 CI, not in the workspace. A worker runs a quick local loop, pushes, and reads the CI result through
 Mainloop. This spec covers how an agent reads that result. Sandboxes have no `gh` CLI and cannot

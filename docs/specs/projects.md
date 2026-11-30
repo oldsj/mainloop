@@ -57,7 +57,8 @@ workspace agents) call the MCP tool `project_propose` with a `request_id`, the `
 - `verification_mode`: `auto`, `ci`, `hybrid` or `local`.
 - `workspace_service`: the same shape and bounds as `PUT /projects/{id}/workspace-service`.
 - `services` (at most 8) and `workspace_size`: recorded, not applied. Mainloop has no declared
-  services or workspace sizes yet, so the card says so. A service such as Postgres can run inside the
+  services or workspace sizes yet, so the card says so. Applying `workspace_size` is proposed in
+  [workspace sizes](workspace-sizes.md). A service such as Postgres can run inside the
   environment image instead.
 
 Before it stores anything, Mainloop checks the repository with no transaction open:
