@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -1013,14 +1014,36 @@ func (e *env) publicationTask(t *testing.T, id string, number int, prState strin
 		'explicit', 'waiting', 'publication', $3, 'o/n', repeat('a', 40), $4, now())`, id, owner, number, prState)
 }
 
-// A task waiting on publication whose pull request closed without merging is an owner decision: it
-// is listed once, counts, pushes through the ordinary attention path, and resolves when the task
-// moves on. A new pull request that closes later is a new item.
+// closure records who decides a closed pull request (task_pr_closures): 'owner', 'supervisor' or
+// 'superseded'.
+func (e *env) closure(t *testing.T, task string, number int, state string) {
+	t.Helper()
+	var by *int
+	if state == "superseded" {
+		n := number + 1
+		by = &n
+	}
+	e.exec(t, `INSERT INTO task_pr_closures (id, owner_id, task_id, pr_number, state, superseded_by)
+		VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (task_id, pr_number) DO UPDATE SET state = $5, superseded_by = $6`,
+		task+"-pr"+strconv.Itoa(number), owner, task, number, state, by)
+}
+
+// A task waiting on publication whose pull request closed without merging, and that nobody above it
+// can decide (its closure is the owner's), is an owner decision: it is listed once, counts, pushes
+// through the ordinary attention path, and resolves when the task moves on. A new pull request that
+// closes later is a new item. One a supervisor decides, or that was superseded, never reaches the
+// owner.
 func TestPublicationClosedAttention(t *testing.T) {
 	e := newEnv(t)
 	ctx := context.Background()
 	e.publicationTask(t, "t-open", 5, "open")
 	e.publicationTask(t, "t-closed", 7, "closed")
+	e.publicationTask(t, "t-supervised", 9, "closed")
+	e.publicationTask(t, "t-superseded", 11, "closed")
+	e.publicationTask(t, "t-undecided", 13, "closed") // the closure sweep has not seen it yet
+	e.closure(t, "t-closed", 7, "owner")
+	e.closure(t, "t-supervised", 9, "supervisor")
+	e.closure(t, "t-superseded", 11, "superseded")
 	e.sweep(t, e.svc, 2) // the second pass changes nothing
 	snap, err := e.svc.Snapshot(ctx)
 	if err != nil {
@@ -1031,7 +1054,8 @@ func TestPublicationClosedAttention(t *testing.T) {
 	}
 	it := snap.Items[0]
 	if it.Id != "publication:t-closed:7" || it.Kind != api.AttentionItemKindOwnerDecision ||
-		it.Needed != "Pull request closed: cancel or retry" || it.Href != "/tasks/t-closed" ||
+		it.Needed != "Pull request #7 was closed without merging. Cancel the task, or ask its agent to open a new pull request." ||
+		it.Href != "/tasks/t-closed" ||
 		it.TaskId == nil || *it.TaskId != "t-closed" {
 		t.Fatalf("%+v", it)
 	}
@@ -1047,8 +1071,26 @@ func TestPublicationClosedAttention(t *testing.T) {
 	}
 	e.exec(t, `UPDATE tasks SET pr_state = 'closed' WHERE id = 't-closed'`)
 	e.sweep(t, e.svc, 1)
+	if snap, _ = e.svc.Snapshot(ctx); snap.Count != 0 {
+		t.Fatalf("a closed pull request nobody has decided yet is not raised: %+v", snap)
+	}
+	e.closure(t, "t-closed", 8, "owner")
+	e.sweep(t, e.svc, 1)
 	if snap, _ = e.svc.Snapshot(ctx); snap.Count != 1 || snap.Items[0].Id != "publication:t-closed:8" {
 		t.Fatalf("the next closed pull request is a new item: %+v", snap)
+	}
+
+	// The supervisor's closure never became the owner's: no item. If its supervisor ends and the
+	// closure turns to the owner's, it is raised.
+	e.closure(t, "t-supervised", 9, "owner")
+	e.sweep(t, e.svc, 1)
+	if snap, _ = e.svc.Snapshot(ctx); snap.Count != 2 {
+		t.Fatalf("a closure handed to the owner is raised: %+v", snap)
+	}
+	e.closure(t, "t-supervised", 9, "supervisor")
+	e.sweep(t, e.svc, 1)
+	if snap, _ = e.svc.Snapshot(ctx); snap.Count != 1 {
+		t.Fatalf("a closure that is no longer the owner's resolves its item: %+v", snap)
 	}
 
 	// Cancelling the task ends the need.

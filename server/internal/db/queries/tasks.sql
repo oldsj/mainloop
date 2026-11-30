@@ -177,6 +177,11 @@ INSERT INTO task_event_deliveries (id, report_id, recipient_key) VALUES ($1, $2,
 -- Tells a supervisor that the owner started a task under it (docs/specs/project-supervisor.md#owner-tasks).
 INSERT INTO task_event_deliveries (id, notice_task_id, recipient_key) VALUES ($1, $2, $3);
 
+-- name: InsertPRClosureDelivery :exec
+-- Tells a task's delegating supervisor that the task's pull request was closed without merging
+-- (docs/specs/tasks.md#a-pull-request-closed-without-merging).
+INSERT INTO task_event_deliveries (id, pr_closure_id, recipient_key) VALUES ($1, $2, $3);
+
 -- name: ListTaskEventDeliveries :many
 SELECT * FROM task_event_deliveries WHERE report_id = $1 ORDER BY recipient_key;
 
@@ -498,8 +503,9 @@ SELECT d.* FROM task_event_deliveries d
 LEFT JOIN task_reports r ON r.id = d.report_id
 LEFT JOIN task_loop_firings f ON f.id = d.loop_firing_id
 LEFT JOIN tasks n ON n.id = d.notice_task_id
+LEFT JOIN task_pr_closures c ON c.id = d.pr_closure_id
 WHERE d.delivery_id = $1
-ORDER BY coalesce(r.created_at, f.created_at, n.created_at), d.id;
+ORDER BY coalesce(r.created_at, f.created_at, n.created_at, c.created_at), d.id;
 
 -- A message the ledger gave up on is recorded again under a new id.
 -- name: ResendTaskEventDelivery :one
@@ -961,3 +967,42 @@ INSERT INTO project_supervisor_settings_audit (
 UPDATE tasks SET model = sqlc.narg(model), effort = sqlc.narg(effort), updated_at = now()
 WHERE id = sqlc.arg(id)
 RETURNING *;
+
+-- Code tasks waiting on a pull request that was closed without merging: nothing can merge it, so
+-- someone decides (cancel, a new pull request, or already replaced). The closure sweep reads them.
+-- name: ListClosedPublicationTasks :many
+SELECT id FROM tasks
+WHERE mode = 'code' AND status = 'waiting' AND reason = 'publication'
+  AND pr_state = 'closed' AND pr_number IS NOT NULL
+ORDER BY updated_at, id
+LIMIT $1;
+
+-- name: GetPRClosure :one
+SELECT * FROM task_pr_closures WHERE task_id = $1 AND pr_number = $2;
+
+-- name: GetPRClosureByID :one
+SELECT * FROM task_pr_closures WHERE id = $1;
+
+-- name: InsertPRClosure :one
+INSERT INTO task_pr_closures (id, owner_id, task_id, pr_number, state, superseded_by)
+VALUES ($1, $2, $3, $4, $5, $6)
+ON CONFLICT (task_id, pr_number) DO UPDATE SET updated_at = task_pr_closures.updated_at
+RETURNING *;
+
+-- name: SetPRClosureState :one
+UPDATE task_pr_closures SET state = $2, superseded_by = $3, updated_at = now()
+WHERE id = $1
+RETURNING *;
+
+-- Pull requests of the other tasks in a task's tree, in its repository and newer than the closed
+-- one, that are open or merged: the candidates for having replaced it.
+-- name: ListReplacementCandidates :many
+SELECT id, pr_number, pr_url, pr_state, pr_description FROM tasks
+WHERE root_task_id = $1 AND id <> $2 AND owner_id = $3 AND pr_repository = $4
+  AND pr_number > $5 AND pr_state IN ('open', 'merged') AND status NOT IN ('failed', 'cancelled')
+ORDER BY pr_number, id;
+
+-- Whether the delivery that tells the supervisor of a closed pull request was given up on (its
+-- recipient has ended): nobody above the task is left to decide.
+-- name: PRClosureDeliveryCancelled :one
+SELECT EXISTS (SELECT 1 FROM task_event_deliveries WHERE pr_closure_id = $1 AND state = 'cancelled');

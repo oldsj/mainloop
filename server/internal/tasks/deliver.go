@@ -167,6 +167,14 @@ func (s *Service) batchText(ctx context.Context, mid string) (string, []reportSh
 			if t, err = q.GetTaskByID(ctx, *d.NoticeTaskID); err == nil {
 				text = noticeText(t)
 			}
+		case d.PrClosureID != nil:
+			var c dbq.TaskPrClosure
+			if c, err = q.GetPRClosureByID(ctx, *d.PrClosureID); err == nil {
+				var t dbq.Task
+				if t, err = q.GetTaskByID(ctx, c.TaskID); err == nil {
+					text = closureText(t, c)
+				}
+			}
 		default:
 			text, err = s.firingText(ctx, q, deref(d.LoopFiringID))
 		}
@@ -257,6 +265,13 @@ func (s *Service) readyAt(ctx context.Context, q *dbq.Queries, d dbq.TaskEventDe
 			return time.Time{}, err
 		}
 		return t.CreatedAt.Add(s.Limits.ReportBatchWindow), nil
+	}
+	if d.PrClosureID != nil {
+		c, err := q.GetPRClosureByID(ctx, *d.PrClosureID)
+		if err != nil {
+			return time.Time{}, err
+		}
+		return c.CreatedAt.Add(s.Limits.ReportBatchWindow), nil
 	}
 	f, err := q.GetLoopFiring(ctx, deref(d.LoopFiringID))
 	if err != nil {

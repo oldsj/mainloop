@@ -1070,27 +1070,35 @@ func (s *Service) applyReport(ctx context.Context, q *dbq.Queries, t dbq.Task, i
 			return t, report, err
 		}
 	}
+	if err := s.deliverReport(ctx, q, t, reportID, in.Outcome); err != nil {
+		return t, report, err
+	}
+	return after, report, nil
+}
+
+// deliverReport records who is told of a report: the task's parent, and main for every blocked or
+// failed report and every terminal report of a root task (a root task is main's own delegation, so
+// its outcome is main's to hear whatever it is).
+func (s *Service) deliverReport(ctx context.Context, q *dbq.Queries, t dbq.Task, reportID string, outcome dbstate.ReportOutcome) error {
 	var recipients []string
 	if t.ParentTaskID != nil {
 		recipients = append(recipients, "parent-task:"+*t.ParentTaskID)
 	}
-	// Main hears every blocked or failed report, and every terminal report of a root task: a root
-	// task is main's own delegation, so its outcome is main's to hear whatever it is.
 	switch {
-	case in.Outcome == dbstate.OutcomeBlocked, in.Outcome == dbstate.OutcomeFailed,
-		in.Outcome == dbstate.OutcomeCompleted && t.ParentTaskID == nil:
+	case outcome == dbstate.OutcomeBlocked, outcome == dbstate.OutcomeFailed,
+		outcome == dbstate.OutcomeCompleted && t.ParentTaskID == nil:
 		recipients = append(recipients, "main")
 	}
 	for _, r := range recipients {
 		id := uuid.NewString()
 		if err := q.InsertTaskEventDelivery(ctx, dbq.InsertTaskEventDeliveryParams{ID: id, ReportID: &reportID, RecipientKey: r}); err != nil {
-			return t, report, err
+			return err
 		}
 		if err := s.notify(ctx, q, EventChannel, id); err != nil {
-			return t, report, err
+			return err
 		}
 	}
-	return after, report, nil
+	return nil
 }
 
 // reportedState is the state a report moves its task to.

@@ -515,7 +515,8 @@ func (s *Service) moveOp(ctx context.Context, c reconcile.Claim, op dbq.TaskOper
 
 // CompleteSweep completes a coordination task whose supervisor reported completion once its
 // children have all ended and its report has reached its recipients, and a code task whose own
-// pull request the merge service merged. Only the task moves; its attempt is stopped by the settle
+// pull request the merge service merged. It also decides a code task whose pull request was closed
+// without merging (see closure.go). Only the task moves; its attempt is stopped by the settle
 // sweep.
 func (s *Service) CompleteSweep() reconcile.Sweep {
 	return reconcile.Sweep{Name: "task-complete", Every: s.Limits.Interval, Run: s.runComplete}
@@ -539,6 +540,15 @@ func (s *Service) runComplete(ctx context.Context) error {
 	}
 	for _, m := range merged {
 		if err := s.completeMerged(ctx, m.ID); err != nil {
+			errs = append(errs, err)
+		}
+	}
+	closed, err := q.ListClosedPublicationTasks(ctx, closureBatch)
+	if err != nil {
+		return errors.Join(append(errs, err)...)
+	}
+	for _, id := range closed {
+		if err := s.settleClosed(ctx, id); err != nil {
 			errs = append(errs, err)
 		}
 	}

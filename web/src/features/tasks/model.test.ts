@@ -45,6 +45,16 @@ describe('what a task that waits on publication needs', () => {
     expect(none).toMatchObject({ kind: 'none', needsOwner: false, prNumber: null, prUrl: null });
   });
 
+  it('leaves a closed pull request to the task’s supervisor first, and says so', () => {
+    const supervised = view(
+      { status: 'waiting', reason: 'publication', parent_task_id: 'task-sup' },
+      { projection: projection({ pr_state: 'closed', pr_number: 3 }) }
+    );
+    const ask = publicationAsk(supervised);
+    expect(ask).toMatchObject({ kind: 'closed', needsOwner: false, prNumber: 3 });
+    expect(ask?.text).toMatch(/Its supervisor was asked to decide/);
+  });
+
   it('does not call a pull request missing when one is linked but not observed yet', () => {
     expect(publicationAsk(waiting({ pr_state: 'unknown', pr_number: 9 }))).toBeNull();
   });

@@ -13,7 +13,7 @@ ordinary reconciliation do not imply owner attention. An empty inbox says **Noth
 status bar, the phone's bottom bar and the Inbox's own Needs you tab), and it is the number of rows the Inbox's Needs you view lists. It counts the owner
 actions `GET /attention` lists, plus each task that needs a decision and that no listed item names:
 a task that failed in the last seven days and can still be retried, reassigned or cancelled, a
-blocked task, or a task whose pull request waits on the owner: one that is open with CI passed and no merge proposed, or one that was closed without merging (nothing can merge it, so the task could only wait for ever; its row reads `Pull request closed: cancel or retry`, and its page offers Cancel task and a follow-up asking the agent for a new pull request). A failed task that asks the owner
+blocked task, or a task whose pull request waits on the owner: one that is open with CI passed and no merge proposed, or one that was closed without merging when nobody above the task can decide it (nothing can merge it, so the task could only wait for ever; the server lists it as an attention item, below, and its page offers Cancel task and a follow-up asking the agent for a new pull request). A failed task that asks the owner
 nothing stops counting seven days after it last changed (the reach of Finished recently): retry
 stays available on a failed task for good, so without an end a failure nobody retried would need
 the owner for ever. It stays on its project's page and its own, where it can still be retried. Those tasks follow the listed items in the Inbox, newest first,
@@ -135,7 +135,7 @@ poll tests against MSW fakes. Nothing here is live-proven.
 
 History before `e776537` describes the retired Python backend. Where other text on this page differs from the Go status, the Go status is current.
 
-- **Implemented:** the **Needs you** list from `GET /attention`, filtered to real owner decisions (kind != `problem`). A HITL row shows the shared request card from `features/hitl`. A request this browser answered stays as a card with its receipt, in the same place in the list, until reload, even after the server stops listing it. Focus stays on that card. Other queue rows show option buttons, a free-text reply for open questions and plan reviews, a folded plan, and a **View PR** link only for `https` URLs. A row without a queue item links to its task. The empty state says **Nothing needs you**.
+- **Implemented:** the **Needs you** list from `GET /attention`, filtered to real owner decisions (kind != `problem`). The ask is in plain words, and when an agent recommends something it says so (a supervisor's escalation reads `PR #3 was closed. I suggest: cancel, since it was replaced by #10.`); **Review task and decide** is only the link on a row with no more specific action. A HITL row shows the shared request card from `features/hitl`. A request this browser answered stays as a card with its receipt, in the same place in the list, until reload, even after the server stops listing it. Focus stays on that card. Other queue rows show option buttons, a free-text reply for open questions and plan reviews, a folded plan, and a **View PR** link only for `https` URLs. A row without a queue item links to its task. The empty state says **Nothing needs you**.
 - **Implemented:** the **Problems** list, the same `GET /attention` read filtered the other way (kind == `problem`): a stall or an unresolved runtime stop, with a plain-language explanation and a **Review task evidence** link, never a decision's buttons. The empty state says **Nothing here**.
 - **Implemented:** the **Activity** view from `GET /activity`, read only while it is open. Provider reports keep the server's `unverified` label and link to their task.
 - **Implemented:** **Dismiss notice** on an Activity row the server marks `dismissible` (an input notice with no structured request reference), through `POST /queue/{id}/dismiss` with the row's `queue_item_id`. The client does not copy the rule. The row leaves Activity at once. A refusal, including a `409`, restores the row and shows the server's reason above the list. That reason clears once the re-read removes the row. Both Needs you and Activity re-read once the request settles, so the owner sees the current state.
@@ -343,13 +343,20 @@ Implemented in the Go server with scratch PostgreSQL and fake-runtime tests; no 
   so the owner decides whether to steer, retry or cancel it. The item resolves once the task
   changes (a new version) or finishes, and is never reopened for the same loop.
 - A task `waiting` for `publication` whose pull request reads `closed` (closed without merging, so
-  nothing can merge it) opens one `owner_decision` item (`source_kind = publication_closed`, item
-  id `publication:<task id>:<pull request number>`, no `reason_code`, `needed` "Pull request
-  closed: cancel or retry") linking to `/tasks/<id>`. The attention sweep writes it from the task's
-  own row, so every client lists it, it counts toward Needs-you, and [push](push-notifications.md)
-  sends it once as any `owner_decision` item. The pull request number is part of the identity: a
-  task sent on to a new pull request resolves the item, and that pull request closing later is a
-  new item and a new push. The item also resolves when the task is cancelled or finishes. A pull
-  request merged by something other than the task's own session is not raised.
+  nothing can merge it) is decided before it is raised, once per task and pull request number
+  (`task_pr_closures`; see [tasks](tasks.md#a-pull-request-closed-without-merging)). A replacement
+  pull request from the task's own tree, or a closed pull request that says it was superseded,
+  completes the task; a task with a live supervisor above it goes to that supervisor, which
+  escalates through its own report (an ordinary item, with its own `owner_action`) only if the owner
+  must decide. Only a closure that nobody above the task can decide (no parent, or a parent that has
+  ended) opens one `owner_decision` item (`source_kind = publication_closed`, item id
+  `publication:<task id>:<pull request number>`, no `reason_code`), linking to `/tasks/<id>`, with
+  `needed` "Pull request #12 was closed without merging. Cancel the task, or ask its agent to open a
+  new pull request." The attention sweep writes it from the task's own row and its closure row, so
+  every client lists it, it counts toward Needs-you, and [push](push-notifications.md) sends it once
+  as any `owner_decision` item. The pull request number is part of the identity: a task sent on to a
+  new pull request resolves the item, and that pull request closing later is a new closure and a new
+  item. The item also resolves when the task is cancelled, finishes, or its closure stops being the
+  owner's. A pull request merged by something other than the task's own session is not raised.
 - Both lifecycles write only on a changed need or association. Repeated unchanged sweeps create no
   duplicate rows, change no item timestamps, and publish no extra `inbox:updated` events.

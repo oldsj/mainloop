@@ -88,7 +88,10 @@ export function statusLine(view: TaskView): string {
     view.task.reason === 'publication' &&
     view.projection.pr_state === 'closed'
   ) {
-    return 'Pull request closed: cancel or retry';
+    // A task with a supervisor above it is the supervisor's to decide first.
+    return view.task.parent_task_id != null
+      ? 'Pull request closed: its supervisor decides'
+      : 'Pull request closed: cancel or retry';
   }
   const reason = reasonLabel(view.task.reason);
   return reason ? `${statusLabel(view.task.status)} · ${reason}` : statusLabel(view.task.status);

@@ -175,6 +175,20 @@ const (
 	LoopEnded     LoopState = "ended"
 )
 
+// PRClosureState is task_pr_closures.state: who decides a code task's pull request that was closed
+// without merging (docs/specs/tasks.md#a-pull-request-closed-without-merging).
+type PRClosureState string
+
+// Pull request closure states.
+const (
+	// ClosureSupervisor: the task's delegating supervisor was told and decides.
+	ClosureSupervisor PRClosureState = "supervisor"
+	// ClosureOwner: nobody above the task is left to ask, so the owner decides.
+	ClosureOwner PRClosureState = "owner"
+	// ClosureSuperseded: a replacement pull request was found and the task completed.
+	ClosureSuperseded PRClosureState = "superseded"
+)
+
 // LoopTrigger is task_loops.trigger: what makes a loop fire.
 type LoopTrigger string
 

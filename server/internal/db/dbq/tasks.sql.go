@@ -873,6 +873,51 @@ func (q *Queries) GetOperationForTarget(ctx context.Context, targetAttemptID *st
 	return i, err
 }
 
+const getPRClosure = `-- name: GetPRClosure :one
+SELECT id, owner_id, task_id, pr_number, state, superseded_by, created_at, updated_at FROM task_pr_closures WHERE task_id = $1 AND pr_number = $2
+`
+
+type GetPRClosureParams struct {
+	TaskID   string
+	PrNumber int32
+}
+
+func (q *Queries) GetPRClosure(ctx context.Context, arg GetPRClosureParams) (TaskPrClosure, error) {
+	row := q.db.QueryRow(ctx, getPRClosure, arg.TaskID, arg.PrNumber)
+	var i TaskPrClosure
+	err := row.Scan(
+		&i.ID,
+		&i.OwnerID,
+		&i.TaskID,
+		&i.PrNumber,
+		&i.State,
+		&i.SupersededBy,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const getPRClosureByID = `-- name: GetPRClosureByID :one
+SELECT id, owner_id, task_id, pr_number, state, superseded_by, created_at, updated_at FROM task_pr_closures WHERE id = $1
+`
+
+func (q *Queries) GetPRClosureByID(ctx context.Context, id string) (TaskPrClosure, error) {
+	row := q.db.QueryRow(ctx, getPRClosureByID, id)
+	var i TaskPrClosure
+	err := row.Scan(
+		&i.ID,
+		&i.OwnerID,
+		&i.TaskID,
+		&i.PrNumber,
+		&i.State,
+		&i.SupersededBy,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const getProjectFullName = `-- name: GetProjectFullName :one
 SELECT full_name FROM projects WHERE id = $1
 `
@@ -1232,7 +1277,7 @@ func (q *Queries) GetTaskCurrentAttempt(ctx context.Context, id string) (*string
 
 const getTaskEventDelivery = `-- name: GetTaskEventDelivery :one
 
-SELECT id, report_id, recipient_key, target_attempt_id, delivery_id, state, sends, attempts, next_attempt_at, lease_owner, lease_until, updated_at, loop_firing_id, notice_task_id FROM task_event_deliveries WHERE id = $1
+SELECT id, report_id, recipient_key, target_attempt_id, delivery_id, state, sends, attempts, next_attempt_at, lease_owner, lease_until, updated_at, loop_firing_id, notice_task_id, pr_closure_id FROM task_event_deliveries WHERE id = $1
 `
 
 // Event deliveries.
@@ -1254,6 +1299,7 @@ func (q *Queries) GetTaskEventDelivery(ctx context.Context, id string) (TaskEven
 		&i.UpdatedAt,
 		&i.LoopFiringID,
 		&i.NoticeTaskID,
+		&i.PrClosureID,
 	)
 	return i, err
 }
@@ -1528,6 +1574,62 @@ func (q *Queries) HasCompletedReport(ctx context.Context, taskID string) (bool, 
 	var exists bool
 	err := row.Scan(&exists)
 	return exists, err
+}
+
+const insertPRClosure = `-- name: InsertPRClosure :one
+INSERT INTO task_pr_closures (id, owner_id, task_id, pr_number, state, superseded_by)
+VALUES ($1, $2, $3, $4, $5, $6)
+ON CONFLICT (task_id, pr_number) DO UPDATE SET updated_at = task_pr_closures.updated_at
+RETURNING id, owner_id, task_id, pr_number, state, superseded_by, created_at, updated_at
+`
+
+type InsertPRClosureParams struct {
+	ID           string
+	OwnerID      string
+	TaskID       string
+	PrNumber     int32
+	State        dbstate.PRClosureState
+	SupersededBy *int32
+}
+
+func (q *Queries) InsertPRClosure(ctx context.Context, arg InsertPRClosureParams) (TaskPrClosure, error) {
+	row := q.db.QueryRow(ctx, insertPRClosure,
+		arg.ID,
+		arg.OwnerID,
+		arg.TaskID,
+		arg.PrNumber,
+		arg.State,
+		arg.SupersededBy,
+	)
+	var i TaskPrClosure
+	err := row.Scan(
+		&i.ID,
+		&i.OwnerID,
+		&i.TaskID,
+		&i.PrNumber,
+		&i.State,
+		&i.SupersededBy,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const insertPRClosureDelivery = `-- name: InsertPRClosureDelivery :exec
+INSERT INTO task_event_deliveries (id, pr_closure_id, recipient_key) VALUES ($1, $2, $3)
+`
+
+type InsertPRClosureDeliveryParams struct {
+	ID           string
+	PrClosureID  *string
+	RecipientKey string
+}
+
+// Tells a task's delegating supervisor that the task's pull request was closed without merging
+// (docs/specs/tasks.md#a-pull-request-closed-without-merging).
+func (q *Queries) InsertPRClosureDelivery(ctx context.Context, arg InsertPRClosureDeliveryParams) error {
+	_, err := q.db.Exec(ctx, insertPRClosureDelivery, arg.ID, arg.PrClosureID, arg.RecipientKey)
+	return err
 }
 
 const insertSupervisorSettingsAudit = `-- name: InsertSupervisorSettingsAudit :exec
@@ -1998,7 +2100,7 @@ WHERE id IN (
       ))
     FOR UPDATE SKIP LOCKED
 )
-RETURNING id, report_id, recipient_key, target_attempt_id, delivery_id, state, sends, attempts, next_attempt_at, lease_owner, lease_until, updated_at, loop_firing_id, notice_task_id
+RETURNING id, report_id, recipient_key, target_attempt_id, delivery_id, state, sends, attempts, next_attempt_at, lease_owner, lease_until, updated_at, loop_firing_id, notice_task_id, pr_closure_id
 `
 
 type JoinTaskEventBatchParams struct {
@@ -2041,6 +2143,7 @@ func (q *Queries) JoinTaskEventBatch(ctx context.Context, arg JoinTaskEventBatch
 			&i.UpdatedAt,
 			&i.LoopFiringID,
 			&i.NoticeTaskID,
+			&i.PrClosureID,
 		); err != nil {
 			return nil, err
 		}
@@ -2439,6 +2542,36 @@ func (q *Queries) ListChildTasksForUpdate(ctx context.Context, parentTaskID *str
 			return nil, err
 		}
 		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listClosedPublicationTasks = `-- name: ListClosedPublicationTasks :many
+SELECT id FROM tasks
+WHERE mode = 'code' AND status = 'waiting' AND reason = 'publication'
+  AND pr_state = 'closed' AND pr_number IS NOT NULL
+ORDER BY updated_at, id
+LIMIT $1
+`
+
+// Code tasks waiting on a pull request that was closed without merging: nothing can merge it, so
+// someone decides (cancel, a new pull request, or already replaced). The closure sweep reads them.
+func (q *Queries) ListClosedPublicationTasks(ctx context.Context, limit int32) ([]string, error) {
+	rows, err := q.db.Query(ctx, listClosedPublicationTasks, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -2863,6 +2996,63 @@ func (q *Queries) ListReconcilingCoordinationTasks(ctx context.Context, limit in
 	return items, nil
 }
 
+const listReplacementCandidates = `-- name: ListReplacementCandidates :many
+SELECT id, pr_number, pr_url, pr_state, pr_description FROM tasks
+WHERE root_task_id = $1 AND id <> $2 AND owner_id = $3 AND pr_repository = $4
+  AND pr_number > $5 AND pr_state IN ('open', 'merged') AND status NOT IN ('failed', 'cancelled')
+ORDER BY pr_number, id
+`
+
+type ListReplacementCandidatesParams struct {
+	RootTaskID   string
+	ID           string
+	OwnerID      string
+	PrRepository *string
+	PrNumber     *int32
+}
+
+type ListReplacementCandidatesRow struct {
+	ID            string
+	PrNumber      *int32
+	PrUrl         *string
+	PrState       string
+	PrDescription json.RawMessage
+}
+
+// Pull requests of the other tasks in a task's tree, in its repository and newer than the closed
+// one, that are open or merged: the candidates for having replaced it.
+func (q *Queries) ListReplacementCandidates(ctx context.Context, arg ListReplacementCandidatesParams) ([]ListReplacementCandidatesRow, error) {
+	rows, err := q.db.Query(ctx, listReplacementCandidates,
+		arg.RootTaskID,
+		arg.ID,
+		arg.OwnerID,
+		arg.PrRepository,
+		arg.PrNumber,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListReplacementCandidatesRow{}
+	for rows.Next() {
+		var i ListReplacementCandidatesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.PrNumber,
+			&i.PrUrl,
+			&i.PrState,
+			&i.PrDescription,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listRuntimeWaits = `-- name: ListRuntimeWaits :many
 SELECT t.id, t.current_attempt_id, t.runtime_wait_since::timestamptz AS wait_since,
        EXISTS (
@@ -3226,12 +3416,13 @@ func (q *Queries) ListTaskAttempts(ctx context.Context, taskIds []string) ([]Tas
 }
 
 const listTaskEventBatch = `-- name: ListTaskEventBatch :many
-SELECT d.id, d.report_id, d.recipient_key, d.target_attempt_id, d.delivery_id, d.state, d.sends, d.attempts, d.next_attempt_at, d.lease_owner, d.lease_until, d.updated_at, d.loop_firing_id, d.notice_task_id FROM task_event_deliveries d
+SELECT d.id, d.report_id, d.recipient_key, d.target_attempt_id, d.delivery_id, d.state, d.sends, d.attempts, d.next_attempt_at, d.lease_owner, d.lease_until, d.updated_at, d.loop_firing_id, d.notice_task_id, d.pr_closure_id FROM task_event_deliveries d
 LEFT JOIN task_reports r ON r.id = d.report_id
 LEFT JOIN task_loop_firings f ON f.id = d.loop_firing_id
 LEFT JOIN tasks n ON n.id = d.notice_task_id
+LEFT JOIN task_pr_closures c ON c.id = d.pr_closure_id
 WHERE d.delivery_id = $1
-ORDER BY coalesce(r.created_at, f.created_at, n.created_at), d.id
+ORDER BY coalesce(r.created_at, f.created_at, n.created_at, c.created_at), d.id
 `
 
 // The reports, loop firings and notices one message carries, oldest first.
@@ -3259,6 +3450,7 @@ func (q *Queries) ListTaskEventBatch(ctx context.Context, deliveryID *string) ([
 			&i.UpdatedAt,
 			&i.LoopFiringID,
 			&i.NoticeTaskID,
+			&i.PrClosureID,
 		); err != nil {
 			return nil, err
 		}
@@ -3271,7 +3463,7 @@ func (q *Queries) ListTaskEventBatch(ctx context.Context, deliveryID *string) ([
 }
 
 const listTaskEventDeliveries = `-- name: ListTaskEventDeliveries :many
-SELECT id, report_id, recipient_key, target_attempt_id, delivery_id, state, sends, attempts, next_attempt_at, lease_owner, lease_until, updated_at, loop_firing_id, notice_task_id FROM task_event_deliveries WHERE report_id = $1 ORDER BY recipient_key
+SELECT id, report_id, recipient_key, target_attempt_id, delivery_id, state, sends, attempts, next_attempt_at, lease_owner, lease_until, updated_at, loop_firing_id, notice_task_id, pr_closure_id FROM task_event_deliveries WHERE report_id = $1 ORDER BY recipient_key
 `
 
 func (q *Queries) ListTaskEventDeliveries(ctx context.Context, reportID *string) ([]TaskEventDelivery, error) {
@@ -3298,6 +3490,7 @@ func (q *Queries) ListTaskEventDeliveries(ctx context.Context, reportID *string)
 			&i.UpdatedAt,
 			&i.LoopFiringID,
 			&i.NoticeTaskID,
+			&i.PrClosureID,
 		); err != nil {
 			return nil, err
 		}
@@ -3969,6 +4162,19 @@ func (q *Queries) OpenOperationsForTask(ctx context.Context, taskID *string) (in
 	return count, err
 }
 
+const pRClosureDeliveryCancelled = `-- name: PRClosureDeliveryCancelled :one
+SELECT EXISTS (SELECT 1 FROM task_event_deliveries WHERE pr_closure_id = $1 AND state = 'cancelled')
+`
+
+// Whether the delivery that tells the supervisor of a closed pull request was given up on (its
+// recipient has ended): nobody above the task is left to decide.
+func (q *Queries) PRClosureDeliveryCancelled(ctx context.Context, prClosureID *string) (bool, error) {
+	row := q.db.QueryRow(ctx, pRClosureDeliveryCancelled, prClosureID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const pinAttemptInstructionsVersion = `-- name: PinAttemptInstructionsVersion :one
 UPDATE task_attempts SET instructions_version = coalesce(instructions_version, $1::integer)
 WHERE id = $2
@@ -4016,7 +4222,7 @@ SET target_attempt_id = $1, delivery_id = $2,
     sends = sends + 1, updated_at = now()
 WHERE id = $3 AND lease_owner = $4 AND attempts = $5
   AND delivery_id IS NULL
-RETURNING id, report_id, recipient_key, target_attempt_id, delivery_id, state, sends, attempts, next_attempt_at, lease_owner, lease_until, updated_at, loop_firing_id, notice_task_id
+RETURNING id, report_id, recipient_key, target_attempt_id, delivery_id, state, sends, attempts, next_attempt_at, lease_owner, lease_until, updated_at, loop_firing_id, notice_task_id, pr_closure_id
 `
 
 type PrepareTaskEventDeliveryParams struct {
@@ -4053,6 +4259,7 @@ func (q *Queries) PrepareTaskEventDelivery(ctx context.Context, arg PrepareTaskE
 		&i.UpdatedAt,
 		&i.LoopFiringID,
 		&i.NoticeTaskID,
+		&i.PrClosureID,
 	)
 	return i, err
 }
@@ -4345,7 +4552,7 @@ UPDATE task_event_deliveries
 SET delivery_id = $1, state = 'pending', sends = sends + 1, updated_at = now(),
     lease_owner = NULL, lease_until = NULL
 WHERE id = $2 AND lease_owner = $3 AND attempts = $4
-RETURNING id, report_id, recipient_key, target_attempt_id, delivery_id, state, sends, attempts, next_attempt_at, lease_owner, lease_until, updated_at, loop_firing_id, notice_task_id
+RETURNING id, report_id, recipient_key, target_attempt_id, delivery_id, state, sends, attempts, next_attempt_at, lease_owner, lease_until, updated_at, loop_firing_id, notice_task_id, pr_closure_id
 `
 
 type ResendTaskEventDeliveryParams struct {
@@ -4379,6 +4586,7 @@ func (q *Queries) ResendTaskEventDelivery(ctx context.Context, arg ResendTaskEve
 		&i.UpdatedAt,
 		&i.LoopFiringID,
 		&i.NoticeTaskID,
+		&i.PrClosureID,
 	)
 	return i, err
 }
@@ -4635,6 +4843,34 @@ func (q *Queries) SetBindingRole(ctx context.Context, arg SetBindingRoleParams) 
 	return i, err
 }
 
+const setPRClosureState = `-- name: SetPRClosureState :one
+UPDATE task_pr_closures SET state = $2, superseded_by = $3, updated_at = now()
+WHERE id = $1
+RETURNING id, owner_id, task_id, pr_number, state, superseded_by, created_at, updated_at
+`
+
+type SetPRClosureStateParams struct {
+	ID           string
+	State        dbstate.PRClosureState
+	SupersededBy *int32
+}
+
+func (q *Queries) SetPRClosureState(ctx context.Context, arg SetPRClosureStateParams) (TaskPrClosure, error) {
+	row := q.db.QueryRow(ctx, setPRClosureState, arg.ID, arg.State, arg.SupersededBy)
+	var i TaskPrClosure
+	err := row.Scan(
+		&i.ID,
+		&i.OwnerID,
+		&i.TaskID,
+		&i.PrNumber,
+		&i.State,
+		&i.SupersededBy,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const setProjectMaxWorkers = `-- name: SetProjectMaxWorkers :exec
 UPDATE projects SET max_workers = $1 WHERE id = $2
 `
@@ -4774,7 +5010,7 @@ const setTaskEventDeliveryState = `-- name: SetTaskEventDeliveryState :one
 UPDATE task_event_deliveries
 SET state = $1, updated_at = now(), lease_owner = NULL, lease_until = NULL
 WHERE id = $2 AND lease_owner = $3 AND attempts = $4
-RETURNING id, report_id, recipient_key, target_attempt_id, delivery_id, state, sends, attempts, next_attempt_at, lease_owner, lease_until, updated_at, loop_firing_id, notice_task_id
+RETURNING id, report_id, recipient_key, target_attempt_id, delivery_id, state, sends, attempts, next_attempt_at, lease_owner, lease_until, updated_at, loop_firing_id, notice_task_id, pr_closure_id
 `
 
 type SetTaskEventDeliveryStateParams struct {
@@ -4807,6 +5043,7 @@ func (q *Queries) SetTaskEventDeliveryState(ctx context.Context, arg SetTaskEven
 		&i.UpdatedAt,
 		&i.LoopFiringID,
 		&i.NoticeTaskID,
+		&i.PrClosureID,
 	)
 	return i, err
 }

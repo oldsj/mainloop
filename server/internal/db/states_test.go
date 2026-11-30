@@ -133,6 +133,8 @@ func TestStateConstantsMatchChecks(t *testing.T) {
 		{"task_event_deliveries", "state", strs(
 			string(dbstate.TaskDeliveryPending), string(dbstate.TaskDeliveryQueued), string(dbstate.TaskDeliveryDelivered),
 			string(dbstate.TaskDeliveryUncertain), string(dbstate.TaskDeliveryCancelled))},
+		{"task_pr_closures", "state", strs(
+			string(dbstate.ClosureSupervisor), string(dbstate.ClosureOwner), string(dbstate.ClosureSuperseded))},
 		{"task_loops", "state", strs(
 			string(dbstate.LoopArmed), string(dbstate.LoopPaused), string(dbstate.LoopDone), string(dbstate.LoopExhausted),
 			string(dbstate.LoopExpired), string(dbstate.LoopStopped), string(dbstate.LoopEnded))},
