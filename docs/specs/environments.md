@@ -57,6 +57,116 @@ executing anything. Repository control and publication authorization are not
 verified in this slice; registration grants no build authority. Pending versions
 cannot be selected or accepted as defaults.
 
+## Registry metadata contract
+
+Status: **contract, not yet implemented.** It is the target for registration,
+Refresh and the follow pass alike. Where today's code differs, the gap is listed at
+the end of this section. The validator policy name stays `oci-static-v2`: the rules
+below change only which images fail, and how the failure is reported. They do not
+change what a passing version records.
+
+### What is read, and in what order
+
+1. The top-level manifest, by digest at registration or by the watched tag at
+   Refresh and follow. A tag read hashes the body it received and uses that digest
+   from then on.
+2. When the top level is an index, the platform manifest of the one selected entry.
+3. The config blob that the platform manifest names. On public GHCR this read
+   includes the single CDN hop described above.
+
+Every read keeps the existing limits: identity encoding, 4 MiB, the content digest,
+the descriptor size, and the per-read, per-request and whole-operation budgets.
+
+### Accepted media types
+
+The body's `mediaType` field decides the kind. When the body has no `mediaType`,
+the response's `Content-Type` decides it, with parameters ignored. When the two
+disagree, the image is malformed.
+
+| Kind              | Media types                                                                                            |
+| ----------------- | ------------------------------------------------------------------------------------------------------ |
+| Index             | `application/vnd.oci.image.index.v1+json`, `application/vnd.docker.distribution.manifest.list.v2+json` |
+| Platform manifest | `application/vnd.oci.image.manifest.v1+json`, `application/vnd.docker.distribution.manifest.v2+json`   |
+| Config            | `application/vnd.oci.image.config.v1+json`, `application/vnd.docker.container.image.v1+json`           |
+
+Any other media type at the top level or for a selected entry (Docker schema 1, an
+OCI artifact manifest, a nested index) is rejected as unsupported. `schemaVersion`
+must be 2. The request's `Accept` header lists exactly the index and
+platform-manifest types above.
+
+### Platform selection in an index
+
+The requested platform is `linux/<architecture>`, where the architecture is `amd64` or `arm64`. An index
+entry is a **candidate** when all of these hold:
+
+- its `mediaType` is a platform-manifest type, or it has no `mediaType`;
+- `platform.os` is `linux` and `platform.architecture` is the requested one;
+- `platform.variant` is absent, or for `arm64` is `v8`;
+- it is not an attestation (see below).
+
+Exactly one candidate must exist. Its descriptor size must equal the bytes read,
+and the platform manifest it names must carry a config whose `os` and
+`architecture` match the requested platform.
+
+A top-level platform manifest (no index) is accepted when its config's `os` and
+`architecture` match the requested platform.
+
+### Attestation and unknown entries
+
+Indexes built by BuildKit and `docker buildx imagetools create` with default
+provenance list one attestation manifest per platform. It has `platform`
+`unknown/unknown` and the annotation
+`vnd.docker.reference.type: attestation-manifest`. Such an entry, and any entry
+whose platform does not match, is **ignored**. It is never selected and never
+read, and its platform fields are not type-checked beyond `os` and
+`architecture`. Unknown fields anywhere (`annotations`, `artifactType`, `urls`,
+`platform.os.version`, `platform.os.features`, `platform.features`) are ignored.
+Every entry still needs a well-formed `digest` (`sha256:` plus 64 lowercase hex
+digits) and a non-negative `size`. An entry without them makes the index malformed,
+whether or not it is a candidate.
+
+### Errors
+
+Every registry failure has one of the classes below. The owner-facing message
+starts with the class's text, and the follow pass logs the class and the hop as
+separate fields. No message or log line contains a URL, a query string or a token.
+The hops are `top-level manifest` (by digest or by tag), `token`, `platform manifest`,
+`config blob` and `config CDN`.
+
+| Class              | When                                                                                                 | Example message                                                                        |
+| ------------------ | ---------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| Missing platform   | No candidate, or a top-level manifest or config for another platform                                 | `Image has no linux/arm64 platform manifest (index lists linux/amd64)`                 |
+| Ambiguous platform | More than one candidate                                                                              | `Image index lists 2 linux/arm64 platform manifests`                                   |
+| Unsupported        | A media type or `schemaVersion` this contract does not accept                                        | `Unsupported media type at platform manifest: application/vnd.oci.image.index.v1+json` |
+| Malformed          | Invalid JSON, a missing or mistyped required field, a digest or size mismatch, a bad token body      | `Malformed registry metadata at top-level manifest: entry 3 has no digest`             |
+| Unreachable        | DNS, connect, TLS, reset, body read or per-request timeout on one hop, before a response is complete | `Registry unreachable at config CDN: connection timed out`                             |
+| Access             | HTTP 401, 403 or 404 after the anonymous exchange (unchanged)                                        | `private images not supported yet (or image not found)`                                |
+| Status             | Any other non-200 status (unchanged)                                                                 | `Registry metadata request failed at top-level manifest: HTTP 502`                     |
+| Budget             | The read, validation or refresh budget ran out (unchanged)                                           | `Registry refresh elapsed-time budget exceeded`                                        |
+
+The platform list in a missing-platform message names at most eight `os/architecture`
+pairs, taken from non-attestation entries. Unreachable errors name the network
+error's kind (`DNS lookup failed`, `connection refused`, `connection timed out`,
+`TLS handshake failed`, `connection reset`, `response body read failed`), never
+its text, because that text carries the request URL. The single message
+`Registry metadata unavailable or malformed` is retired: it covered both
+unreachable and malformed.
+
+A failed follow pass changes nothing and is retried on the next pass, as now.
+
+### Gaps in the current code
+
+- Unreachable hops and a malformed token body share one message,
+  `Registry metadata unavailable or malformed`, which names neither the hop nor the cause.
+- Zero and several candidates share one message (`Expected one linux/<arch> platform manifest`).
+- Media types are not checked: the kind is inferred from the presence of `manifests` and
+  `config`.
+- `platform` is decoded as string-to-string, so an entry with array fields such as
+  `os.features` makes the whole index invalid, even when that entry is not a candidate.
+- `platform.variant` is not checked.
+- The GHCR path, including the CDN hop, is proven only against fakes; there is no
+  fixture of a BuildKit index with attestation entries.
+
 ## Owner API and versions
 
 All routes use Mainloop's existing configured-owner identity (`MAINLOOP_OWNER_ID`)
