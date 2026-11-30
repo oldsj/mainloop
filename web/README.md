@@ -33,6 +33,20 @@ The default fixtures are empty. `VITE_MSW=1 VITE_MSW_SEED=review node_modules/.b
 
 `VITE_API_URL` sets the API base URL at build time. It defaults to `/api`.
 
+## Browser tests
+
+`e2e/` holds Playwright tests for the main-thread chat: a turn's tool calls fold into one closed line between the question and the answer, a decided approval is one closed line, the newest reply stays in view when a tall request follows the thread, and a reply streams in as it is written. They run on a desktop window and a Pixel 5 (393 x 851).
+
+```bash
+node_modules/.bin/playwright install chromium   # once
+node_modules/.bin/playwright test               # starts Vite with VITE_MSW=1 VITE_MSW_SEED=e2e on port 5183
+node_modules/.bin/playwright test -g streams    # one test
+```
+
+The app is served with Mock Service Worker and the e2e seed (`src/test/msw/e2e-seed.ts`): the main session runs the fake runner (`src/features/live/fakeRunner.ts`) behind the live view, with a long conversation already behind it, a pending approval at `?hitl=request` and a decided one at `?hitl=decided`. Every turn is scripted, so the run needs no backend, secrets or agent. CI runs it as the `Browser tests (chat)` job in `.github/workflows/web.yml`, on GitHub-hosted runners. Set `E2E_PORT` if 5183 is taken.
+
+**Against a deployed instance (opt-in).** `E2E_BASE_URL=https://<host> node_modules/.bin/playwright test` skips the server and the seed and runs the chat specs in a browser against that instance. The live view needs a main session whose agent runs the SDK runner, and a turn is a real agent turn, so it consumes the owner's subscription: run it only when asked, never in CI. The specs that need the seeded requests are skipped. `E2E_PROMPT` replaces the message sent, which should make the agent run two shell commands and then answer. The suite has no login step, so the instance must let the browser in as it is. This mode has not been run against mainloop-dev.
+
 ## Layout
 
 | Path                        | Holds                                                                                          |
