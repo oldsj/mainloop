@@ -489,6 +489,27 @@ describe('a task that waits on publication', () => {
     ).toBeTruthy();
   });
 
+  it('says a closed pull request needs the owner: cancel the task or ask for a new one', async () => {
+    server.use(
+      ...serveTaskPage(
+        taskScreen(
+          waiting({
+            pr_state: 'closed',
+            pr_number: 228,
+            pr_url: 'https://github.com/acme/widgets/pull/228'
+          })
+        )
+      )
+    );
+    renderTasks('/tasks/task-1');
+
+    const banner = await screen.findByTestId('task-publication-ask');
+    expect(banner).toHaveAttribute('data-kind', 'closed');
+    expect(within(banner).getByRole('heading', { name: 'Needs you' })).toBeInTheDocument();
+    expect(banner).toHaveTextContent(/PR #228 was closed without merging/);
+    expect(banner).toHaveTextContent(/Cancel the task/);
+  });
+
   it('says a merged pull request completes the task only when its own merge did it', async () => {
     server.use(
       ...serveTaskPage(

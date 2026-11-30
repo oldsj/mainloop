@@ -105,13 +105,26 @@ function publicationStalled(view: TaskView): boolean {
 }
 
 /**
- * A task that waits on the owner: a pending approval, a reason that needs a decision, or an
- * open, CI-green pull request that has not been merged.
+ * A task waiting on publication whose pull request was closed without merging: it can never
+ * complete by itself, so only the owner can end it (cancel it) or send its agent for a new pull
+ * request. Without this it read "Waiting · awaiting publication" with nothing to act on.
+ */
+export function publicationClosed(view: TaskView): boolean {
+  return (
+    view.task.status === 'waiting' &&
+    view.task.reason === 'publication' &&
+    view.projection.pr_state === 'closed'
+  );
+}
+
+/**
+ * A task that waits on the owner: a pending approval, a reason that needs a decision, an open,
+ * CI-green pull request that has not been merged, or a pull request closed without merging.
  */
 export function needsOwner(view: TaskView): boolean {
   if ((view.projection.pending_approval_ids ?? []).length > 0) return true;
   if (view.task.reason != null && OWNER_REASONS.has(view.task.reason)) return true;
-  return publicationStalled(view);
+  return publicationStalled(view) || publicationClosed(view);
 }
 
 export function tasksNeedingOwner(views: TaskView[]): TaskView[] {

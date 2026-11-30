@@ -13,7 +13,7 @@ ordinary reconciliation do not imply owner attention. An empty inbox says **Noth
 status bar, the phone's bottom bar and the Inbox's own Needs you tab), and it is the number of rows the Inbox's Needs you view lists. It counts the owner
 actions `GET /attention` lists, plus each task that needs a decision and that no listed item names:
 a task that failed in the last seven days and can still be retried, reassigned or cancelled, a
-blocked task, or a task whose pull request waits on the owner. A failed task that asks the owner
+blocked task, or a task whose pull request waits on the owner: one that is open with CI passed and no merge proposed, or one that was closed without merging (nothing can merge it, so the task could only wait for ever; its row reads `Pull request closed: cancel or retry`, and its page offers Cancel task and a follow-up asking the agent for a new pull request). A failed task that asks the owner
 nothing stops counting seven days after it last changed (the reach of Finished recently): retry
 stays available on a failed task for good, so without an end a failure nobody retried would need
 the owner for ever. It stays on its project's page and its own, where it can still be retried. Those tasks follow the listed items in the Inbox, newest first,

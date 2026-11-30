@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { view } from '@/test/fixtures/tasks';
+import { statusLine } from '@/features/home/model';
+import { projection, view } from '@/test/fixtures/tasks';
 import { needsTotal, ownerWork, problemTotal } from './ownerWork';
 import { attentionItem, problemAttentionItem, queueItem } from './test/fixtures';
 
@@ -14,6 +15,18 @@ describe('owner work', () => {
     expect(work.needsTasks.map((task) => task.task.id)).toEqual(['failed']);
     expect(needsTotal(work)).toBe(2);
     expect(problemTotal(work)).toBe(0);
+  });
+
+  it('lists a task waiting on publication whose pull request was closed, saying what to decide', () => {
+    // The superseded-PR case: the task read "Waiting · awaiting publication" and nothing listed it.
+    const closed = view(
+      { id: 'closed', status: 'waiting', reason: 'publication' },
+      { projection: projection({ pr_state: 'closed', pr_number: 228 }) }
+    );
+    const work = ownerWork([], [closed], NOW);
+    expect(work.needsTasks.map((task) => task.task.id)).toEqual(['closed']);
+    expect(needsTotal(work)).toBe(1);
+    expect(statusLine(closed)).toBe('Pull request closed: cancel or retry');
   });
 
   it('does not list a task twice when an item names it, by its task id or by its link', () => {
