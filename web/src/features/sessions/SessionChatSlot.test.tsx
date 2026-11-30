@@ -1,4 +1,4 @@
-import { act, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -119,6 +119,50 @@ describe('session chat', () => {
       ])
     );
     expect(testChat.state.chatPosts).toEqual([]);
+  });
+
+  it('uploads a pasted image to the session and sends its id on the session route', async () => {
+    const user = userEvent.setup();
+    const slot = await openSession();
+    await waitFor(() => expect(composerOf(slot)).toBeEnabled());
+
+    const shot = new File([new Uint8Array([1, 2, 3, 4])], 'shot.png', { type: 'image/png' });
+    fireEvent.paste(composerOf(slot), {
+      clipboardData: {
+        items: [{ kind: 'file', type: 'image/png', getAsFile: () => shot }]
+      }
+    });
+    await within(slot).findByTestId('composer-image-thumbnail');
+    await user.type(composerOf(slot), 'what is wrong here?');
+    await user.click(within(slot).getByRole('button', { name: 'Send message' }));
+
+    await waitFor(() => expect(testChat.state.sessionImageUploads).toHaveLength(1));
+    expect(testChat.state.sessionImageUploads[0]).toEqual({
+      sessionId: 's1',
+      body: { media_type: 'image/png', data: expect.any(String) }
+    });
+    expect(testChat.state.imageUploads).toEqual([]);
+    await waitFor(() =>
+      expect(testChat.state.sessionPosts.s1).toEqual([
+        { message: 'what is wrong here?', image_ids: [expect.any(String)] }
+      ])
+    );
+    expect(testChat.state.chatPosts).toEqual([]);
+  });
+
+  it('removes a pasted image before sending', async () => {
+    const user = userEvent.setup();
+    const slot = await openSession();
+    await waitFor(() => expect(composerOf(slot)).toBeEnabled());
+
+    const shot = new File([new Uint8Array([1, 2, 3, 4])], 'shot.png', { type: 'image/png' });
+    fireEvent.paste(composerOf(slot), {
+      clipboardData: { items: [{ kind: 'file', type: 'image/png', getAsFile: () => shot }] }
+    });
+    await within(slot).findByTestId('composer-image-thumbnail');
+    await user.click(within(slot).getByTestId('composer-image-remove'));
+    expect(within(slot).queryByTestId('composer-image-thumbnail')).not.toBeInTheDocument();
+    expect(within(slot).getByRole('button', { name: 'Send message' })).toBeDisabled();
   });
 
   it('keeps an unsent draft under the session, not the main conversation', async () => {

@@ -38,6 +38,8 @@ export type Entry =
       queued: boolean;
       /** Mainloop recorded it to join the running turn, as a message sent mid-turn does. */
       joins?: boolean;
+      /** How many images the owner attached to it. The runner's echo is text, so this is kept from the send. */
+      images?: number;
       origin?: string;
     }
   | { t: 'text'; id: number; text: string }
@@ -193,7 +195,7 @@ export class LiveModel {
   private queued = new Map<string, number>(); // user uuid -> entry id
   // Messages the owner sent through Mainloop that the runner has not echoed yet, oldest first:
   // message id -> its text and entry. They survive a reattach, which rebuilds the entries.
-  private sent = new Map<string, { text: string; id: number }>();
+  private sent = new Map<string, { text: string; id: number; images?: number }>();
   private history: HistoryMessage[] = [];
   private historyIds = new Set<number>(); // entries placed from the history
 
@@ -274,7 +276,14 @@ export class LiveModel {
       }
     }
     for (const [mid, m] of this.sent) {
-      m.id = this.push({ t: 'user', text: m.text, mid, queued: true, origin: 'client' });
+      m.id = this.push({
+        t: 'user',
+        text: m.text,
+        mid,
+        queued: true,
+        images: m.images,
+        origin: 'client'
+      });
     }
     this.placeHistory();
   }
@@ -359,10 +368,11 @@ export class LiveModel {
         }
         return;
       case 'user': {
-        const joins = this.echoed(str(f.mid), str(f.text));
+        const { joins, images } = this.echoed(str(f.mid), str(f.text));
         const queued = s.status !== 'idle';
         const id = this.push({
           joins: queued && joins ? true : undefined,
+          images,
           t: 'user',
           text: str(f.text),
           uuid: str(f.uuid) || undefined,
@@ -615,9 +625,13 @@ export class LiveModel {
    * Shows a message the owner sent through Mainloop at once. The runner's echo replaces it where the
    * runner puts it: matched by Mainloop's message id, or by text while the runner does not echo one.
    */
-  sending(mid: string, text: string) {
+  sending(mid: string, text: string, images?: number) {
     const queued = this.state.status !== 'idle';
-    this.sent.set(mid, { text, id: this.push({ t: 'user', text, mid, queued, origin: 'client' }) });
+    this.sent.set(mid, {
+      text,
+      images,
+      id: this.push({ t: 'user', text, mid, queued, images, origin: 'client' })
+    });
   }
 
   /** Mainloop recorded the message to join the running turn, or behind it. */
@@ -654,7 +668,7 @@ export class LiveModel {
   }
 
   /** Drops the shown copy of a message the runner echoed; whether it was recorded to join the turn. */
-  private echoed(mid: string, text: string): boolean {
+  private echoed(mid: string, text: string): { joins: boolean; images?: number } {
     let key = mid && this.sent.has(mid) ? mid : '';
     if (!key) {
       const t = text.trim();
@@ -666,10 +680,10 @@ export class LiveModel {
       }
     }
     const m = key ? this.sent.get(key) : undefined;
-    if (!m) return false;
+    if (!m) return { joins: false };
     this.sent.delete(key);
     const shown = this.state.entries.find((e) => e.id === m.id);
     this.state.entries = this.state.entries.filter((e) => e.id !== m.id);
-    return shown?.t === 'user' && Boolean(shown.joins);
+    return { joins: shown?.t === 'user' && Boolean(shown.joins), images: m.images };
   }
 }

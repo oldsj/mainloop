@@ -29,7 +29,7 @@ export interface ThreadBodyProps {
   requests?: ReactNode;
   /** Shown in the empty state of a loaded thread. */
   starters?: ReactNode;
-  /** The composer accepts a pasted or dropped image. Only the main thread sets this. */
+  /** The composer accepts a pasted or dropped image. */
   allowImages?: boolean;
   /** The composer takes attached files, for the thread's own session. Off for no thread. */
   allowFiles?: boolean;

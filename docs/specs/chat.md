@@ -149,14 +149,22 @@ owner's defaults have been read the composer says nothing about them.
 
 ## Pasted images
 
-Status: **implemented** for the main thread only, proven by tests against a scratch PostgreSQL,
-the fake kagent, and a real small PNG fixture for the outbound multimodal part. **Not measured**
-against a live kagent or a live provider. A worker session's chat (`POST /sessions/{id}/message`,
-`GET /sessions/{id}/conversation`) is unchanged and never carries images.
+Status: **implemented** for the main thread, a worker session's chat and the live view, proven by
+tests against a scratch PostgreSQL, the fake kagent, MSW and a real small PNG fixture for the
+outbound multimodal part, plus a browser test of the paste against the fake runner. **Not measured**
+against a live kagent or a live provider.
+
+Storage and delivery are one path for every session: the image is a `message_images` row (bytea, in
+Postgres, durable, claimed by the message that is sent with it), and the agent gets it inline as an A2A
+image part with the turn. It is not written to a file in the workspace, so the agent has no path to
+open; a native harness that takes the image part shows it to its model (as Claude Code does a pasted
+screenshot). No scratch volume is involved.
 
 - `POST /chat/images` uploads one image as `{"media_type": "image/png"|"image/jpeg"|"image/webp"|"image/gif", "data": "<base64>"}`, scoped to the main session (created on first use, like a chat send). It is rejected `422` for an unsupported format, an empty body, or a body over 5MB raw — Anthropic's Messages API per-image base64 limit, not an arbitrary one. The response is `{"id", "media_type", "size_bytes"}`; the row is durable (`message_images`, a bytea column, not an object store — there was no existing attachment/artifact storage to extend) but unattached to any message until a send claims it.
+- `POST /sessions/{session_id}/images` is the same upload, with the same body, limits and response, for any session of the owner's, the main session included (`404` for one that is not the owner's). `POST /sessions/{session_id}/message` takes `image_ids` like `POST /chat` does: at most 20, claimed in the message's own transaction, an unknown id, another session's or one another message holds is `422` and nothing is recorded, and the text may be empty when an image is given. A message with images is never a steer, even with `steer: true`: it queues behind the open turn. The live view and the worker session's chat both send this way.
+- A session holds at most 40 unclaimed image uploads at once, and one nobody claims within a day is deleted the next time that session uploads, as files are. `POST /chat/images` keeps working and is the upload to the main session.
 - `POST /chat`'s `image_ids` names zero or more uploads (at most 20, Anthropic's per-request image limit) to attach to the message being sent, in order. `message` may be empty when at least one image is given — a pasted image needs no caption, as Claude.ai and Claude Code allow. Attaching is idempotent per message id like the send itself; an id that is unknown, belongs to another session, or is already claimed by a different message is `422`.
-- `Message.images` (`GET /conversations/{id}`, and the `message` a `200`/`202` chat response may carry) lists each attached image inline, as `{"id", "media_type", "data"}` with the same base64 bytes rather than a separate fetch-by-id route — the conversation is not paginated either, so this follows the same "read it all at once" shape.
+- `Message.images` (`GET /conversations/{id}` and `GET /sessions/{id}/conversation`, and the `message` a `200`/`202` chat response may carry) lists each attached image inline, as `{"id", "media_type", "data"}` with the same base64 bytes rather than a separate fetch-by-id route — the conversation is not paginated either, so this follows the same "read it all at once" shape.
 - The outbound turn carries each attached image as its own A2A multimodal part (raw bytes, flattened to base64 on the wire, with its media type) alongside the text part, built in `server/internal/kagent` and sent through the same `SendMessage` both provider profiles already share. That A2A boundary is this repo's edge: translating a part into the provider's own request shape (for example Anthropic's `{"type": "image", "source": {"type": "base64", ...}}` content block) happens in the kagent harness, a separate component this repo does not own or vendor. The claude and codex harnesses are driven by the identical code path, so neither profile is specially blocked, but only the claude harness's multimodal handling has been exercised even informally; codex multimodal is unverified and is a follow-up, not a half-implementation — nothing here assumes it works.
 - A message with no text and no image is still refused `422`, as before; one with no text but an image is accepted and sent once an image is attached.
 
@@ -171,14 +179,16 @@ When the main session's agent runs the Agent SDK runner (`GET /main-thread` repo
 - The chat view's composer is drawn as the live view's is, so the main thread looks the same in either view: one bordered box holding the `❯` mark, the text and the send button, with the session controls and the model and effort line on one row below it. Its placeholder is "Message, or / for commands" where it offers slash commands and "Message" where it does not. An empty thread says "No messages yet."
 - A send shows the pasted images in the optimistic bubble at once, from what the composer already has in memory, while the upload and the chat send both round-trip; the real message (echoed back with the same images) replaces the bubble once the conversation lists it, the same way the text-only bubble already worked. A refused send puts the images back in the composer alongside the text.
 - A sent message's images render as a small gallery under its text in the transcript, decoded straight from the stored base64 — not through the Markdown renderer, which still never loads an image from message text (its own `img` renders only the alt text, for messages from an untrusted writer); a pasted-image attachment is Mainloop's own structured data, not text the agent wrote, so it is rendered directly.
-- Only the main thread's composer sets `allowImages`; a worker session's composer (`SessionChatSlot`) is passed the same shared `Composer`/`ThreadBody` components with it left off, so pasting or dropping an image does nothing there. Files (below) are offered on both.
+- The main thread's chat view, a worker session's chat (`SessionChatSlot`) and the live view's composer all take a pasted or dropped image; the first two share `Composer` and `ThreadBody` (`allowImages`), the live view has its own box and shares the same paste handling and thumbnail strip (`useImageAttachments`). Files (below) are offered on the first two only.
+- The live view (the main thread or a session whose agent runs the SDK runner) shows a sent message as before, with one more line, `⎿ 1 image attached`, under it: the runner echoes the text only, so the count is kept from the send and carried onto the echoed row. The thumbnails are not kept in the live transcript; a reload shows the text without the line. A send with only images shows an empty `❯` row. How the runner echoes an image-only message is not measured, so that row may show twice until a live proof.
+- Sending is the same as for files: the images upload first, one request each, and the send carries their ids; a retry of the same message does not upload them again.
 
 ## Files
 
 Status: **implemented**, proven by tests against a scratch PostgreSQL, the fake kagent and MSW, with
 fictional files. **Not measured** against a live kagent or a live provider: whether each native
 harness reads a non-image A2A file part is unverified (see "What the agent receives"). Pasted images
-above are unchanged and stay a separate path.
+above are a separate path (`message_images`).
 
 Both directions use one table, `message_files` (bytea, as `message_images` is; there is no object
 store), and one set of limits:

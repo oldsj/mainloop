@@ -713,3 +713,8 @@ func (Unimplemented) UploadChatImage(context.Context, UploadChatImageRequestObje
 func (Unimplemented) UploadSessionFile(context.Context, UploadSessionFileRequestObject) (UploadSessionFileResponseObject, error) {
 	return nil, apierr.NotImplemented
 }
+
+// UploadSessionImage is not implemented yet.
+func (Unimplemented) UploadSessionImage(context.Context, UploadSessionImageRequestObject) (UploadSessionImageResponseObject, error) {
+	return nil, apierr.NotImplemented
+}

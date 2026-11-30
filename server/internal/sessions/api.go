@@ -94,6 +94,26 @@ func (a *SessionsAPI) UploadChatImage(ctx context.Context, r api.UploadChatImage
 	}), nil
 }
 
+// UploadSessionImage implements api.StrictServerInterface. The upload is scoped to the session and
+// unattached until a message sent with its id claims it.
+func (a *SessionsAPI) UploadSessionImage(ctx context.Context, r api.UploadSessionImageRequestObject) (api.UploadSessionImageResponseObject, error) {
+	if r.Body == nil {
+		return nil, apierr.Invalid("the body is required")
+	}
+	ref, err := a.Svc.UploadSessionImage(ctx, r.SessionId, string(r.Body.MediaType), r.Body.Data)
+	switch {
+	case errors.Is(err, ErrNotFound):
+		return nil, apierr.NotFound("Session not found")
+	case errors.Is(err, ErrInvalid):
+		return nil, apierr.Invalid(reason(err, ErrInvalid))
+	case err != nil:
+		return nil, err
+	}
+	return api.UploadSessionImage200JSONResponse(api.ChatImageUploadResponse{
+		Id: ref.ID, MediaType: ref.MediaType, SizeBytes: ref.SizeBytes,
+	}), nil
+}
+
 // UploadSessionFile implements api.StrictServerInterface. The upload is scoped to the session and
 // unattached until a message sent with its id claims it.
 func (a *SessionsAPI) UploadSessionFile(ctx context.Context, r api.UploadSessionFileRequestObject) (api.UploadSessionFileResponseObject, error) {
@@ -541,10 +561,13 @@ func (a *SessionsAPI) GetSessionConversation(ctx context.Context, r api.GetSessi
 	if err != nil {
 		return nil, err
 	}
+	images, err := a.messageImages(ctx, q, row.ID)
+	if err != nil {
+		return nil, err
+	}
 	msgs := make([]api.Message, 0, len(rows))
 	for _, m := range rows {
-		// A worker session's message never carries images: only the main chat composer attaches them.
-		msgs = append(msgs, toMessage(m, providers[m.ID], nil, files[m.ID]))
+		msgs = append(msgs, toMessage(m, providers[m.ID], images[m.ID], files[m.ID]))
 	}
 	return api.GetSessionConversation200JSONResponse(api.SessionConversationResponse{Messages: msgs, Session: toSession(row, needs)}), nil
 }
@@ -680,12 +703,15 @@ func (a *SessionsAPI) SendSessionMessage(ctx context.Context, r api.SendSessionM
 	if r.Body.MessageId != nil {
 		id = r.Body.MessageId.String()
 	}
-	var fileIDs []string
+	var fileIDs, imageIDs []string
 	if r.Body.FileIds != nil {
 		fileIDs = *r.Body.FileIds
 	}
+	if r.Body.ImageIds != nil {
+		imageIDs = *r.Body.ImageIds
+	}
 	sent, err := a.Svc.SendToWith(ctx, SourceUser, r.SessionId, id, r.Body.Message,
-		SendOptions{Steer: r.Body.Steer != nil && *r.Body.Steer, FileIDs: fileIDs})
+		SendOptions{Steer: r.Body.Steer != nil && *r.Body.Steer, FileIDs: fileIDs, ImageIDs: imageIDs})
 	switch {
 	case errors.Is(err, ErrNotFound):
 		return nil, apierr.NotFound("Session not found")

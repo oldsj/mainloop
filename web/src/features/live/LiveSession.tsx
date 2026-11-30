@@ -7,6 +7,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type DragEvent,
   type KeyboardEvent,
   type ReactNode
 } from 'react';
@@ -30,6 +31,8 @@ import {
   type Perm
 } from './store';
 import { logItems, toolCounts, type ToolGroupEntries } from './turns';
+import { ImageThumbnails, useImageAttachments } from '@/features/chat/useImageAttachments';
+import type { PendingImage } from '@/features/chat/imageLimits';
 import { ComposerFooter } from './ComposerFooter';
 import { caretOnFirstLine, caretOnLastLine, sentHistory, step } from './history';
 import { liveDeps, useLiveSession, type Conn, type LiveDeps } from './useLiveSession';
@@ -160,7 +163,7 @@ export function LiveSession({
 export interface LiveSessionViewProps {
   state: LiveState;
   conn: Conn;
-  say: (text: string) => void;
+  say: (text: string, images?: PendingImage[]) => void;
   interrupt: () => void;
   set: (what: 'model' | 'effort', value: string) => void;
   send: (cmd: Record<string, unknown>) => boolean;
@@ -448,11 +451,14 @@ const OWNER_ACTION = /^Owner action needed:/m;
 function UserRow({
   text: delivered,
   queued,
-  joins
+  joins,
+  images
 }: {
   text: string;
   queued?: boolean;
   joins?: boolean;
+  /** How many images went with the message. */
+  images?: number;
 }) {
   // What Mainloop put in front of the message folds away, so the row leads with what was written.
   const { context, message: text } = useMemo(() => splitDelivered(delivered), [delivered]);
@@ -494,6 +500,11 @@ function UserRow({
           </span>
         ) : null}
       </div>
+      {images ? (
+        <div className="text-term-fg-muted text-caption pl-[2ch]" data-testid="live-user-images">
+          ⎿ {images === 1 ? '1 image' : `${images} images`} attached
+        </div>
+      ) : null}
       {clamps && cut ? (
         <button
           type="button"
@@ -522,7 +533,7 @@ const Row = memo(function Row({
 }) {
   switch (e.t) {
     case 'user':
-      return <UserRow text={e.text} queued={e.queued} joins={e.joins} />;
+      return <UserRow text={e.text} queued={e.queued} joins={e.joins} images={e.images} />;
     case 'text':
       return (
         <div data-testid="live-text" className="flex min-w-0">
@@ -771,6 +782,8 @@ function Composer({
   const [text, setText] = useState('');
   const [sel, setSel] = useState(0);
   const ta = useRef<HTMLTextAreaElement>(null);
+  // A screenshot pasted (Cmd+V) or an image dropped on the box goes with the next message.
+  const attached = useImageAttachments(true);
   // History: `at` is the recalled message, null while editing the draft; the draft is kept aside
   // while recalling and comes back when Down steps past the newest message.
   const history = useMemo(() => sentHistory(state.entries), [state.entries]);
@@ -825,7 +838,8 @@ function Composer({
 
   const submit = (value = text) => {
     const t = value.trim();
-    if (!t) return;
+    const images = attached.images;
+    if (!t && images.length === 0) return;
     setText('');
     setSel(0);
     setAt(null);
@@ -833,13 +847,21 @@ function Composer({
     draft.current = '';
     // /model and /effort are Claude Code's own commands, not messages: with no argument they open
     // the picker, with one they set the session's next turns. Neither reaches Claude.
-    const local = /^\/(model|effort)(?:\s+(\S+))?$/.exec(t);
+    const local = images.length === 0 ? /^\/(model|effort)(?:\s+(\S+))?$/.exec(t) : null;
     if (local) {
       if (local[2]) set(local[1] as 'model' | 'effort', local[2]);
       else setControlsOpen(true);
       return;
     }
-    say(t);
+    attached.clear();
+    say(t, images.length > 0 ? images : undefined);
+  };
+
+  const dropImages = (e: DragEvent<HTMLDivElement>) => {
+    const dropped = Array.from(e.dataTransfer.files).filter((f) => f.type.startsWith('image/'));
+    if (dropped.length === 0) return;
+    e.preventDefault();
+    void attached.add(dropped);
   };
 
   const onKey = (e: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -884,7 +906,7 @@ function Composer({
     }
   };
 
-  const stop = busy && !text.trim();
+  const stop = busy && !text.trim() && attached.images.length === 0;
   return (
     <div className="px-md py-sm border-border-subtle border-t">
       {/* As wide as the transcript; the menus above the box open against it. */}
@@ -946,7 +968,25 @@ function Composer({
             ))}
           </div>
         ) : null}
-        <div className="border-border focus-within:border-ring pl-sm flex items-end gap-2 border p-1">
+        <ImageThumbnails
+          images={attached.images}
+          onRemove={attached.remove}
+          className="gap-xs pt-sm flex flex-wrap"
+        />
+        {attached.error ? (
+          <p
+            className="text-term-error text-caption"
+            role="alert"
+            data-testid="composer-image-error"
+          >
+            {attached.error}
+          </p>
+        ) : null}
+        <div
+          className="border-border focus-within:border-ring pl-sm flex items-end gap-2 border p-1"
+          onDrop={dropImages}
+          onDragOver={(e) => e.preventDefault()}
+        >
           <span className="text-term-accent pb-1" aria-hidden="true">
             ❯
           </span>
@@ -960,6 +1000,7 @@ function Composer({
               touch?.();
             }}
             onKeyDown={onKey}
+            onPaste={attached.paste}
             placeholder={
               state.deferred
                 ? 'Answer the request first'

@@ -82,6 +82,15 @@ ON CONFLICT (id) DO NOTHING;
 INSERT INTO message_images (id, session_id, media_type, data, size_bytes)
 VALUES ($1, $2, $3, $4, $5);
 
+-- Drops this session's image uploads that no message claimed within the day.
+-- name: DeleteStaleUnclaimedImages :exec
+DELETE FROM message_images
+WHERE session_id = $1 AND message_id IS NULL AND created_at < now() - interval '1 day';
+
+-- A session's image uploads waiting for a message, counted before another is stored.
+-- name: CountUnclaimedImages :one
+SELECT count(*)::int FROM message_images WHERE session_id = $1 AND message_id IS NULL;
+
 -- Claims the given uploads for the message, idempotently: a retry of the same message id matches
 -- rows it already claimed (message_id = the same message), not just unclaimed ones. The caller
 -- compares the returned ids against what it asked for; fewer means some id was unknown, belonged

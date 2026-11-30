@@ -169,6 +169,7 @@ export function useThread(source: ThreadSource) {
   const sequence = useRef(0);
   const mainChat = $api.useMutation('post', '/chat');
   const uploadImage = $api.useMutation('post', '/chat/images');
+  const uploadSessionImage = $api.useMutation('post', '/sessions/{session_id}/images');
   const uploadFile = $api.useMutation('post', '/sessions/{session_id}/files');
   const sessionChat = $api.useMutation('post', '/sessions/{session_id}/message');
   const stopTurn = $api.useMutation('post', '/sessions/{session_id}/stop-turn');
@@ -201,9 +202,9 @@ export function useThread(source: ThreadSource) {
   /**
    * Posts one message and returns the id the backend recorded it under. The two routes answer
    * differently: the main thread gives a delivery id, a session gives its message id. Images and
-   * files are uploaded first, each its own request, so the send carries only their ids; only the
-   * main thread ever has images (the worker session route takes no image field), while both take
-   * files, uploaded to the thread's own session.
+   * files are uploaded first, each its own request, so the send carries only their ids. Both
+   * routes take images and files; the main thread uploads its images to `/chat/images` (the main
+   * session), a session's to its own.
    */
   const post = useCallback(
     async (
@@ -246,13 +247,34 @@ export function useThread(source: ThreadSource) {
         // The native backend answers with the delivery id and no message body.
         return response.delivery_message_id ?? response.message?.id;
       }
+      let imageIds: string[] | undefined;
+      if (images && images.length > 0) {
+        const uploaded = await Promise.all(
+          images.map((image) =>
+            uploadSessionImage.mutateAsync({
+              params: { path: { session_id: sessionId } },
+              body: { media_type: image.mediaType, data: image.data }
+            })
+          )
+        );
+        imageIds = uploaded.map((response) => response.id);
+      }
       const response = await sessionChat.mutateAsync({
         params: { path: { session_id: sessionId } },
-        body: { message: text, file_ids: fileIds }
+        body: { message: text, file_ids: fileIds, image_ids: imageIds }
       });
       return response.message_id;
     },
-    [isMain, mainChat, sessionChat, sessionId, threadSessionId, uploadFile, uploadImage]
+    [
+      isMain,
+      mainChat,
+      sessionChat,
+      sessionId,
+      threadSessionId,
+      uploadFile,
+      uploadImage,
+      uploadSessionImage
+    ]
   );
 
   /**

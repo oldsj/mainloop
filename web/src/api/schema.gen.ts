@@ -1594,6 +1594,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/sessions/{session_id}/images': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Upload Session Image
+     * @description Upload a pasted or dropped image (PNG, JPEG, WebP or GIF, up to 5 MiB) to attach to the next message sent to this session, the main session included, with `image_ids` on POST /sessions/{session_id}/message. An upload nothing claims is dropped after a day. A session holds at most 40 unclaimed image uploads at once.
+     */
+    post: operations['uploadSessionImage'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/sessions/{session_id}/files': {
     parameters: {
       query?: never;
@@ -3301,7 +3321,7 @@ export interface components {
       content: string;
       /**
        * Images
-       * @description Images pasted into this message, if any. Only ever set on a main-chat message.
+       * @description Images pasted or dropped into this message, if any.
        */
       images?: components['schemas']['ChatMessageImage'][];
       /**
@@ -4449,9 +4469,14 @@ export interface components {
       message_id?: string;
       /**
        * Steer
-       * @description Join the session's running turn at its next tool boundary, as a message typed while Claude Code works does, instead of queueing behind it. It joins only when the session's agent takes steers, a turn is running, and the message is not a slash command; otherwise it is an ordinary message. A steer that cannot join after all runs as the next turn, once. A message with files is never a steer.
+       * @description Join the session's running turn at its next tool boundary, as a message typed while Claude Code works does, instead of queueing behind it. It joins only when the session's agent takes steers, a turn is running, and the message is not a slash command; otherwise it is an ordinary message. A steer that cannot join after all runs as the next turn, once. A message with files or images is never a steer.
        */
       steer?: boolean;
+      /**
+       * Image Ids
+       * @description IDs of images uploaded with POST /sessions/{session_id}/images (still unattached) to attach to this message, in order. At most 20. The message may be empty when at least one image is given.
+       */
+      image_ids?: string[];
       /**
        * File Ids
        * @description IDs of files uploaded with POST /sessions/{session_id}/files (still unattached) to attach to this message, in order. At most 5. The message may be empty when at least one file is given.
@@ -12883,6 +12908,69 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['CodedHTTPError'];
+        };
+      };
+      /** @description Request Entity Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPError'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  uploadSessionImage: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        session_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ChatImageUpload'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ChatImageUploadResponse'];
+        };
+      };
+      401: components['responses']['Unauthorized'];
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPError'];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPError'];
         };
       };
       /** @description Request Entity Too Large */
