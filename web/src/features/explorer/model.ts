@@ -59,8 +59,11 @@ export interface ExplorerSource {
   seen?: SeenState | null;
 }
 
-/** How long a finished task the owner has not looked at stays listed: seven days. */
-export const FINISHED_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
+/**
+ * How long a task that completed or was cancelled, and that the owner has not looked at, stays
+ * listed in the sidebar: ten minutes. After that it is behind its project's **N done**.
+ */
+export const FINISHED_GRACE_MS = 10 * 60 * 1000;
 
 /** The short form of an ID, as the rest of the app shows it. */
 export const shortId = (id: string) => id.slice(0, 8);

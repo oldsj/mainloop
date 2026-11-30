@@ -1,5 +1,5 @@
 /**
- * The data behind the browser tests in `web/e2e`: the main thread's live view against the fake
+ * The data behind the browser tests in `web/e2e`: the sidebar's two projects (`sidebar-seed.ts`), and the main thread's live view against the fake
  * runner, with a long conversation already behind it, a pending approval to open with `?hitl=request`
  * and one decided earlier to open with `?hitl=decided`. Load it with `VITE_MSW=1 VITE_MSW_SEED=e2e`,
  * which is what `playwright.config.ts` starts. Tests never load it.
@@ -14,6 +14,7 @@ import { createChatBackend } from '@/features/chat/handlers';
 import { mainThreadFixture, nativeFixture } from '@/features/chat/fixtures';
 import type { HITLView } from '@/lib/contract';
 import { decisionReceipt, hitlView } from '@/test/fixtures/hitl';
+import { sidebarSeed } from './sidebar-seed';
 
 /** True when this load asked for the e2e seed. */
 export const e2eSeedRequested = () => import.meta.env.VITE_MSW_SEED === 'e2e';
@@ -90,6 +91,9 @@ const emptyTranscript: components['schemas']['SessionTranscript'] = {
 export function e2eSeed() {
   return {
     handlers: [
+      // The sidebar's two projects, for `e2e/sidebar.spec.ts`. The main thread's own session is
+      // not among their tasks, so the chat is unaffected.
+      ...sidebarSeed().handlers,
       http.get(`${API_URL}/sessions/:id/transcript`, () => HttpResponse.json(emptyTranscript))
     ],
     // The main session runs the SDK runner, so the thread is the live view, as in production.

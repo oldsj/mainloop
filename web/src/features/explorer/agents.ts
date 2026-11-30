@@ -6,12 +6,12 @@
  */
 import { needsYouItems, taskIdOf, type AttentionItem } from '@/features/inbox/model';
 import { needsTotal, ownerWork } from '@/features/inbox/ownerWork';
-import { workGroup } from '@/features/home/model';
+import { statusLine, workGroup } from '@/features/home/model';
 import type { Session, TaskView } from '@/lib/contract';
 import { isCurrent } from '@/lib/sessionStatus';
 import { currentAttempt, isTerminal, taskForSession, type Tone } from '@/lib/taskState';
 import {
-  FINISHED_WINDOW_MS,
+  FINISHED_GRACE_MS,
   mainloopState,
   sameTarget,
   sessionNode,
@@ -55,8 +55,6 @@ export interface AgentRow {
   pages: Target[];
   /** The prefill "Ask Mainloop" puts in the composer for this row. */
   ask?: string;
-  /** 1 for a task listed under the task that directs it. */
-  depth: 0 | 1;
 }
 
 export interface SpaceRow {
@@ -73,6 +71,12 @@ export interface SpaceRow {
   needs: number;
   working: number;
   target: Target;
+  /**
+   * Finished tasks that no longer take a row (completed, cancelled or failed with nothing left to
+   * do, once their grace period or a look at them has passed), newest first and capped. Hidden, not
+   * deleted: the sidebar offers them behind **N done**, and the project's page lists them all.
+   */
+  done: AgentRow[];
 }
 
 export interface AgentColumnModel {
@@ -122,10 +126,10 @@ function actionFor(attention: AttentionItem[], taskId: string): AttentionItem | 
 }
 
 /**
- * Whether a task is an agent in the list: it is the project's standing supervisor (always, at rest
- * or not), it has not ended, it needs the owner, or it finished in the last seven days and has not
- * been looked at. A finished task that has been looked at leaves the
- * list; its project's page still has it.
+ * Whether a task takes a row: it is the project's standing supervisor (always, at rest or not), it
+ * has not ended, it needs the owner, or it completed or was cancelled in the last ten minutes and
+ * has not been looked at. A finished task leaves once that grace period passes or the owner has
+ * opened it, whichever comes first; it is then behind its project's **N done**, and on its page.
  */
 function isListed(
   view: TaskView,
@@ -135,18 +139,21 @@ function isListed(
 ): boolean {
   if (view.task.standing || named.has(view.task.id)) return true;
   if (workGroup(view, null, now) !== null) return true;
+  const { status } = view.task;
   return (
-    view.task.status === 'completed' &&
-    Date.parse(view.task.updated_at) >= now - FINISHED_WINDOW_MS &&
+    (status === 'completed' || status === 'cancelled') &&
+    Date.parse(view.task.updated_at) >= now - FINISHED_GRACE_MS &&
     isUnseen(source.seen, view.task.id, view.task.updated_at)
   );
 }
+
+/** How many finished tasks a project keeps behind its **N done**. */
+const DONE_LIMIT = 20;
 
 function taskAgent(
   view: TaskView,
   source: ExplorerSource,
   space: { id: string; label: string },
-  depth: 0 | 1,
   now: number
 ): AgentRow {
   const { task } = view;
@@ -177,8 +184,7 @@ function taskAgent(
     // may be gone) opens on its task page: what happened, its pull request, and what can be done.
     target: conversation && !isTerminal(task.status) && !stuck ? conversation : page,
     pages: conversation ? [page, conversation] : [page],
-    ask: node.ask,
-    depth
+    ask: node.ask
   };
 }
 
@@ -197,8 +203,7 @@ function sessionAgent(session: Session, space: { id: string; label: string }): A
     problem: false,
     target,
     pages: [target],
-    ask: node.ask,
-    depth: 0
+    ask: node.ask
   };
 }
 
@@ -246,21 +251,19 @@ export function buildAgentColumn(
     projectId && known.has(projectId) ? projectId : MAINLOOP_SPACE;
 
   const agentsOf = (space: { id: string; label: string }): AgentRow[] => {
-    const rows: AgentRow[] = [];
-    const tasks = listed.filter((view) => spaceId(view.task.project_id) === space.id);
-    const directed = (view: TaskView) =>
-      view.task.parent_task_id != null && listedIds.has(view.task.parent_task_id);
-    // A directed task is listed with the task that directs it, whichever project it works in.
-    const add = (view: TaskView, depth: 0 | 1) => {
-      rows.push(taskAgent(view, source, space, depth, now));
-      for (const child of listed
-        .filter((candidate) => candidate.task.parent_task_id === view.task.id)
-        .sort(byCreated)) {
-        add(child, 1);
-      }
-    };
-    for (const view of tasks.filter((candidate) => !directed(candidate)).sort(byStanding)) {
-      add(view, 0);
+    // The standing supervisor first, then the order the others were started in. Workers are one
+    // compact line under it, so a task a supervisor directs needs no nesting here.
+    const rows = listed
+      .filter((view) => spaceId(view.task.project_id) === space.id)
+      .sort(byStanding)
+      .map((view) => taskAgent(view, source, space, now));
+    // A standing supervisor's line is short: what it needs, else how many workers are going.
+    const supervisor = rows.find((row) => row.standing);
+    if (supervisor && supervisor.tone !== 'attention') {
+      const going = rows.filter((row) => !row.standing && row.tone === 'active').length;
+      const own = listed.find((view) => `task:${view.task.id}` === supervisor.id);
+      supervisor.detail =
+        going > 0 ? `${going} working` : own ? statusLine(own) : supervisor.detail;
     }
     for (const session of source.sessions) {
       if (!isCurrent(session) || taskForSession(source.tasks, session.id)) continue;
@@ -268,6 +271,25 @@ export function buildAgentColumn(
     }
     return rows;
   };
+
+  /** Finished tasks that take no row, newest first: what **N done** opens. */
+  const doneOf = (space: { id: string }): AgentRow[] =>
+    source.tasks
+      .filter(
+        (view) =>
+          isTerminal(view.task.status) &&
+          !view.task.standing &&
+          !listedIds.has(view.task.id) &&
+          spaceId(view.task.project_id) === space.id
+      )
+      .sort((a, b) => Date.parse(b.task.updated_at) - Date.parse(a.task.updated_at))
+      .slice(0, DONE_LIMIT)
+      .map((view) => ({
+        ...taskAgent(view, source, { id: space.id, label: '' }, now),
+        // A finished row is a check, not a call to look: a failure keeps its cross.
+        tone:
+          view.task.status === 'completed' ? 'ok' : view.task.status === 'failed' ? 'bad' : 'muted'
+      }));
 
   const spaces: SpaceRow[] = [];
   const agents: AgentRow[] = [];
@@ -289,8 +311,7 @@ export function buildAgentColumn(
     tone: state.tone,
     problem: false,
     target: { to: 'chat' },
-    pages: [{ to: 'chat' }],
-    depth: 0
+    pages: [{ to: 'chat' }]
   };
 
   for (const { space, rows } of others) {
@@ -308,11 +329,25 @@ export function buildAgentColumn(
       tone: spaceTone(own),
       needs: countTones(rows, 'attention', 'bad'),
       working: countTones(rows, 'active'),
-      target: space.id === MAINLOOP_SPACE ? { to: 'chat' } : { to: 'project', id: space.id }
+      target: space.id === MAINLOOP_SPACE ? { to: 'chat' } : { to: 'project', id: space.id },
+      done: doneOf(space)
     });
     agents.push(...own);
   }
   return { spaces, agents, main: counts };
+}
+
+/**
+ * A worker's chip: two or three words of its title, so a line of them still tells them apart. A
+ * leading `[tag]` is dropped when words follow it. The full title is the chip's tooltip.
+ */
+export function chipLabel(title: string): string {
+  const plain = title.replace(/^\s*\[[^\]]*\]\s*/, '').trim() || title.trim();
+  let words = plain.split(/\s+/).filter(Boolean).slice(0, 3);
+  while (words.length > 1 && words.join(' ').length > 20) words = words.slice(0, -1);
+  let label = words.join(' ');
+  if (label.length > 20) label = `${label.slice(0, 19).trimEnd()}…`;
+  return label || 'Untitled';
 }
 
 /** The agent whose page is showing, if it is in the list. */
