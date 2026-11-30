@@ -322,6 +322,7 @@ others worth knowing:
 - [Agents and permissions](docs/architecture/agents-and-permissions.md) - kagent Agents, sandboxes, approvals, delegation and delivery to prod
 - [Development environment](docs/dev-environment.md) - Make targets and the shared live dev instance
 - [Production rollout](docs/production-rollout.md) - The chart, site contract and GitOps boundary
+- [Production proofs](docs/prod-proofs.md) - How each built-but-unproven capability is proven on production
 - [GitHub automation](docs/github-automation.md) - CI and image workflows
 - [iOS app](ios/README.md) - Building the iPhone app
 - [Performance](docs/performance.md) - Open performance items for the current stack
