@@ -6,12 +6,12 @@ Public repository: every job here runs on GitHub-hosted runners only.
 
 ## From merge to production
 
-| Step | Where | What |
-|---|---|---|
-| 1 | `images.yml`, `publish` and `merge` | Builds the backend and frontend images per architecture and joins them into one multi-arch index tagged with the first seven characters of the commit. |
-| 2 | `images.yml`, `chart` (main only) | Packages `charts/mainloop` as `oci://ghcr.io/oldsj/charts/mainloop` version `0.1.<run number>`, app version the commit, with both image digests in its values. About ten minutes after the merge. |
-| 3 | `oldsj/infrastructure`, `mainloop-chart.yaml` | Finds the new chart, opens the bump pull request, runs its render check and merges it. Minutes. |
-| 4 | Argo CD | Syncs the new pin; the backend's init container applies migrations, then the pods roll. |
+| Step | Where                                         | What                                                                                                                                                                                              |
+| ---- | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1    | `images.yml`, `publish` and `merge`           | Builds the backend and frontend images per architecture and joins them into one multi-arch index tagged with the first seven characters of the commit.                                            |
+| 2    | `images.yml`, `chart` (main only)             | Packages `charts/mainloop` as `oci://ghcr.io/oldsj/charts/mainloop` version `0.1.<run number>`, app version the commit, with both image digests in its values. About ten minutes after the merge. |
+| 3    | `oldsj/infrastructure`, `mainloop-chart.yaml` | Finds the new chart, opens the bump pull request, runs its render check and merges it. Minutes.                                                                                                   |
+| 4    | Argo CD                                       | Syncs the new pin; the backend's init container applies migrations, then the pods roll.                                                                                                           |
 
 Nothing in this repository writes to the deployment repository. A merge here needs no further action for
 production to follow.
