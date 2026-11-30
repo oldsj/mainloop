@@ -24,6 +24,7 @@ export type PaletteAction =
   | { do: 'open'; target: Target }
   | { do: 'settings' }
   | { do: 'schedules' }
+  | { do: 'board' }
   | { do: 'theme'; theme: ThemeId }
   | { do: 'ask'; text: string }
   | { do: 'command'; command: ShellCommand }
@@ -62,6 +63,7 @@ const PAGES: PaletteItem[] = [
     kind: 'Page',
     action: { do: 'open', target: { to: 'problems' } }
   },
+  { id: 'page:board', label: 'Board', kind: 'Page', action: { do: 'board' } },
   {
     id: 'page:health',
     label: 'Orchestration health',

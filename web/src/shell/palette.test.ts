@@ -26,7 +26,7 @@ const source = (overrides: Partial<ExplorerSource> = {}): ExplorerSource => ({
 });
 
 const at = (minutesAgo: number) => new Date(NOW - minutesAgo * 60_000).toISOString();
-const PAGES = Array.from({ length: 9 }, () => 'Page');
+const PAGES = Array.from({ length: 10 }, () => 'Page');
 const kinds = (items: ReturnType<typeof paletteItems>) => items.map((item) => item.kind);
 
 /** A question with no task, a failed task in a project that can be retried, and a running task. */

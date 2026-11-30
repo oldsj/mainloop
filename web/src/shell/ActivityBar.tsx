@@ -1,5 +1,5 @@
 import { Link, useRouterState } from '@tanstack/react-router';
-import { Activity, Inbox, PanelLeft, Search, Settings } from 'lucide-react';
+import { Activity, Inbox, PanelLeft, Search, Settings, SquareKanban } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { cn } from '@/components/ui/cn';
 import { badgeText } from '@/features/inbox/model';
@@ -27,8 +27,8 @@ export interface ActivityBarProps {
 
 /**
  * Desktop: the strip of icons down the left edge, as an editor has. Mainloop's mark at the top opens
- * the main chat; under it the Inbox with its Needs-you count, the button that hides and shows the
- * sidebar, and search (the command palette); at the foot orchestration health, Settings and the
+ * the main chat; under it the Inbox with its Needs-you count, the Board (every task in its column),
+ * the button that hides and shows the sidebar, and search (the command palette); at the foot orchestration health, Settings and the
  * theme. The Inbox is first because what needs the owner is the first thing to check, and its count
  * is on screen here whether or not the sidebar is.
  */
@@ -66,6 +66,16 @@ export function ActivityBar({ collapsed, needs, onToggleSidebar, onSearch }: Act
             {badgeText(needs)}
           </span>
         ) : null}
+      </RouteItem>
+      {/* No count: the Needs-you number is the Inbox's, and a second badge would say it twice. */}
+      <RouteItem
+        to="/board"
+        on={path === '/board'}
+        label="Board"
+        title="Board"
+        testId="activity-board"
+      >
+        <SquareKanban aria-hidden="true" />
       </RouteItem>
       <button
         type="button"
@@ -121,7 +131,7 @@ function RouteItem({
   testId,
   children
 }: {
-  to: '/inbox' | '/health' | '/settings';
+  to: '/inbox' | '/board' | '/health' | '/settings';
   on: boolean;
   label: string;
   title: string;
