@@ -5,7 +5,6 @@ import {
   useLayoutEffect,
   useRef,
   useState,
-  type ClipboardEvent,
   type DragEvent,
   type KeyboardEvent,
   type ReactNode
@@ -23,19 +22,11 @@ import {
   MAX_FILES,
   type PendingFile
 } from './fileLimits';
-import {
-  fileToPendingImage,
-  imageDataUrl,
-  isAllowedImageType,
-  MAX_IMAGE_BYTES,
-  type AllowedImageType,
-  type PendingImage
-} from './imageLimits';
+import type { PendingImage } from './imageLimits';
+import { ImageThumbnails, useImageAttachments } from './useImageAttachments';
 import { activeSlashToken, matchSlashCommands, type SlashCommandSpec } from './slashCommand';
 
 const MAX_HEIGHT_PX = 160;
-/** Anthropic's Messages API accepts at most this many images in one request. */
-const MAX_IMAGES = 20;
 
 export interface ComposerProps {
   /** Which draft this box holds: the conversation id, or `new` before there is one. */
@@ -134,8 +125,15 @@ export function Composer({
   const [text, setText] = useState(() => loadDraft(draftKey));
   const [shownKey, setShownKey] = useState(draftKey);
   const [sending, setSending] = useState(false);
-  const [images, setImages] = useState<PendingImage[]>([]);
-  const [imageError, setImageError] = useState<string | null>(null);
+  const {
+    images,
+    error: imageError,
+    add: addImages,
+    remove: removeImage,
+    clear: clearImages,
+    restore: restoreImages,
+    paste
+  } = useImageAttachments(allowImages);
   const [files, setFiles] = useState<PendingFile[]>([]);
   const [fileError, setFileError] = useState<string | null>(null);
   const picker = useRef<HTMLInputElement>(null);
@@ -258,30 +256,6 @@ export function Composer({
     saveDraft(draftKey, next);
   }
 
-  /** Reads accepted image files into memory and adds them as pending attachments. */
-  async function addFiles(files: File[]) {
-    if (!allowImages || files.length === 0) return;
-    const valid = files.filter(
-      (file) => isAllowedImageType(file.type) && file.size <= MAX_IMAGE_BYTES
-    );
-    const room = Math.max(0, MAX_IMAGES - images.length);
-    const accepted = valid.slice(0, room);
-    if (accepted.length < files.length) {
-      setImageError(
-        valid.length < files.length
-          ? 'Images must be PNG, JPEG, WebP or GIF, up to 5MB.'
-          : `Up to ${MAX_IMAGES} images per message.`
-      );
-    } else {
-      setImageError(null);
-    }
-    if (accepted.length === 0) return;
-    const read = await Promise.all(
-      accepted.map((file) => fileToPendingImage(file, file.type as AllowedImageType))
-    );
-    setImages((current) => [...current, ...read]);
-  }
-
   /** Reads accepted files into memory and adds them as pending attachments. */
   async function addDocuments(picked: File[]) {
     if (!allowFiles || picked.length === 0) return;
@@ -312,22 +286,6 @@ export function Composer({
     setFiles((current) => current.filter((_, i) => i !== index));
   }
 
-  function removeImage(index: number) {
-    setImages((current) => current.filter((_, i) => i !== index));
-  }
-
-  function paste(event: ClipboardEvent<HTMLTextAreaElement>) {
-    if (!allowImages) return;
-    const files = Array.from(event.clipboardData.items)
-      .filter((item) => item.kind === 'file' && item.type.startsWith('image/'))
-      .map((item) => item.getAsFile())
-      .filter((file): file is File => file !== null);
-    if (files.length === 0) return;
-    // Only an image paste is intercepted; a plain text paste still inserts normally.
-    event.preventDefault();
-    void addFiles(files);
-  }
-
   function drop(event: DragEvent<HTMLDivElement>) {
     if (!allowImages && !allowFiles) return;
     const dropped = Array.from(event.dataTransfer.files);
@@ -336,7 +294,7 @@ export function Composer({
     const documents = allowFiles ? dropped.filter((file) => !images.includes(file)) : [];
     if (images.length === 0 && documents.length === 0) return;
     event.preventDefault();
-    if (images.length > 0) void addFiles(images);
+    if (images.length > 0) void addImages(images);
     if (documents.length > 0) void addDocuments(documents);
   }
 
@@ -358,9 +316,8 @@ export function Composer({
     setText('');
     const sentImages = images;
     const sentFiles = files;
-    setImages([]);
+    clearImages();
     setFiles([]);
-    setImageError(null);
     setFileError(null);
     let accepted = false;
     try {
@@ -377,7 +334,7 @@ export function Composer({
     // images both return.
     if (!accepted) {
       setText((current) => current || message);
-      setImages((current) => (current.length > 0 ? current : sentImages));
+      restoreImages(sentImages);
       setFiles((current) => (current.length > 0 ? current : sentFiles));
     }
   }
@@ -422,28 +379,12 @@ export function Composer({
     <div className="border-border-subtle bg-background border-t">
       {/* As wide as the transcript, so the box lines up with the messages above it. */}
       <div className={CONVERSATION}>
-        {allowImages && images.length > 0 ? (
-          <div className="gap-xs px-md pt-sm flex flex-wrap" data-testid="composer-images">
-            {images.map((image, index) => (
-              <div key={index} className="relative">
-                <img
-                  src={imageDataUrl(image)}
-                  alt=""
-                  className="border-border size-14 border object-cover"
-                  data-testid="composer-image-thumbnail"
-                />
-                <button
-                  type="button"
-                  onClick={() => removeImage(index)}
-                  aria-label="Remove image"
-                  data-testid="composer-image-remove"
-                  className="bg-background border-border text-foreground absolute -top-2 -right-2 flex size-5 items-center justify-center border"
-                >
-                  <X className="size-3" aria-hidden="true" />
-                </button>
-              </div>
-            ))}
-          </div>
+        {allowImages ? (
+          <ImageThumbnails
+            images={images}
+            onRemove={removeImage}
+            className="gap-xs px-md pt-sm flex flex-wrap"
+          />
         ) : null}
         {allowFiles && files.length > 0 ? (
           <ul className="gap-xs px-md pt-sm flex flex-wrap" data-testid="composer-files">

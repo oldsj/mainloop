@@ -88,7 +88,9 @@ export interface ChatBackendState {
   chatPosts: Schemas['ChatRequest'][];
   /** Every `POST /chat/images` body the backend received, in order. */
   imageUploads: Schemas['ChatImageUpload'][];
-  /** Uploaded images, by id, available to a `POST /chat` that names them in `image_ids`. */
+  /** Every `POST /sessions/{id}/images` the backend received, with the session it went to, in order. */
+  sessionImageUploads: { sessionId: string; body: Schemas['ChatImageUpload'] }[];
+  /** Uploaded images, by id, available to a send that names them in `image_ids`. */
   uploadedImages: Record<string, Schemas['ChatMessageImage']>;
   /** Every `POST /sessions/{id}/files` the backend received, with the session it went to, in order. */
   fileUploads: { sessionId: string; body: Schemas['SessionFileUpload'] }[];
@@ -191,6 +193,7 @@ export function createChatBackend(
     hitlIds: [],
     chatPosts: [],
     imageUploads: [],
+    sessionImageUploads: [],
     uploadedImages: {},
     fileUploads: [],
     files: {},
@@ -465,6 +468,21 @@ export function createChatBackend(
       };
       return HttpResponse.json(response);
     }),
+    http.post(url('/sessions/:sessionId/images'), async ({ params, request }) => {
+      const body = (await request.json()) as Schemas['ChatImageUpload'];
+      state.sessionImageUploads.push({ sessionId: params.sessionId as string, body });
+      const id = `img-${++counter}`;
+      state.uploadedImages = {
+        ...state.uploadedImages,
+        [id]: { id, media_type: body.media_type, data: body.data }
+      };
+      const response: Schemas['ChatImageUploadResponse'] = {
+        id,
+        media_type: body.media_type,
+        size_bytes: Math.ceil((body.data.length * 3) / 4)
+      };
+      return HttpResponse.json(response);
+    }),
     http.post(url('/sessions/:sessionId/files'), async ({ params, request }) => {
       const body = (await request.json()) as Schemas['SessionFileUpload'];
       state.fileUploads.push({ sessionId: params.sessionId as string, body });
@@ -561,11 +579,15 @@ export function createChatBackend(
         return HttpResponse.json({ detail: 'A turn is already running.' }, { status: 409 });
       const lost = takeLostSend();
       if (lost === 'unrecorded') return HttpResponse.error();
+      const images = body.image_ids
+        ?.map((imageId) => state.uploadedImages[imageId])
+        .filter((image): image is Schemas['ChatMessageImage'] => image !== undefined);
       const message = messageFixture({
         id: `sent-${++counter}`,
         conversation_id: sessionConversationId(sessionId),
         content: body.message,
         created_at: new Date().toISOString(),
+        images: images && images.length > 0 ? images : undefined,
         files: attachedFiles(body.file_ids)
       });
       putSessionThread(sessionId, {

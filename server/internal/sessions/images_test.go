@@ -252,3 +252,99 @@ func TestSendToValidatesTextTheSameWayAfterTheSharedRefactor(t *testing.T) {
 		t.Fatalf("too long: got %v", err)
 	}
 }
+
+func TestAWorkerSessionTakesImagesToo(t *testing.T) {
+	e := newEnv(t)
+	e.withProviders()
+	ctx := context.Background()
+	png := pixelPNG(t)
+	sid := e.newSession("start")
+	other := e.newSession("another")
+
+	if _, err := e.svc.UploadSessionImage(ctx, "no-such-session", "image/png", png); !errors.Is(err, sessions.ErrNotFound) {
+		t.Fatalf("unknown session: got %v", err)
+	}
+	if _, err := e.svc.UploadSessionImage(ctx, sid, "image/svg+xml", png); !errors.Is(err, sessions.ErrInvalid) {
+		t.Fatalf("unsupported format: got %v", err)
+	}
+	ref, err := e.svc.UploadSessionImage(ctx, sid, "image/png", png)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// An image uploaded to one session cannot ride a message to another.
+	if _, err := e.svc.SendToWith(ctx, sessions.SourceUser, other, uuid.NewString(), "see", sessions.SendOptions{ImageIDs: []string{ref.ID}}); !errors.Is(err, sessions.ErrInvalid) {
+		t.Fatalf("another session's upload: got %v", err)
+	}
+	mid := uuid.NewString()
+	// A steer is never an image send, even when asked for; an image alone is enough.
+	sent, err := e.svc.SendToWith(ctx, sessions.SourceUser, sid, mid, "", sessions.SendOptions{ImageIDs: []string{ref.ID}, Steer: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sent.Steered {
+		t.Fatal("a message with images was sent as a steer")
+	}
+	rows, err := dbq.New(e.pool).ListMessageImagesByMessage(ctx, mid)
+	if err != nil || len(rows) != 1 || rows[0].ID != ref.ID {
+		t.Fatalf("claimed images %v, %v", rows, err)
+	}
+	// The worker's conversation lists the image.
+	a := e.API()
+	conv, err := a.GetSessionConversation(ctx, api.GetSessionConversationRequestObject{SessionId: sid})
+	if err != nil {
+		t.Fatal(err)
+	}
+	msgs := api.SessionConversationResponse(conv.(api.GetSessionConversation200JSONResponse)).Messages
+	var shown *[]api.ChatMessageImage
+	for _, m := range msgs {
+		if m.Id == mid {
+			shown = m.Images
+		}
+	}
+	if shown == nil || len(*shown) != 1 || (*shown)[0].Id != ref.ID {
+		t.Fatalf("messages %+v", msgs)
+	}
+	// An empty message with no image is still refused.
+	if _, err := e.svc.SendToWith(ctx, sessions.SourceUser, sid, uuid.NewString(), " ", sessions.SendOptions{}); !errors.Is(err, sessions.ErrInvalid) {
+		t.Fatalf("empty: got %v", err)
+	}
+}
+
+func TestUploadImageCapsWhatIsWaitingToBeSent(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	png := pixelPNG(t)
+	for i := 0; i < sessions.MaxUnclaimedImages; i++ {
+		if _, err := e.svc.UploadSessionImage(ctx, e.mainID(), "image/png", png); err != nil {
+			t.Fatalf("upload %d: %v", i, err)
+		}
+	}
+	if _, err := e.svc.UploadSessionImage(ctx, e.mainID(), "image/png", png); !errors.Is(err, sessions.ErrInvalid) {
+		t.Fatalf("over the cap: got %v", err)
+	}
+	// An upload nobody claimed within a day is dropped the next time the session uploads.
+	if _, err := e.pool.Exec(ctx, `UPDATE message_images SET created_at = now() - interval '2 days'`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.svc.UploadImage(ctx, "image/png", png); err != nil {
+		t.Fatalf("after the stale ones expired: %v", err)
+	}
+}
+
+func TestUploadSessionImageMapsRefusalsToTheContractStatuses(t *testing.T) {
+	e := newEnv(t)
+	a := e.API()
+	ctx := context.Background()
+	_, err := a.UploadSessionImage(ctx, api.UploadSessionImageRequestObject{
+		SessionId: e.mainID(), Body: &api.ChatImageUpload{MediaType: "image/png", Data: nil},
+	})
+	if apierr.StatusOf(err) != 422 {
+		t.Fatalf("empty image: got %v", err)
+	}
+	_, err = a.UploadSessionImage(ctx, api.UploadSessionImageRequestObject{
+		SessionId: "no-such-session", Body: &api.ChatImageUpload{MediaType: "image/png", Data: pixelPNG(t)},
+	})
+	if apierr.StatusOf(err) != 404 {
+		t.Fatalf("unknown session: got %v", err)
+	}
+}

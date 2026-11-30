@@ -133,6 +133,44 @@ test.describe('main thread, live view', () => {
   test.describe('seeded requests', () => {
     test.skip(live, 'needs the fake runner and the seeded requests');
 
+    test('attaches a screenshot pasted from the clipboard, as a removable thumbnail', async ({
+      page
+    }) => {
+      await open(page);
+      const box = page.getByRole('textbox', { name: 'Message' });
+      // A screenshot on the clipboard: an image file in the paste event, as Cmd+V gives it.
+      const paste = () =>
+        box.evaluate((el) => {
+          const png = Uint8Array.from(
+            atob(
+              'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg=='
+            ),
+            (c) => c.charCodeAt(0)
+          );
+          const data = new DataTransfer();
+          data.items.add(new File([png], 'shot.png', { type: 'image/png' }));
+          el.dispatchEvent(
+            new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true })
+          );
+        });
+      await paste();
+      const thumbnail = page.getByTestId('composer-image-thumbnail');
+      await expect(thumbnail).toBeVisible();
+      // It can be taken back out before sending.
+      await page.getByTestId('composer-image-remove').click();
+      await expect(thumbnail).toHaveCount(0);
+
+      await paste();
+      await expect(thumbnail).toBeVisible();
+      await box.fill('what is in this screenshot?');
+      await sendButton(page).click();
+      await expect(thumbnail).toHaveCount(0);
+      await expect(page.getByTestId('live-user-images').last()).toHaveText(/1 image attached/);
+      await expect(page.getByTestId('live-user').last()).toContainText(
+        'what is in this screenshot?'
+      );
+    });
+
     test('draws an answered approval as one closed line', async ({ page }) => {
       await open(page);
       await page.getByRole('textbox', { name: 'Message' }).fill('perm please');

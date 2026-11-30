@@ -3,6 +3,7 @@ import { API_URL } from '@/api/config';
 import { fetchClient } from '@/api/client';
 import { errorDetail } from '@/api/errors';
 import type { components } from '@/api/schema.gen';
+import type { PendingImage } from '@/features/chat/imageLimits';
 import { toHistory } from '@/features/transcripts/model';
 import { initialState, LiveModel, type Frame, type HistoryMessage, type LiveState } from './store';
 
@@ -69,7 +70,14 @@ export interface LiveDeps {
    * Records a message under `messageId`, which makes a retry safe. During a turn it steers that turn,
    * as a message sent mid-turn in Claude Code does. Throws with the reason when it is not recorded.
    */
-  say: (sessionId: string, messageId: string, text: string) => Promise<SendStatus>;
+  say: (
+    sessionId: string,
+    messageId: string,
+    text: string,
+    imageIds?: string[]
+  ) => Promise<SendStatus>;
+  /** Uploads pasted images to the session, to attach to the message that names their ids. */
+  uploadImages: (sessionId: string, images: PendingImage[]) => Promise<string[]>;
   /** Stops the running turn, keeping what it already wrote. */
   stop: (sessionId: string) => Promise<void>;
   /** Sets the model or effort for the session's next turns. */
@@ -102,14 +110,31 @@ export const liveDeps: LiveDeps = {
       return [];
     }
   },
-  say: async (sessionId, messageId, text) => {
+  say: async (sessionId, messageId, text, imageIds) => {
     const { data, error } = await fetchClient.POST('/sessions/{session_id}/message', {
       params: { path: { session_id: sessionId } },
-      body: { message: text, message_id: messageId, steer: true }
+      // An image is never a steer: Mainloop queues the message behind the open turn.
+      body: {
+        message: text,
+        message_id: messageId,
+        steer: true,
+        ...(imageIds && imageIds.length > 0 ? { image_ids: imageIds } : {})
+      }
     });
     if (!data) throw failed(error, 'the message was not recorded');
     return data.status;
   },
+  uploadImages: (sessionId, images) =>
+    Promise.all(
+      images.map(async (image) => {
+        const { data, error } = await fetchClient.POST('/sessions/{session_id}/images', {
+          params: { path: { session_id: sessionId } },
+          body: { media_type: image.mediaType, data: image.data }
+        });
+        if (!data) throw failed(error, 'the image was not uploaded');
+        return data.id;
+      })
+    ),
   stop: async (sessionId) => {
     const { data, error } = await fetchClient.POST('/sessions/{session_id}/stop-turn', {
       params: { path: { session_id: sessionId } }
@@ -160,9 +185,9 @@ export interface LiveSession {
   conn: Conn;
   /**
    * Sends a message through Mainloop, shown at once. Asleep, it also wakes the session. Retries
-   * reuse the message id, so the message is recorded once.
+   * reuse the message id, so the message is recorded once, and the images are uploaded once.
    */
-  say: (text: string) => void;
+  say: (text: string, images?: PendingImage[]) => void;
   /** Stops the running turn through Mainloop, as Esc does in Claude Code. */
   interrupt: () => void;
   /** Sets the model or effort through Mainloop, from the next turn. */
@@ -459,9 +484,9 @@ export function useLiveSession(sessionId: string, deps: LiveDeps = liveDeps): Li
   );
 
   const say = useCallback(
-    (text: string) => {
+    (text: string, images?: PendingImage[]) => {
       const mid = crypto.randomUUID();
-      model.current.sending(mid, text);
+      model.current.sending(mid, text, images?.length);
       if (asleepNow.current) {
         model.current.note('Waking the session; your message is recorded and goes when it is up.');
         wakeNow.current();
@@ -476,10 +501,14 @@ export function useLiveSession(sessionId: string, deps: LiveDeps = liveDeps): Li
             attachWaiters.current.add(done);
             setTimeout(done, LIVE_TIMING.sendAttachMs);
           });
+      // Uploaded on the first attempt that gets that far, and kept for the next, so a retry of the
+      // message does not upload the images again.
+      let imageIds: string[] | undefined;
       const attempt = async (n: number): Promise<void> => {
         try {
           if (n === 0) await attached;
-          const status = await deps.say(sessionId, mid, text);
+          if (images && images.length > 0) imageIds ??= await deps.uploadImages(sessionId, images);
+          const status = await deps.say(sessionId, mid, text, imageIds);
           if (status !== 'ok') model.current.recorded(mid, status === 'steered');
         } catch (err) {
           if (n + 1 < SAY_ATTEMPTS) {

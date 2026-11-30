@@ -464,6 +464,15 @@ export function createFakeRunner(
         { status: status === 'ok' ? 200 : 202 }
       );
     }),
+    http.post(path('images'), async ({ request, params }) => {
+      if (!owns(params)) return;
+      const body = await posted('images', request);
+      return HttpResponse.json({
+        id: `img_${++u}`,
+        media_type: String(body.media_type),
+        size_bytes: String(body.data ?? '').length
+      });
+    }),
     http.get(path('hitl'), ({ params }) => {
       if (!owns(params)) return;
       const ids = runner.scanned

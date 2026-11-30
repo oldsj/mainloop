@@ -615,6 +615,78 @@ describe('live session', () => {
     expect(box).toHaveValue('half typed');
   });
 
+  describe('a pasted image', () => {
+    const shot = () => new File([new Uint8Array([1, 2, 3, 4])], 'shot.png', { type: 'image/png' });
+    const pasteShot = (box: HTMLElement) =>
+      fireEvent.paste(box, {
+        clipboardData: { items: [{ kind: 'file', type: 'image/png', getAsFile: shot }] }
+      });
+
+    it('uploads to the session and sends its id with the message, which is never a steer', async () => {
+      const { runner, user } = setup();
+      await attached();
+      const box = screen.getByRole('textbox', { name: 'Message' });
+      pasteShot(box);
+      expect(await screen.findByTestId('composer-image-thumbnail')).toHaveAttribute(
+        'src',
+        expect.stringContaining('data:image/png;base64,')
+      );
+      await user.type(box, 'what is this?{Enter}');
+
+      await waitFor(() =>
+        expect(runner.posted).toContainEqual({
+          what: 'images',
+          body: { media_type: 'image/png', data: expect.any(String) }
+        })
+      );
+      await waitFor(() =>
+        expect(runner.posted).toContainEqual({
+          what: 'message',
+          body: {
+            message: 'what is this?',
+            message_id: expect.any(String),
+            steer: true,
+            image_ids: [expect.any(String)]
+          }
+        })
+      );
+      expect(screen.queryByTestId('composer-image-thumbnail')).not.toBeInTheDocument();
+      expect(await screen.findByTestId('live-user-images')).toHaveTextContent('1 image attached');
+    });
+
+    it('sends an image with no caption, and removes one before sending', async () => {
+      const { runner, user } = setup();
+      await attached();
+      const box = screen.getByRole('textbox', { name: 'Message' });
+      pasteShot(box);
+      await user.click(await screen.findByTestId('composer-image-remove'));
+      expect(screen.queryByTestId('composer-image-thumbnail')).not.toBeInTheDocument();
+      await user.type(box, '{Enter}');
+      expect(runner.posted.filter((p) => p.what === 'message')).toEqual([]);
+
+      pasteShot(box);
+      await screen.findByTestId('composer-image-thumbnail');
+      await user.type(box, '{Enter}');
+      await waitFor(() =>
+        expect(runner.posted).toContainEqual({
+          what: 'message',
+          body: expect.objectContaining({ message: '', image_ids: [expect.any(String)] })
+        })
+      );
+    });
+
+    it('refuses a format the backend does not take', async () => {
+      setup();
+      await attached();
+      const svg = new File(['<svg/>'], 'a.svg', { type: 'image/svg+xml' });
+      fireEvent.paste(screen.getByRole('textbox', { name: 'Message' }), {
+        clipboardData: { items: [{ kind: 'file', type: 'image/svg+xml', getAsFile: () => svg }] }
+      });
+      expect(await screen.findByTestId('composer-image-error')).toHaveTextContent('PNG, JPEG');
+      expect(screen.queryByTestId('composer-image-thumbnail')).not.toBeInTheDocument();
+    });
+  });
+
   it('moves within a multi-line message instead of recalling', async () => {
     const { user } = setup();
     await attached();

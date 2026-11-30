@@ -280,6 +280,18 @@ func (q *Queries) CountSessions(ctx context.Context, userID string) (int64, erro
 	return count, err
 }
 
+const countUnclaimedImages = `-- name: CountUnclaimedImages :one
+SELECT count(*)::int FROM message_images WHERE session_id = $1 AND message_id IS NULL
+`
+
+// A session's image uploads waiting for a message, counted before another is stored.
+func (q *Queries) CountUnclaimedImages(ctx context.Context, sessionID string) (int32, error) {
+	row := q.db.QueryRow(ctx, countUnclaimedImages, sessionID)
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const createMainBinding = `-- name: CreateMainBinding :one
 
 INSERT INTO agent_bindings (session_id, kind, role, mcp_grant_kind)
@@ -351,6 +363,17 @@ type DeleteSessionDefaultParams struct {
 
 func (q *Queries) DeleteSessionDefault(ctx context.Context, arg DeleteSessionDefaultParams) error {
 	_, err := q.db.Exec(ctx, deleteSessionDefault, arg.UserID, arg.Role, arg.Provider)
+	return err
+}
+
+const deleteStaleUnclaimedImages = `-- name: DeleteStaleUnclaimedImages :exec
+DELETE FROM message_images
+WHERE session_id = $1 AND message_id IS NULL AND created_at < now() - interval '1 day'
+`
+
+// Drops this session's image uploads that no message claimed within the day.
+func (q *Queries) DeleteStaleUnclaimedImages(ctx context.Context, sessionID string) error {
+	_, err := q.db.Exec(ctx, deleteStaleUnclaimedImages, sessionID)
 	return err
 }
 

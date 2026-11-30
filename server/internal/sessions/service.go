@@ -453,6 +453,9 @@ type SendOptions struct {
 	// FileIDs are uploads (UploadFile) the message claims, in order. A message with files is never a
 	// steer: a steer carries text only.
 	FileIDs []string
+	// ImageIDs are uploads (UploadSessionImage) the message claims, in order. A message with images
+	// is never a steer either.
+	ImageIDs []string
 }
 
 // recorded is how record wrote a message.
@@ -689,16 +692,8 @@ func (s *Service) sendAs(
 		if err != nil {
 			return err
 		}
-		if len(a.ImageIDs) > 0 {
-			attached, err := dbq.New(tx).AttachMessageImages(ctx, dbq.AttachMessageImagesParams{
-				MessageID: messageID, Ids: a.ImageIDs, SessionID: main.SessionID,
-			})
-			if err != nil {
-				return fmt.Errorf("attach images: %w", err)
-			}
-			if len(attached) != len(a.ImageIDs) {
-				return fmt.Errorf("%w: an attached image was not found", ErrInvalid)
-			}
+		if err := attachImages(ctx, tx, main.SessionID, messageID, a.ImageIDs); err != nil {
+			return err
 		}
 		return attachFiles(ctx, tx, main.SessionID, messageID, a.FileIDs)
 	})
@@ -706,6 +701,24 @@ func (s *Service) sendAs(
 		return Sent{}, err
 	}
 	return out, nil
+}
+
+// attachImages claims image uploads for a message in the caller's transaction. An id that is
+// unknown, another session's, or claimed by another message refuses the whole send.
+func attachImages(ctx context.Context, tx pgx.Tx, sessionID, messageID string, imageIDs []string) error {
+	if len(imageIDs) == 0 {
+		return nil
+	}
+	attached, err := dbq.New(tx).AttachMessageImages(ctx, dbq.AttachMessageImagesParams{
+		MessageID: messageID, Ids: imageIDs, SessionID: sessionID,
+	})
+	if err != nil {
+		return fmt.Errorf("attach images: %w", err)
+	}
+	if len(attached) != len(imageIDs) {
+		return fmt.Errorf("%w: an attached image was not found", ErrInvalid)
+	}
+	return nil
 }
 
 // attachFiles claims uploads for a message in the caller's transaction. An id that is unknown,
@@ -746,9 +759,25 @@ type ImageRef struct {
 	SizeBytes int
 }
 
+// MaxUnclaimedImages bounds a session's image uploads that no message has claimed yet; an upload
+// nobody claims within a day is deleted the next time that session uploads one.
+const MaxUnclaimedImages = 2 * MaxImagesPerMessage
+
 // UploadImage stores a pasted image, scoped to the main session, for a later SendWithImages to
 // attach to the message it is sent with. It creates the main session on first use, like Send.
 func (s *Service) UploadImage(ctx context.Context, mediaType string, data []byte) (ImageRef, error) {
+	return s.uploadImage(ctx, "", mediaType, data)
+}
+
+// UploadSessionImage stores a pasted image for a session of the owner's, the main session
+// included, for a later send to the session (SendOptions.ImageIDs) to claim.
+func (s *Service) UploadSessionImage(ctx context.Context, sessionID, mediaType string, data []byte) (ImageRef, error) {
+	return s.uploadImage(ctx, sessionID, mediaType, data)
+}
+
+// uploadImage stores an image for sessionID, or for the main session (created if need be) when it
+// is empty.
+func (s *Service) uploadImage(ctx context.Context, sessionID, mediaType string, data []byte) (ImageRef, error) {
 	if !AllowedImageMediaType(mediaType) {
 		return ImageRef{}, fmt.Errorf("%w: unsupported image format", ErrInvalid)
 	}
@@ -760,13 +789,35 @@ func (s *Service) UploadImage(ctx context.Context, mediaType string, data []byte
 	}
 	ref := ImageRef{MediaType: mediaType, SizeBytes: len(data)}
 	err := db.InTx(ctx, s.Pool, func(tx pgx.Tx) error {
-		main, err := s.ensureMain(ctx, tx)
+		q := dbq.New(tx)
+		if sessionID == "" {
+			main, err := s.ensureMain(ctx, tx)
+			if err != nil {
+				return err
+			}
+			sessionID = main.SessionID
+		} else if sess, err := q.GetSession(ctx, sessionID); errors.Is(err, pgx.ErrNoRows) || (err == nil && sess.UserID != s.OwnerID) {
+			return ErrNotFound
+		} else if err != nil {
+			return err
+		}
+		// Uploads to one session are serialised, so the count below is the one this insert adds to.
+		if err := db.XactLock(ctx, tx, "mainloop:upload-image:"+sessionID); err != nil {
+			return err
+		}
+		if err := q.DeleteStaleUnclaimedImages(ctx, sessionID); err != nil {
+			return err
+		}
+		n, err := q.CountUnclaimedImages(ctx, sessionID)
 		if err != nil {
 			return err
 		}
+		if n >= MaxUnclaimedImages {
+			return fmt.Errorf("%w: too many images are waiting to be sent; send a message with them, or wait a day", ErrInvalid)
+		}
 		ref.ID = uuid.NewString()
-		return dbq.New(tx).InsertMessageImage(ctx, dbq.InsertMessageImageParams{
-			ID: ref.ID, SessionID: main.SessionID, MediaType: mediaType, Data: data,
+		return q.InsertMessageImage(ctx, dbq.InsertMessageImageParams{
+			ID: ref.ID, SessionID: sessionID, MediaType: mediaType, Data: data,
 			SizeBytes: int32(len(data)), //nolint:gosec // bounded by MaxImageBytes above
 		})
 	})
@@ -813,7 +864,7 @@ func (s *Service) SendToWith(ctx context.Context, source Source, sessionID, mess
 // waits for (the task or its attempt) before calling it. The returned error is not yet mapped to
 // ErrBusy: a duplicate open turn aborts the transaction, and the caller's commit reports it.
 func (s *Service) SendInTx(ctx context.Context, tx pgx.Tx, source Source, sessionID, messageID, text string, o SendOptions) (Sent, error) {
-	text, err := checkTextOrAttachments(messageID, text, 0, len(o.FileIDs))
+	text, err := checkTextOrAttachments(messageID, text, len(o.ImageIDs), len(o.FileIDs))
 	if err != nil {
 		return Sent{}, err
 	}
@@ -844,13 +895,16 @@ func (s *Service) SendInTx(ctx context.Context, tx pgx.Tx, source Source, sessio
 	if b.WorkspaceAgentName != nil && b.KagentSessionID == nil {
 		return Sent{}, conflict("The workspace is not ready yet; try again when it is.")
 	}
-	steer := o.Steer && !slashCommand(text) && len(o.FileIDs) == 0
+	steer := o.Steer && !slashCommand(text) && len(o.FileIDs) == 0 && len(o.ImageIDs) == 0
 	if steer {
 		ref, aerr := s.bindingAgentOf(b)
 		steer = aerr == nil && s.IsSteerAgent(ref.Name)
 	}
 	r, err := s.record(ctx, tx, source, sessionID, messageID, text, steer)
 	if err != nil {
+		return Sent{}, err
+	}
+	if err := attachImages(ctx, tx, sessionID, messageID, o.ImageIDs); err != nil {
 		return Sent{}, err
 	}
 	if err := attachFiles(ctx, tx, sessionID, messageID, o.FileIDs); err != nil {

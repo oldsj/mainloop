@@ -4789,6 +4789,63 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
+  /sessions/{session_id}/images:
+    post:
+      tags:
+        - sessions
+      summary: Upload Session Image
+      description: >-
+        Upload a pasted or dropped image (PNG, JPEG, WebP or GIF, up to 5 MiB) to attach to the next
+        message sent to this session, the main session included, with `image_ids` on POST
+        /sessions/{session_id}/message. An upload nothing claims is dropped after a day. A session
+        holds at most 40 unclaimed image uploads at once.
+      operationId: uploadSessionImage
+      parameters:
+        - name: session_id
+          in: path
+          required: true
+          schema:
+            type: string
+            title: Session Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChatImageUpload'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChatImageUploadResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPError'
+        '404':
+          description: Not Found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPError'
+        '413':
+          description: Request Entity Too Large
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPError'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
   /sessions/{session_id}/files:
     post:
       tags:
@@ -8725,7 +8782,7 @@ components:
             $ref: '#/components/schemas/ChatMessageImage'
           type: array
           title: Images
-          description: Images pasted into this message, if any. Only ever set on a main-chat message.
+          description: Images pasted or dropped into this message, if any.
         files:
           items:
             $ref: '#/components/schemas/MessageFile'
@@ -10607,7 +10664,16 @@ components:
             Code works does, instead of queueing behind it. It joins only when the session's agent
             takes steers, a turn is running, and the message is not a slash command; otherwise it is an
             ordinary message. A steer that cannot join after all runs as the next turn, once.
-            A message with files is never a steer.
+            A message with files or images is never a steer.
+        image_ids:
+          items:
+            type: string
+          type: array
+          title: Image Ids
+          description: >-
+            IDs of images uploaded with POST /sessions/{session_id}/images (still unattached) to attach
+            to this message, in order. At most 20. The message may be empty when at least one image is
+            given.
         file_ids:
           items:
             type: string
