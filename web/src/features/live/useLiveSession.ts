@@ -36,14 +36,17 @@ export const UNAVAILABLE_AFTER = 5;
  * reattach. `asleepPollMs` is how often an asleep view reads whether something else woke the
  * session. An attached client keeps the runner busy, so its actor never sleeps: the view detaches
  * after `idleDetachMs` with nothing happening (no turn running, no prompt unanswered, nothing
- * received, sent or typed), or `hiddenDetachMs` after the page is hidden. Tests shorten them.
+ * received, sent or typed), or `hiddenDetachMs` after the page is hidden. A message sent while
+ * detached waits up to `sendAttachMs` for the view to attach first, so the reply streams from its
+ * first word instead of arriving whole in the attach's backlog. Tests shorten them.
  */
 export const LIVE_TIMING = {
   backoffMs: 500,
   settleMs: 1500,
   asleepPollMs: 10_000,
   idleDetachMs: 120_000,
-  hiddenDetachMs: 15_000
+  hiddenDetachMs: 15_000,
+  sendAttachMs: 3000
 };
 
 /** How Mainloop took a message: run now, queued behind the open turn, or joining the running turn. */
@@ -202,6 +205,9 @@ export function useLiveSession(sessionId: string, deps: LiveDeps = liveDeps): Li
   const wakeNow = useRef<() => void>(() => {});
   const asleepNow = useRef(false);
   const bump = useRef<() => void>(() => {});
+  // Whether a runner has said hello on the open socket, and who waits for that.
+  const attachedNow = useRef(false);
+  const attachWaiters = useRef(new Set<() => void>());
 
   const flush = useCallback(() => {
     if (frame.current) return;
@@ -312,6 +318,9 @@ export function useLiveSession(sessionId: string, deps: LiveDeps = liveDeps): Li
         if (!f || typeof f.k !== 'string') return;
         if (f.k === 'hello') {
           attached = true;
+          attachedNow.current = true;
+          for (const done of attachWaiters.current) done();
+          attachWaiters.current.clear();
           wanted = false;
           backoff = LIVE_TIMING.backoffMs;
           failures = 0;
@@ -327,7 +336,10 @@ export function useLiveSession(sessionId: string, deps: LiveDeps = liveDeps): Li
         flush();
       };
       sock.onclose = () => {
-        if (ws.current === sock) ws.current = null;
+        if (ws.current === sock) {
+          ws.current = null;
+          attachedNow.current = false;
+        }
         if (closed) return;
         clearTimeout(idle);
         if (detaching === sock) {
@@ -456,8 +468,17 @@ export function useLiveSession(sessionId: string, deps: LiveDeps = liveDeps): Li
       }
       bump.current();
       flush();
+      // Detached, the view attaches first (the wake above), so the turn is seen from its first
+      // word. It does not hold the message for long: Mainloop records and delivers it regardless.
+      const attached = attachedNow.current
+        ? Promise.resolve()
+        : new Promise<void>((done) => {
+            attachWaiters.current.add(done);
+            setTimeout(done, LIVE_TIMING.sendAttachMs);
+          });
       const attempt = async (n: number): Promise<void> => {
         try {
+          if (n === 0) await attached;
           const status = await deps.say(sessionId, mid, text);
           if (status !== 'ok') model.current.recorded(mid, status === 'steered');
         } catch (err) {
