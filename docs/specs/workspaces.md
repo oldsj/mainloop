@@ -184,6 +184,7 @@ doubling backoff (15, 30, 60 seconds) leaves the finished Session unclaimed for 
 ### Proposed, not built
 
 - Checkout SHA resolution.
+- A per-project workspace size: see [workspace sizes](workspace-sizes.md).
 
 ## React status (migration slice F8)
 
