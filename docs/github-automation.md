@@ -13,24 +13,28 @@ Public repository: every job here runs on GitHub-hosted runners only.
 | 3    | `oldsj/infrastructure`, `mainloop-chart.yaml` | Finds the new chart, opens the bump pull request, runs its render check and merges it. Minutes.                                                                                                   |
 | 4    | Argo CD                                       | Syncs the new pin; the backend's init container applies migrations, then the pods roll.                                                                                                           |
 
-Nothing in this repository writes to the deployment repository. A merge here needs no further action for
-production to follow.
+This repository writes nothing to the deployment repository: step 3 only starts a workflow there, which does
+its own checks with its own token. A merge needs no further action for production to follow.
 
 ## Production pin
 
 Prod pins the exact chart in `oldsj/infrastructure`, `k8s/apps/argocd/base/applications.yaml` (the
 `targetRevision` under `chart: mainloop`). A workflow in that repository, not this one, moves it:
 
-- **Why there.** A push from `images.yml` would need a token that can write to the infrastructure
-  repository. This repository's Actions secrets hold only `CLAUDE_CODE_OAUTH_TOKEN`, and the GitHub Apps' keys
-  are not in Actions, so no such token exists. Pulling from the infrastructure side needs only that
-  repository's own workflow token, the way its router flake updates work. The price is the schedule:
-  a new chart is found within about 5 to 10 minutes of being published.
-- **What it does.** Every five minutes, and when its render check ends on a bump branch, it compares the
+- **Why the work is in that repository.** `images.yml` can hold a token that does nothing but start a
+  workflow there (fine-grained, repository `oldsj/infrastructure`, permission Actions read and write,
+  secret `INFRA_DISPATCH_TOKEN`), so a leaked token cannot change the pin or merge anything; the
+  deployment repository's own workflow token does the writing. A token with contents and pull-request
+  write would be a much bigger grant for the same result.
+- **Triggers.** The dispatch from step 3 is the fast path. The workflow also runs on a 5-minute
+  schedule and when its render check ends, but GitHub starts both late on that private repository (on
+  2026-11-30 a `*/5` cron had no run in 10 hours), so treat them as backstops. Without the secret,
+  Renovate's four-hour run is what moved the pin.
+- **What it does.** Each run compares the
   newest `0.1.N` in the registry with the pin on `main`. For a newer one it pushes `mainloop-chart-0.1.N`
   (a new branch; nothing is force-pushed), opens "mainloop: chart 0.1.N (main &lt;sha&gt;, #A–#B)" with the
-  Mainloop pull requests, migrations and chart files in the range, starts the render check on it and
-  squash-merges when it passes and the change is that one line. Older bump pull requests close as
+  Mainloop pull requests, migrations and chart files in the range, starts the render check on it, waits
+  for it (up to 20 minutes) and squash-merges when it passes and the change is that one line. Older bump pull requests close as
   superseded. A failed render is rerun once, then left open for a person.
 - **Why the script is the gate.** The infrastructure repository is private on the Free plan: no branch
   protection or rulesets, so GitHub's auto-merge would merge at once with nothing required. The render

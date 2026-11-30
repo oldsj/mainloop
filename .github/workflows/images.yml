@@ -187,3 +187,27 @@ jobs:
             printf 'Backend: `%s`\n\n' "$backend"
             printf 'Frontend: `%s`\n' "$frontend"
           } >> "$GITHUB_STEP_SUMMARY"
+
+  # Starts the deployment repository's chart-bump workflow, which opens the pin bump, checks it and
+  # merges it (docs/github-automation.md). A dispatch only: the token can do nothing but start
+  # workflows there. Without the secret the step says so and the deployment repository's schedule and
+  # Renovate move the pin later. Public repository: GitHub-hosted runner.
+  bump-prod:
+    name: Start the production pin bump
+    needs: chart
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Dispatch mainloop-chart.yaml in oldsj/infrastructure
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.INFRA_DISPATCH_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::notice::INFRA_DISPATCH_TOKEN is not set; the deployment repository finds the chart on its own schedule"
+            exit 0
+          fi
+          gh workflow run mainloop-chart.yaml --repo oldsj/infrastructure --ref main
