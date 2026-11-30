@@ -111,7 +111,7 @@ describe('shell switch', () => {
     // There is no top header: the bar of icons is the first thing on the left.
     expect(screen.queryByText('$ mainloop')).toBeNull();
     expect(screen.getByTestId('desktop-shell').firstElementChild?.firstElementChild).toBe(bar);
-    // Mainloop's mark leads; then the Inbox, the sidebar's button and search; health, Settings and
+    // Mainloop's mark leads; then the Inbox, the Board, the sidebar's button and search; health, Settings and
     // the theme are at the foot.
     const home = within(bar).getByRole('link', { name: 'Mainloop home' });
     expect(within(home).getByTestId('logo-mark')).toBeInTheDocument();
@@ -120,6 +120,7 @@ describe('shell switch', () => {
     ).toEqual([
       'Mainloop home',
       'Inbox',
+      'Board',
       'Spaces and agents',
       'Search',
       'Orchestration health',
@@ -208,6 +209,7 @@ describe('shell switch', () => {
     ).toEqual([
       ['Chat', 'Chat'],
       ['Inbox', 'Inbox'],
+      ['Board', 'Board'],
       ['Agents', 'Spaces and agents'],
       ['Search', 'Search']
     ]);
@@ -1078,6 +1080,23 @@ describe('explorer panel', () => {
     // The working count brings the sidebar back, where the working agents are.
     await user.click(screen.getByTestId('status-working'));
     expect(screen.getByRole('complementary', { name: 'Sidebar' })).toBeInTheDocument();
+  });
+
+  it('opens the Board from the activity bar, with no count of its own', async () => {
+    setViewport(true);
+    server.use(tasksList(() => HttpResponse.json([view({ reason: 'owner_decision' })])));
+    const user = userEvent.setup();
+    const router = await renderAt('/');
+    const board = await screen.findByRole('link', { name: 'Board' });
+    // The Needs-you number is the Inbox's; a second badge would say it twice.
+    expect(within(board).queryByTestId('activity-needs')).toBeNull();
+    expect(board).toHaveAttribute('title', 'Board');
+    await user.click(board);
+    await waitFor(() => expect(router.state.location.pathname).toBe('/board'));
+    expect(
+      await screen.findByRole('heading', { name: 'Board' }, { timeout: 5000 })
+    ).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Board' })).toHaveAttribute('aria-current', 'page');
   });
 
   it('resizes from the keyboard, clamps the width and remembers it', async () => {

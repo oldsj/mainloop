@@ -1,5 +1,5 @@
 import { useNavigate, useRouterState } from '@tanstack/react-router';
-import { Inbox, ListTree, Search } from 'lucide-react';
+import { Inbox, ListTree, Search, SquareKanban } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { cn } from '@/components/ui/cn';
 import {
@@ -28,7 +28,7 @@ import type { Tab } from './view';
  * - Under it the routed page. It is built the first time it shows and stays mounted while the
  *   spaces and agents cover it, so a conversation keeps its place.
  * - At the bottom, the desktop's activity bar laid flat: **Chat** (the main chat), **Inbox** with
- *   the Needs-you count, **Agents** (the spaces and agents over the page: `?tab=explorer`, so Back
+ *   the Needs-you count, **Board** (every task in its column), **Agents** (the spaces and agents over the page: `?tab=explorer`, so Back
  *   puts them away) and **Search** (the command palette, which reaches every other page).
  *
  * Choosing a space, an agent or a tab goes to its page and puts the list away.
@@ -131,7 +131,7 @@ export function CompactShell({
           </PanelBoundary>
         ) : null}
       </main>
-      {/* The desktop's activity bar, laid along the bottom where a thumb reaches: the same four
+      {/* The desktop's activity bar, laid along the bottom where a thumb reaches: the same
           destinations, with words under the icons. It takes the bottom safe area. */}
       <nav
         data-testid="mobile-tab-bar"
@@ -163,6 +163,14 @@ export function CompactShell({
               {badgeText(needs)}
             </span>
           ) : null}
+        </BarItem>
+        <BarItem
+          testId="tab-board"
+          label="Board"
+          on={pathname === '/board' && !listing}
+          onClick={() => void navigate({ to: '/board', search: {} })}
+        >
+          <SquareKanban className="size-4" aria-hidden="true" />
         </BarItem>
         <BarItem
           testId="agents-toggle"

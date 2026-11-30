@@ -1,4 +1,11 @@
-import { CircleAlert, LoaderCircle, MessageSquarePlus, Plus, Search } from 'lucide-react';
+import {
+  ChevronRight,
+  CircleAlert,
+  LoaderCircle,
+  MessageSquarePlus,
+  Plus,
+  Search
+} from 'lucide-react';
 import {
   useCallback,
   useEffect,
@@ -17,6 +24,7 @@ import { relativeAge } from '@/lib/taskState';
 import { shortcutLabel } from '@/lib/platform';
 import {
   MAINLOOP_SPACE,
+  chipLabel,
   currentAgent,
   newLabel,
   newTaskPrefill,
@@ -75,10 +83,21 @@ function ageOf(agent: AgentRow, now: number): string | undefined {
   return agent.at ? relativeAge(Math.max(0, now - Date.parse(agent.at))) : undefined;
 }
 
+/**
+ * A project's agents in the three shapes the sidebar draws them: the **primary** row (the standing
+ * supervisor), each worker that **needs** the owner as a row of its own with its reason, and every
+ * other worker as a **chip** on one compact line.
+ */
 interface Group {
   space: SpaceRow;
   rows: AgentRow[];
+  primary: AgentRow[];
+  needs: AgentRow[];
+  chips: AgentRow[];
 }
+
+/** How many chips show before the rest fold behind **+N**. */
+const CHIP_LIMIT = 6;
 
 /**
  * The column's groups: each project in the server's order, then the agents that belong to no project
@@ -86,10 +105,18 @@ interface Group {
  * any. The main thread itself is pinned above every group, so it is in none.
  */
 function groupsOf(model: AgentColumnModel): Group[] {
-  const groups = model.spaces.map((space) => ({
-    space,
-    rows: model.agents.filter((agent) => agent.space === space.id && agent.role !== 'main')
-  }));
+  const groups = model.spaces.map((space) => {
+    const rows = model.agents.filter((agent) => agent.space === space.id && agent.role !== 'main');
+    const primary = rows.filter((agent) => agent.standing);
+    const workers = rows.filter((agent) => !agent.standing);
+    return {
+      space,
+      rows,
+      primary,
+      needs: workers.filter((agent) => agent.tone === 'attention'),
+      chips: workers.filter((agent) => agent.tone !== 'attention')
+    };
+  });
   const own = groups.filter((group) => group.space.id === MAINLOOP_SPACE);
   const projects = groups.filter((group) => group.space.id !== MAINLOOP_SPACE);
   return [...projects, ...own.filter((group) => group.rows.length > 0)];
@@ -167,12 +194,28 @@ export function AgentColumn({
   const here = currentAgent(model.agents, page);
   const main = model.agents.find((agent) => agent.role === 'main');
   const groups = ready && !failed ? groupsOf(model) : [];
-  // Every row in the order drawn: the main thread, then each project's heading and its agents.
+  // Which projects have their done rows or their overflowing chips open. Not remembered: they are
+  // for looking, and fold away on a reload.
+  const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
+  const toggle = (key: string) =>
+    setOpen((prev) => {
+      const next = new Set(prev);
+      if (!next.delete(key)) next.add(key);
+      return next;
+    });
+  const chipsShown = (group: Group) =>
+    open.has(`more:${group.space.id}`) ? group.chips : group.chips.slice(0, CHIP_LIMIT);
+  const doneShown = (group: Group) => (open.has(`done:${group.space.id}`) ? group.space.done : []);
+  // Every row in the order drawn: the main thread, then each project's heading, its supervisor, the
+  // workers that need the owner, its chips, and its done rows when they are open.
   const rowIds = [
     ...(main ? [`agent:${main.id}`] : []),
     ...groups.flatMap((group) => [
       ...(group.space.id === MAINLOOP_SPACE ? [] : [`space:${group.space.id}`]),
-      ...group.rows.map((row) => `agent:${row.id}`)
+      ...[...group.primary, ...group.needs, ...chipsShown(group)].map((row) => `agent:${row.id}`),
+      ...(group.chips.length > CHIP_LIMIT ? [`more:${group.space.id}`] : []),
+      ...(group.space.done.length > 0 ? [`done:${group.space.id}`] : []),
+      ...doneShown(group).map((row) => `agent:${row.id}`)
     ])
   ];
   const [focusId, setFocusId] = useState<string | null>(null);
@@ -196,7 +239,9 @@ export function AgentColumn({
         actions: [{ label: 'Open', run: () => onOpen(spaceRow.target) }]
       };
     }
-    const agent = model.agents.find((row) => `agent:${row.id}` === id);
+    const agent = [...model.agents, ...model.spaces.flatMap((row) => row.done)].find(
+      (row) => `agent:${row.id}` === id
+    );
     if (!agent) return null;
     const ask = agent.ask;
     return {
@@ -221,9 +266,23 @@ export function AgentColumn({
   }, []);
   const menuRow = menu ? actionsFor(menu.id) : null;
 
-  const onKeyDown = (event: KeyboardEvent<HTMLButtonElement>, id: string, ask?: string) => {
+  const onKeyDown = (
+    event: KeyboardEvent<HTMLButtonElement>,
+    id: string,
+    ask?: string,
+    chip = false
+  ) => {
     const index = rowIds.indexOf(id);
     switch (event.key) {
+      case 'ArrowRight':
+        // Chips lie in a line, so the sideways keys walk it; on any other row they do nothing.
+        if (!chip) return;
+        focusRow(rowIds[index + 1]);
+        break;
+      case 'ArrowLeft':
+        if (!chip) return;
+        focusRow(rowIds[index - 1]);
+        break;
       case 'ArrowDown':
         focusRow(rowIds[index + 1]);
         break;
@@ -254,8 +313,8 @@ export function AgentColumn({
     event.stopPropagation();
   };
 
-  /** What every row button shares: the roving stop, its keys, its menu and the ref for focus. */
-  const rowButton = (id: string, target: Target, ask?: string) => ({
+  /** What every control in the column shares: the roving stop, its keys and the ref for focus. */
+  const stop = (id: string, ask?: string, chip = false) => ({
     ref: (el: HTMLButtonElement | null) => {
       if (el) buttons.current.set(id, el);
       else buttons.current.delete(id);
@@ -263,7 +322,12 @@ export function AgentColumn({
     type: 'button' as const,
     tabIndex: id === activeId ? 0 : -1,
     onFocus: () => setFocusId(id),
-    onKeyDown: (event: KeyboardEvent<HTMLButtonElement>) => onKeyDown(event, id, ask),
+    onKeyDown: (event: KeyboardEvent<HTMLButtonElement>) => onKeyDown(event, id, ask, chip)
+  });
+
+  /** A row button: a stop that opens `target` on a click and has its menu. */
+  const rowButton = (id: string, target: Target, ask?: string, chip = false) => ({
+    ...stop(id, ask, chip),
     onClick: () => onOpen(target),
     onContextMenu: (event: MouseEvent<HTMLButtonElement>) => {
       event.preventDefault();
@@ -271,7 +335,12 @@ export function AgentColumn({
     }
   });
 
-  const agentRow = (agent: AgentRow) => {
+  /**
+   * A full row: the **primary** one is the standing supervisor, which says at a glance if it needs
+   * the owner; an **urgent** one is a worker that needs the owner, set in under its supervisor with
+   * a rule in the Needs-you colour and its reason line.
+   */
+  const agentRow = (agent: AgentRow, kind: 'primary' | 'urgent' = 'primary') => {
     const id = `agent:${agent.id}`;
     const current = agent === here;
     const age = ageOf(agent, now);
@@ -282,6 +351,7 @@ export function AgentColumn({
         data-current={current ? 'true' : undefined}
         className={cn(
           'group flex items-stretch',
+          kind === 'urgent' && 'border-status-attention ml-sm border-l-2',
           current || menu?.id === id ? ROW_CURRENT : ROW_SURFACE
         )}
       >
@@ -290,7 +360,6 @@ export function AgentColumn({
           data-testid="agent-row"
           aria-current={current ? 'page' : undefined}
           title={agent.label}
-          style={agent.depth ? { paddingLeft: `${agent.depth * 20 + 8}px` } : undefined}
           className={cn(
             'gap-sm px-sm min-h-control flex min-w-0 flex-1 items-start py-1 text-left',
             FOCUS
@@ -303,7 +372,14 @@ export function AgentColumn({
           <span className="flex min-w-0 flex-1 flex-col">
             <span className="gap-sm flex min-w-0 items-baseline">
               <span className="min-w-0 flex-1 truncate font-medium">{agent.label}</span>
-              {age ? (
+              {kind === 'primary' && agent.tone === 'attention' ? (
+                <span
+                  data-testid="agent-needs"
+                  className="bg-status-attention text-background text-label shrink-0 px-1 font-semibold"
+                >
+                  Needs you
+                </span>
+              ) : age ? (
                 <span
                   data-testid="agent-age"
                   className="text-muted-foreground text-caption shrink-0 tabular-nums"
@@ -330,6 +406,123 @@ export function AgentColumn({
           </button>
         ) : null}
       </li>
+    );
+  };
+
+  /** The workers that do not need the owner, on one line: a dot and two or three words each. */
+  const chipLine = (group: Group) => {
+    const shown = chipsShown(group);
+    const hidden = group.chips.length - shown.length;
+    const moreKey = `more:${group.space.id}`;
+    return (
+      <li
+        data-testid="worker-line"
+        className="gap-xs px-sm py-xs flex flex-wrap items-center"
+        aria-label={`Workers in ${group.space.label}`}
+      >
+        {shown.map((agent) => {
+          const id = `agent:${agent.id}`;
+          const current = agent === here;
+          const state = STATUS_ICON[agent.tone].word;
+          return (
+            <button
+              key={id}
+              {...rowButton(id, agent.target, agent.ask, true)}
+              data-testid="worker-chip"
+              data-node-id={id}
+              data-tone={agent.tone}
+              aria-current={current ? 'page' : undefined}
+              aria-label={`${agent.label}, ${state}`}
+              title={[agent.label, state, agent.detail].filter(Boolean).join(' · ')}
+              className={cn(
+                'gap-xs px-xs min-h-control text-caption border-border-subtle inline-flex max-w-full items-center border',
+                current || menu?.id === id ? ROW_CURRENT : ROW_SURFACE,
+                FOCUS
+              )}
+            >
+              <StatusIcon tone={agent.tone} className="size-3" testId="agent-dot" />
+              <span aria-hidden="true" className="min-w-0 truncate">
+                {chipLabel(agent.label)}
+              </span>
+            </button>
+          );
+        })}
+        {hidden > 0 || open.has(moreKey) ? (
+          <button
+            {...stop(moreKey, undefined, true)}
+            data-testid="worker-more"
+            aria-expanded={open.has(moreKey)}
+            onClick={() => toggle(moreKey)}
+            className={cn(
+              'px-xs min-h-control text-caption text-muted-foreground hover:text-foreground inline-flex items-center',
+              FOCUS
+            )}
+          >
+            {open.has(moreKey) ? 'Fewer' : `+${hidden}`}
+          </button>
+        ) : null}
+      </li>
+    );
+  };
+
+  /** **N done**: the finished work that left the list, one quiet line that opens it. */
+  const doneLine = (group: Group) => {
+    const rows = group.space.done;
+    if (rows.length === 0) return null;
+    const key = `done:${group.space.id}`;
+    const expanded = open.has(key);
+    return (
+      <>
+        <li>
+          <button
+            {...stop(key)}
+            data-testid="done-toggle"
+            aria-expanded={expanded}
+            onClick={() => toggle(key)}
+            className={cn(
+              'gap-xs px-sm text-muted-foreground text-caption hover:text-foreground min-h-control flex w-full items-center text-left lg:min-h-6',
+              FOCUS
+            )}
+          >
+            <ChevronRight
+              aria-hidden="true"
+              className={cn('size-3 shrink-0', expanded && 'rotate-90')}
+            />
+            {rows.length} done
+          </button>
+        </li>
+        {expanded
+          ? rows.map((agent) => {
+              const id = `agent:${agent.id}`;
+              const age = ageOf(agent, now);
+              return (
+                <li
+                  key={id}
+                  data-node-id={id}
+                  className={cn('group flex items-stretch', ROW_SURFACE)}
+                >
+                  <button
+                    {...rowButton(id, agent.target, agent.ask)}
+                    data-testid="done-row"
+                    title={`${agent.label} · ${STATUS_ICON[agent.tone].word}`}
+                    className={cn(
+                      'gap-sm min-h-control pl-md pr-sm text-caption flex min-w-0 flex-1 items-center text-left',
+                      FOCUS
+                    )}
+                  >
+                    <StatusIcon tone={agent.tone} className="size-3" />
+                    <span className="text-muted-foreground min-w-0 flex-1 truncate">
+                      {agent.label}
+                    </span>
+                    {age ? (
+                      <span className="text-muted-foreground shrink-0 tabular-nums">{age}</span>
+                    ) : null}
+                  </button>
+                </li>
+              );
+            })
+          : null}
+      </>
     );
   };
 
@@ -504,9 +697,12 @@ export function AgentColumn({
             {groups.map((group) => (
               <section key={group.space.id} aria-labelledby={`agents-in-${group.space.id}`}>
                 {groupHeading(group)}
-                {group.rows.length > 0 ? (
+                {group.rows.length > 0 || group.space.done.length > 0 ? (
                   <ul aria-labelledby={`agents-in-${group.space.id}`} className="m-0 list-none p-0">
-                    {group.rows.map(agentRow)}
+                    {group.primary.map((agent) => agentRow(agent))}
+                    {group.needs.map((agent) => agentRow(agent, 'urgent'))}
+                    {group.chips.length > 0 ? chipLine(group) : null}
+                    {doneLine(group)}
                   </ul>
                 ) : null}
               </section>

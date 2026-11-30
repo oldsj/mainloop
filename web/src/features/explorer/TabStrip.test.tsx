@@ -19,7 +19,6 @@ const agent = (overrides: Partial<AgentRow> = {}): AgentRow => ({
     { to: 'task', id: 'a' },
     { to: 'session', id: 'session-a' }
   ],
-  depth: 0,
   ...overrides
 });
 
@@ -32,7 +31,8 @@ const MODEL: AgentColumnModel = {
       tone: 'muted',
       needs: 0,
       working: 0,
-      target: { to: 'chat' }
+      target: { to: 'chat' },
+      done: []
     },
     {
       id: 'project-1',
@@ -42,7 +42,8 @@ const MODEL: AgentColumnModel = {
       tone: 'active',
       needs: 0,
       working: 1,
-      target: { to: 'project', id: 'project-1' }
+      target: { to: 'project', id: 'project-1' },
+      done: []
     }
   ],
   agents: [
