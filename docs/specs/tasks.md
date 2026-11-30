@@ -212,6 +212,7 @@ uses the owner REST listener.
 | `POST /tasks/{id}/reassign`                   | Same, with explicit target profile                                                 |
 | `POST /tasks/{id}/cancel`                     | 202, durable cancellation operation; capacity retained until confirmed termination |
 | `POST /tasks/{id}/follow-up`                  | 202, a message to the task's own session; reopens a completed coordination task    |
+| `PATCH /tasks/{id}`                           | Proposed: 200, the owner [renames](#rename) the task                               |
 | `GET /task-operations/{id}`                   | Durable operation, including step and reason                                       |
 | `GET /tasks/{id}/loops`                       | The task's [loops](loops.md) with their latest firings                             |
 | `GET /main-thread/loops`                      | Main's [loops](loops.md), with or without a task, with their latest firings        |
@@ -676,6 +677,126 @@ back in the owner's views. The message id is derived from the task and its `held
 sweep that sent it but failed to clear the hold finds the message instead of sending another;
 the clear applies only while the hold is unchanged, so a hold main moved meanwhile waits for its
 new time.
+
+## Rename
+
+Status: **accepted, not implemented**. This is the contract the rename pull requests build to.
+
+A task's title is set when it is created, by whoever created it, and an agent's title is often an
+internal label ("Work items, slice 1") rather than what the task is for. The owner can rename any
+of their tasks. The title is a label for people: renaming changes nothing about the task's status,
+attempts, session, branch or pull request, and the running agent is not told.
+
+### Rename route
+
+`PATCH /tasks/{task_id}` with `TaskUpdate` → `200 TaskView`.
+
+```json
+{
+  "title": "Track James's asks as work items on the Board",
+  "expected_title": "Work items, slice 1"
+}
+```
+
+- **`title`** (required): the new title. The server trims leading and trailing white space; what
+  is left must be 1 to 200 characters with no control characters (no newline or tab: a title is
+  one line). The schema caps the raw string at 200 characters.
+- **`expected_title`** (optional): the title the owner saw when they started editing. If the
+  stored title is different, the rename is refused `409` with reason `title_conflict` and the
+  current title in the error's `title` field, so the client can show it and let the owner save
+  again on purpose. Without it, the last writer wins.
+- The body has no other fields (`additionalProperties: false`). Today only the title can change;
+  the operation is named `updateTask` so that a later field does not need a new route.
+
+Optimistic concurrency is on the title, not on `expected_version`. A task's version moves on
+every status change and every pull-request or CI observation, so a version check would refuse
+most renames of a running task for changes that have nothing to do with its title. The only
+writers of a title are the owner's own clients, and `expected_title` catches the one real race:
+two of them editing at once.
+
+Outcomes:
+
+| Case                                                            | Result                                                                |
+| --------------------------------------------------------------- | --------------------------------------------------------------------- |
+| New title, `expected_title` absent or equal to the stored title | `200` with the task view; the version goes up by one                  |
+| Trimmed title equal to the stored title (any `expected_title`)  | `200`, nothing changes: no new version, no event. A retry is safe     |
+| Empty after trimming, or holds a control character              | `422` `TaskError` reason `title_invalid`                              |
+| Over 200 characters, missing `title`, unknown field             | `422` `HTTPValidationError` (schema)                                  |
+| `expected_title` differs from the stored title                  | `409` `TaskError` reason `title_conflict`, `title` = the stored title |
+| Unknown task, or another owner's                                | `404`                                                                 |
+
+Any status may be renamed, including `completed`, `cancelled` and `failed` tasks and a standing
+supervisor, so the owner can tidy finished work too. A rename does not take the task's request
+key and records no task operation: it is not lifecycle, and the title compare makes a replay
+harmless.
+
+**Who may rename: the owner only.** The route is an owner route like the rest of `/tasks`
+(scope `owner`; the `read` and `canary` scopes cannot call it, and an unsafe method needs
+`X-Mainloop-Client` as every owner write does, see [authentication](authentication.md)). No MCP
+tool renames a task: main, supervisors and workers cannot. The fix for a poor agent title is the
+title rule in the [shared guidance](delegation.md#shared-agent-guidance), not an agent that
+renames tasks after the fact.
+
+### Rename event
+
+The rename runs in one transaction: it locks the task row, checks `expected_title`, writes
+`title`, bumps `version` and `updated_at`, and publishes `task:updated` (`task_id`, the new
+`version`, the attempt, parent and root ids, as every task change does) in the same transaction.
+The event's shape does not change. The web app already refetches the task, the task lists and
+attention on `task:updated` ([events](events.md)), so every open view shows the new title:
+the task page, the Board and the sidebar's task tree. Task links already written in chat keep the text they were written with.
+
+Side effects of the version bump, both as for any other task change:
+
+- an action sent with the old `expected_version` (cancel, retry, reassign) is refused
+  `409 stale_task_version`, and the client reads the task again;
+- the Board card's age ("from its last change") restarts.
+
+Messages Mainloop writes about the task afterwards (loop firings, hold expiry, the standing
+supervisor's child list, the closed-pull-request note) read the current title and so use the new
+one. Already-delivered messages and stored briefs keep the old one.
+
+Not changed: the Mainloop session rows of the task's attempts keep the title they were created
+with (there is no session rename), and the native session is untouched. A later attempt (retry,
+reassign) is created with the current title.
+
+### Rename in the app
+
+The task page and the Board's task cards share one rename control.
+
+- **Task page.** A **Rename** button (pencil icon, `type="button"`, accessible name
+  "Rename task") sits after the title. It turns the heading into a one-line text field holding the
+  current title, all of it selected, with **Save** and **Cancel**.
+- **Board card.** A task card has the same button (accessible name "Rename <title>") in its top
+  row, after the age. It sits above the stretched title link (`relative z-10`, as the pull-request
+  link does), so clicking it does not open the task. It shows on hover and when the card holds
+  focus, and always on a touch screen. While the field is open the title is not a link.
+- **Editing.** Enter or **Save** saves; Escape or **Cancel** closes the field with no request.
+  **Save** is disabled while the trimmed text is empty or the request is in flight. Unchanged
+  text closes the field without a request. The client sends `expected_title`, the title shown when
+  the field opened.
+- **After saving.** The field closes, the new title shows at once from the returned task view, and
+  focus goes back to the **Rename** button.
+- **Errors**, shown under the field, which stays open with the owner's text:
+  `title_conflict`: "Renamed elsewhere to “<title>”. Save again to replace it." (the next save
+  sends that title as `expected_title`); `title_invalid` or a schema `422`: "A title is one line of
+  1 to 200 characters."; anything else: the usual request-failure line.
+- Owner-action cards (Inbox rows that name no task) have no rename. With
+  [work items](work-items.md#board-in-slice-1), a task that serves an item is nested in the item's
+  card, and the nested row has no rename (its task page does); the item card's own rename edits the
+  item, through `PATCH /work-items/{id}`, not the task.
+
+The iOS app is not part of this contract; it picks up `updateTask` in its generated client and can
+add the control later.
+
+### Rename proof
+
+Server tests against scratch PostgreSQL cover each row of the outcome table, that a rename bumps
+the version and publishes exactly one `task:updated` in its transaction, that a no-op publishes
+none, and that the `read` scope is refused. Web tests cover the control on the task page and on a
+Board card: open, Enter and Escape, the disabled Save, the conflict and validation messages, and
+that clicking Rename on a card does not navigate. These are fixture and fake-backed; renaming a
+task on a deployed instance is the live check.
 
 ## Notifications and recovery
 

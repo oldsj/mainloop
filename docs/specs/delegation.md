@@ -54,6 +54,27 @@ Status: **implemented** (guidance v11, `server/internal/agentcontext`); wording 
 
 One owner item per cause: the role line of a child's brief (not the shared text above, which is the same for every role) tells it to `report` `blocked` naming the blocker with no `owner_action`. That report reaches its supervisor (and main) like any blocked report and leaves the task `blocked` / `reconciliation`, which opens no Needs-you item; the supervisor's role line tells it to answer what it can (`steer`) and, when several workers share a cause, to raise a single `owner_action` report for them all. Before this (v10), the supervisor and each worker raised its own `owner_decision` for the same root cause. It is an instruction, not enforcement: nothing stops a worker from sending an `owner_action`, and the server does not compare causes, which would need matching free text. Not measured: whether agents follow it.
 
+<a id="plain-titles"></a>**Plain titles** (accepted, not implemented). The next guidance version adds one line after
+"Task links":
+
+```text
+- Titles: name tasks, pull requests and issues by their outcome, in plain words the owner would use; never internal labels like "slice 1" or "S1".
+```
+
+It is in the shared text, not a supervisor's role line, because every role writes titles the owner
+reads: main and supervisors name tasks, workers name pull requests, main and coordination tasks
+name issues. It adds 147 bytes, which keeps the text under its bound (1,509 of 1,536 bytes at
+v11's length). The `delegate` tool's `title` property gets a matching description:
+
+```text
+What the task delivers, in plain words the owner would use (for example "Rename a task from the Board"); never an internal label like "slice 1" or "S1".
+```
+
+The version is the next one free on `main` when the change merges: work items take 12
+([work items](work-items.md#mcp)), so this is expected to be 13. Owner-created tasks are named by
+the owner; a title an agent got wrong is fixed by the owner's [rename](tasks.md#rename). Not
+measured: whether agents follow it.
+
 A change of substance to the wording bumps the version in the code and its heading; the main binding records the version it was given, so a bump reaches a running main on its next message. Not measured: whether agents follow it.
 
 Agent dotfiles ([docs/specs/agent-dotfiles.md](agent-dotfiles.md)) carry owner-level instructions and skills as native user-level files rather than rendered guidance text. Their source can be configured, each session records the commit and bundle chosen for it, and kagent lays that bundle out read-only before the agent's first turn.

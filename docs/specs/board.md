@@ -53,6 +53,12 @@ A card is a task, a worker or a supervisor:
 The title is the card's link, stretched over the whole card, so a click opens the task and the card is
 one Tab stop. The pull request link stays a link of its own.
 
+**Rename** (accepted, not implemented): a task card has a **Rename** button in its top row that
+edits the task's title in place, through `PATCH /tasks/{id}`. It sits above the card's link, so it
+does not open the task, and it is the only write a card makes. A title is not state, so this does
+not move the card. The control, its errors and its keyboard behaviour are in
+[tasks](tasks.md#rename-in-the-app).
+
 **There is no drag and drop.** State belongs to the agents and to the owner's decisions, not to the
 board: a task is in Needs you because something needs the owner, and it leaves when the owner answers
 it (from its card's task page or the Inbox). A column move would be a claim about state that the board
