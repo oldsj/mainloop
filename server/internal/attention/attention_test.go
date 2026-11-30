@@ -1058,3 +1058,21 @@ func TestPublicationClosedAttention(t *testing.T) {
 		t.Fatalf("a cancelled task needs nothing: %+v", snap)
 	}
 }
+
+// The loop that stopped for no progress opens an owner_decision item on its task; it is listed as
+// `loop:<loop id>`, counts, and links to the task.
+func TestLoopNoProgressItemIsListed(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	e.publicationTask(t, "t-watched", 3, "open")
+	e.exec(t, `INSERT INTO attention_items (id, owner_id, kind, source_kind, source_id, task_id, title, needed, href)
+		VALUES ('attn_loop_l1', $1, 'owner_decision', 'loop_no_progress', 'l1', 't-watched', 'Ship it', 'A loop stopped', '/tasks/t-watched')`, owner)
+	snap, err := e.svc.Snapshot(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if snap.Count != 1 || len(snap.Items) != 1 || snap.Items[0].Id != "loop:l1" ||
+		snap.Items[0].TaskId == nil || *snap.Items[0].TaskId != "t-watched" {
+		t.Fatalf("%+v", snap)
+	}
+}

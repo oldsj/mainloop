@@ -23,6 +23,8 @@
 //     due for review, lapsed or already in the dotfiles (docs/specs/owner-memory.md), opened,
 //     rewritten and resolved by [Service.SyncTasks] like project_memory. The same sweep first
 //     lapses the entries whose review window and grace have run out.
+//   - loop_no_progress: one owner_decision item per loop that stopped for no progress, on the task it
+//     watched (docs/specs/loops.md), opened and resolved by [Service.SyncTasks].
 //   - publication_closed: one owner_decision item per task waiting on publication whose pull
 //     request was closed without merging ('Pull request closed: cancel or retry'), keyed by task and
 //     pull request number, opened and resolved by [Service.SyncTasks] from the task's own row.
@@ -73,6 +75,7 @@ const (
 	SourceProjectMemory     = "project_memory"
 	SourceOwnerMemory       = "owner_memory"
 	SourcePublicationClosed = "publication_closed"
+	SourceLoopNoProgress    = "loop_no_progress"
 )
 
 // noticePrefix marks the queue_item_id of an input notice (a hitl_diagnostics row).
@@ -397,6 +400,11 @@ func (s *Service) item(r dbq.AttentionItem) (api.AttentionItem, bool) {
 			return out, false
 		}
 		out.Id, out.TaskId = "task:"+*r.TaskID, r.TaskID
+	case SourceLoopNoProgress:
+		if r.TaskID == nil {
+			return out, false
+		}
+		out.Id, out.TaskId = "loop:"+r.SourceID, r.TaskID
 	case SourcePublicationClosed:
 		if r.TaskID == nil {
 			return out, false
