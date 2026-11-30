@@ -36,6 +36,7 @@ posting again (see below). Setting only one of URL and topic is a startup error.
 
 - Only Needs-you items that are an approval, question or owner decision count. Problems (kind `problem`), low-priority reviews (kind `review`, such as project memory proposals) and Activity are not pushed.
 - A task blocked on an owner decision is pushed once, as its attention item, not twice.
+- A task waiting on publication whose pull request was closed without merging is pushed once, as its attention item (`Pull request closed: cancel or retry`, opening `/tasks/<id>`); a later pull request that closes is a new item and a new push.
 - Child tasks are not pushed; their root reports.
 - Items and task changes from before push was first turned on (either channel) are not sent (a
   floor is recorded the first time the sweep runs), so enabling push does not page for everything

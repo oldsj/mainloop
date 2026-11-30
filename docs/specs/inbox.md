@@ -342,5 +342,14 @@ Implemented in the Go server with scratch PostgreSQL and fake-runtime tests; no 
   on the task it watched, linking to `/tasks/<id>`: three checks in a row found the task unchanged,
   so the owner decides whether to steer, retry or cancel it. The item resolves once the task
   changes (a new version) or finishes, and is never reopened for the same loop.
+- A task `waiting` for `publication` whose pull request reads `closed` (closed without merging, so
+  nothing can merge it) opens one `owner_decision` item (`source_kind = publication_closed`, item
+  id `publication:<task id>:<pull request number>`, no `reason_code`, `needed` "Pull request
+  closed: cancel or retry") linking to `/tasks/<id>`. The attention sweep writes it from the task's
+  own row, so every client lists it, it counts toward Needs-you, and [push](push-notifications.md)
+  sends it once as any `owner_decision` item. The pull request number is part of the identity: a
+  task sent on to a new pull request resolves the item, and that pull request closing later is a
+  new item and a new push. The item also resolves when the task is cancelled or finishes. A pull
+  request merged by something other than the task's own session is not raised.
 - Both lifecycles write only on a changed need or association. Repeated unchanged sweeps create no
   duplicate rows, change no item timestamps, and publish no extra `inbox:updated` events.

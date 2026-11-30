@@ -17,14 +17,24 @@ describe('owner work', () => {
     expect(problemTotal(work)).toBe(0);
   });
 
-  it('lists a task waiting on publication whose pull request was closed, saying what to decide', () => {
-    // The superseded-PR case: the task read "Waiting · awaiting publication" and nothing listed it.
+  it('lists a task whose pull request was closed from the server item, not from the task', () => {
+    // The superseded-PR case: the server opens the item ("Pull request closed: cancel or retry")
+    // and pushes it. The task itself is not derived into Needs you, and is not listed twice.
     const closed = view(
       { id: 'closed', status: 'waiting', reason: 'publication' },
       { projection: projection({ pr_state: 'closed', pr_number: 228 }) }
     );
-    const work = ownerWork([], [closed], NOW);
-    expect(work.needsTasks.map((task) => task.task.id)).toEqual(['closed']);
+    expect(needsTotal(ownerWork([], [closed], NOW))).toBe(0);
+    const item = attentionItem(queueItem({ id: 'publication:closed:228' }), {
+      id: 'publication:closed:228',
+      task_id: 'closed',
+      kind: 'owner_decision',
+      queue_item: null,
+      needed: 'Pull request closed: cancel or retry'
+    });
+    const work = ownerWork([item], [closed], NOW);
+    expect(work.needs).toEqual([item]);
+    expect(work.needsTasks).toEqual([]);
     expect(needsTotal(work)).toBe(1);
     expect(statusLine(closed)).toBe('Pull request closed: cancel or retry');
   });

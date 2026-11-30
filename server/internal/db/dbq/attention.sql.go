@@ -501,6 +501,41 @@ func (q *Queries) OpenProjectMemoryAttention(ctx context.Context, userID string)
 	return items, nil
 }
 
+const openPublicationClosedAttention = `-- name: OpenPublicationClosedAttention :many
+INSERT INTO attention_items AS a (id, owner_id, kind, source_kind, source_id, task_id, title, needed, href)
+SELECT 'attn_prclosed_' || t.id || '_' || t.pr_number, t.owner_id, 'owner_decision', 'publication_closed',
+       t.id || ':' || t.pr_number, t.id, t.title, 'Pull request closed: cancel or retry', '/tasks/' || t.id
+FROM tasks t
+WHERE t.owner_id = $1 AND t.status = 'waiting' AND t.reason = 'publication'
+  AND t.pr_state = 'closed' AND t.pr_number IS NOT NULL
+ON CONFLICT (source_kind, source_id) DO NOTHING
+RETURNING a.id
+`
+
+// One item per task that waits on publication whose pull request was closed without merging
+// (docs/specs/inbox.md): it can never complete by itself, so only the owner can cancel it or send
+// its agent for a new pull request. The pull request's number is part of the identity, so a new
+// pull request that is closed later is a new item and a new push; the same one is never reopened.
+func (q *Queries) OpenPublicationClosedAttention(ctx context.Context, ownerID string) ([]string, error) {
+	rows, err := q.db.Query(ctx, openPublicationClosedAttention, ownerID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const openStalledTurnAttention = `-- name: OpenStalledTurnAttention :many
 INSERT INTO attention_items AS a (id, owner_id, kind, source_kind, source_id, session_id, title, needed, href, reason_code)
 SELECT 'attn_stalled_' || d.id, s.user_id, 'owner_decision', 'turn_stalled', d.id, d.session_id,
@@ -826,6 +861,38 @@ RETURNING a.id
 // negation of OpenProjectMemoryAttention's condition.
 func (q *Queries) ResolveProjectMemoryAttention(ctx context.Context, ownerID string) ([]string, error) {
 	rows, err := q.db.Query(ctx, resolveProjectMemoryAttention, ownerID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const resolvePublicationClosedAttention = `-- name: ResolvePublicationClosedAttention :many
+UPDATE attention_items a SET state = 'resolved', resolved_at = now(), updated_at = now()
+WHERE a.owner_id = $1 AND a.source_kind = 'publication_closed' AND a.state = 'open'
+  AND NOT EXISTS (
+      SELECT 1 FROM tasks t
+      WHERE t.id = a.task_id AND t.status = 'waiting' AND t.reason = 'publication'
+        AND t.pr_state = 'closed' AND t.id || ':' || t.pr_number = a.source_id)
+RETURNING a.id
+`
+
+// A closed-pull-request item resolves once the task no longer waits on that closed pull request
+// (cancelled, retried onto a new one, merged elsewhere): the negation of the open condition.
+func (q *Queries) ResolvePublicationClosedAttention(ctx context.Context, ownerID string) ([]string, error) {
+	rows, err := q.db.Query(ctx, resolvePublicationClosedAttention, ownerID)
 	if err != nil {
 		return nil, err
 	}
