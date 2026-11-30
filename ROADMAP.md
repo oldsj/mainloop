@@ -129,6 +129,15 @@ Agents in Mainloop currently receive less context than prior native-harness work
 - An explorer view shows each parent task's progress without opening it: children done, running, blocked, or waiting on the owner, and the latest report line.
 - A task page shows the plan and decision log as structured records (see [Context and continuity](#context-and-continuity) items 2–3), not free text only.
 
+### Work items: the owner's asks
+
+Status: proposed, see [docs/specs/work-items.md](docs/specs/work-items.md).
+
+- A **work item** is one tracked ask from the owner, captured from chat by the agent that receives it (main or a supervisor) without prompting, and answered with a one-line link. Follow-ups amend the open item; questions are not items. Tasks and pull requests serve items; an item's state (`open`, `done`, `dropped`, `merged`) stays separate from task lifecycle, attention and publication. "Card" stays reserved for approval requests.
+- The tier is per item, not per project or repository: an item is internal to Mainloop, or linked to one issue in an external tracker through an explicit, generic adapter (GitHub Issues, then GitLab). One repository holds both side by side. A project's tracker setting and capture default (`internal`, `issue` or `ask`) only choose the tier for new captures, and an internal item can be promoted to an issue later, one way.
+- Tracker writes (file, comment, close) follow the reconciler rule: intent row, idempotency key, remote lookup before any retry. The tracker wins on title, description and open/closed; Mainloop owns sources, links and decisions. Credentials stay server-side.
+- The Board shows items, internal and tracked in the same columns with a source marker, as its primary cards with their tasks nested, and falls back to tasks that serve no item.
+
 ### Export, not sync
 
 - Mainloop can export tasks as Markdown, one folder per task with frontmatter carrying status and links, into a git repository that external note tools may render. Export only: edits flow back through Mainloop, never by syncing files back in.
