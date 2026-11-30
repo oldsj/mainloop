@@ -80,3 +80,26 @@ func (s *Service) liveSession(ctx context.Context, sessionID string) (liveSessio
 	}
 	return liveSession{kagentSessionID: *b.KagentSessionID}, nil
 }
+
+// MainAlwaysWarm reports whether the main thread's runtime is kept awake (MAINLOOP_MAIN_ALWAYS_WARM).
+func (s *Service) MainAlwaysWarm() bool { return s.opts().MainAlwaysWarm }
+
+// WarmSession is the session the always-warm keeper holds a client on: the owner's main session,
+// when always-warm is on, it has a kagent Session and its Agent runs the SDK runner. ok is false
+// otherwise (nothing to keep warm yet); it reads only and creates nothing.
+func (s *Service) WarmSession(ctx context.Context) (sessionID string, ok bool, err error) {
+	if !s.MainAlwaysWarm() {
+		return "", false, nil
+	}
+	row, err := dbq.New(s.Pool).GetMainBinding(ctx, s.OwnerID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", false, nil
+	}
+	if err != nil {
+		return "", false, err
+	}
+	if !mainActive(row) || row.KagentSessionID == nil || *row.KagentSessionID == "" {
+		return "", false, nil
+	}
+	return row.SessionID, true, nil
+}

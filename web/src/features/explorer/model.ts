@@ -8,7 +8,12 @@ import { needsYouItems, type AttentionItem } from '@/features/inbox/model';
 import { isHeld, isIdle, statusLine, workGroup } from '@/features/home/model';
 import type { ProjectRow } from '@/features/projects/model';
 import type { ScheduleView } from '@/features/schedules/model';
-import { sessionTone, workspaceTone, type WorkspaceBadgeFields } from '@/features/sessions/model';
+import {
+  sessionTone,
+  workspaceStateWord,
+  workspaceTone,
+  type WorkspaceBadgeFields
+} from '@/features/sessions/model';
 import type { Session, TaskView } from '@/lib/contract';
 import { childrenOf, statusTone, type Tone } from '@/lib/taskState';
 import { isUnseen, type SeenState } from './seen';
@@ -322,7 +327,7 @@ export function workspaceNode(workspace: WorkspaceBadgeFields, parent: string): 
   return {
     id: `${parent}workspace:${workspace.workspace_id}`,
     label: `Workspace ${shortId(workspace.workspace_id)}`,
-    detail: workspace.observed_state.replaceAll('_', ' '),
+    detail: workspaceStateWord(workspace.observed_state),
     tone: workspaceTone(workspace.observed_state),
     target
   };

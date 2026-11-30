@@ -11,13 +11,8 @@ describe('barStatus', () => {
     expect(barStatus('unreachable', null)).toBe('unreachable');
   });
 
-  it('says asleep, not ready or idle, for a sleeping live session', () => {
-    expect(barStatus('ready', 'asleep')).toBe('asleep');
-    expect(barStatus('idle', 'asleep')).toBe('asleep');
-  });
-
   it('puts unreachable above everything the live view says', () => {
-    for (const live of ['needs you', 'working', 'ready', 'asleep'] as LiveStatus[])
+    for (const live of ['needs you', 'working', 'ready'] as LiveStatus[])
       expect(barStatus('unreachable', live)).toBe('unreachable');
   });
 
@@ -27,14 +22,8 @@ describe('barStatus', () => {
     expect(barStatus('unconfirmed', 'starting')).toBe('starting');
   });
 
-  it('never shows a failed or unconfirmed last message as ready, asleep or connecting', () => {
-    for (const live of [
-      'ready',
-      'asleep',
-      'paused',
-      'connecting…',
-      'reconnecting…'
-    ] as LiveStatus[]) {
+  it('never shows a failed or unconfirmed last message as ready or connecting', () => {
+    for (const live of ['ready', 'connecting…', 'reconnecting…'] as LiveStatus[]) {
       expect(barStatus('failed', live)).toBe('last message failed');
       expect(barStatus('unconfirmed', live)).toBe('last message unconfirmed');
     }
@@ -47,9 +36,8 @@ describe('barStatus', () => {
 
   it('otherwise says what the live channel is doing', () => {
     expect(barStatus('ready', 'ready')).toBe('ready');
-    expect(barStatus('ready', 'waking…')).toBe('waking…');
     expect(barStatus('ready', 'unavailable')).toBe('unavailable');
-    expect(barStatus(null, 'paused')).toBe('paused');
+    expect(barStatus(null, 'connecting…')).toBe('connecting…');
   });
 });
 
@@ -58,10 +46,9 @@ describe('barStatusTone', () => {
     expect(barStatusTone('needs you')).toBe('attention');
     expect(barStatusTone('last message unconfirmed')).toBe('attention');
     expect(barStatusTone('working')).toBe('active');
-    expect(barStatusTone('waking…')).toBe('active');
     expect(barStatusTone('last message failed')).toBe('bad');
     expect(barStatusTone('unreachable')).toBe('bad');
-    for (const rest of ['ready', 'idle', 'asleep', 'paused', 'reconnecting…'] as const) {
+    for (const rest of ['ready', 'idle', 'reconnecting…'] as const) {
       expect(barStatusTone(rest)).toBe('muted');
     }
   });

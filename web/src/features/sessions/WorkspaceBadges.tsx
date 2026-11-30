@@ -1,7 +1,7 @@
 import { cn } from '@/components/ui/cn';
 import { StatusBadge } from '@/components/shared/status-badge';
 import type { WorkspaceBadgeFields } from './model';
-import { publicationText, workspaceTone } from './model';
+import { publicationText, workspaceStateWord, workspaceTone } from './model';
 
 /**
  * The workspace's observed state as a status word, with the backend's detail on hover. `className`
@@ -18,7 +18,7 @@ export function WorkspaceLifecycleBadge({
   return (
     <span data-testid="workspace-lifecycle-badge" title={workspace.detail ?? `Workspace ${state}.`}>
       <StatusBadge
-        label={`WS ${state.toUpperCase()}`}
+        label={`WS ${workspaceStateWord(state).toUpperCase()}`}
         tone={workspaceTone(state)}
         className={className}
       />

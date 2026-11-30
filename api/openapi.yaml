@@ -9173,6 +9173,11 @@ components:
           title: Live
           description: Whether the session's Agent runs the Agent SDK runner, so GET /sessions/{session_id}/live serves a live WebSocket view of it.
           default: false
+        always_warm:
+          type: boolean
+          title: Always Warm
+          description: Whether Mainloop keeps this session's runtime awake itself, so it never suspends and the live view never detaches (the main thread, when MAINLOOP_MAIN_ALWAYS_WARM is set). Other sessions let kagent suspend an idle runtime and wake it on the next message.
+          default: false
         dotfiles:
           anyOf:
             - $ref: '#/components/schemas/SessionDotfiles'
@@ -9184,6 +9189,7 @@ components:
         - kind
         - agent_name
         - live
+        - always_warm
         - role
         - parent_session_id
         - topic

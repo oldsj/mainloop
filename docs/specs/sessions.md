@@ -312,10 +312,16 @@ the answer replays the call, the turn continues, and the queued message runs aft
 
 The view has one row above the transcript, with one status word. A request waiting on the owner
 reads "needs you" whether or not the view is attached. Otherwise an attached view reads "starting",
-"working" or "ready", and a detached one reads what the channel is doing: "asleep", "paused",
-"waking…", "connecting…", "reconnecting…" or "unavailable". Wake now and Resume are buttons in that
-row; there is no banner under it, and the composer's placeholder says a message wakes (or resumes)
-the session. The model and effort are not in the row: they are the session controls chip below the
+"working" or "ready", and a detached one reads what the channel is doing: "connecting…",
+"reconnecting…" or "unavailable". Sleep is not shown (James, 2026-11-30): a session whose actor is
+asleep, or that this view detached from while idle, reads "ready" like any idle session; one being
+woken for a message reads "working". There are no "Wake now" or "Resume" buttons and the composer's
+placeholder is always the normal "Message, or / for commands" ("Queue a message" while a turn runs).
+The real state stays in `data-conn` on the view (`asleep`, `paused`, `waking`, ...), in the API
+(`GET /sessions/{id}/native`: `preparation_observation.runtime_association`, `session_state`) and
+in the session details. Only a failure is shown: "unavailable" with a "Retry now" button, when the
+runner does not answer after several attaches. There is no banner under the row. The model and
+effort are not in the row: they are the session controls chip below the
 composer, beside the permission mode. On `/` the row is the
 main-thread header (see [the live main thread](chat.md)).
 
@@ -323,20 +329,38 @@ The view never wakes a sleeping session on its own (#348): an attach goes throug
 router, which wakes the actor, so a view that reconnected whenever kagent suspended the actor would
 keep it awake for as long as the page is open. Before every attach the owner did not ask for, it
 reads `GET /sessions/{id}/native`; when the runtime association says the actor is not current, the
-view shows "asleep" with a Wake now button and does not attach (an absent association is unknown
-and attaches as before). Opening the page of a sleeping session therefore does not wake it. A
-message sent from the composer while asleep, Wake now, and Retry now are owner actions: they attach
-with `wake=1` (the message is recorded and sent by Mainloop at once, which wakes the session as
-well). Asleep, the view reads
+view does not attach (an absent association is unknown and attaches as before). Opening the page of
+a sleeping session therefore does not wake it. A message sent from the composer while asleep, and
+Retry now, are owner actions: they attach with `wake=1` (the message is recorded and sent by
+Mainloop at once, which wakes the session as well), with no note and only the working status; if
+the wake fails the message shows "Not sent" with its Retry and the row shows the unavailable alert.
+Asleep, the view reads
 the native state every 10 s and attaches without waking once something else woke the session (a
 turn Mainloop sends, or an answered request that replays the call). An attached view also keeps the
 actor awake by itself: the runner counts every open client as busy (kagent's SDK runner), and kagent
 suspends the actor only once it has reported no activity for its idle period (5 minutes on prod:
 measured 2026-11-12, suspended 5 min 1 s after the view's idle detach). So the view detaches on purpose
 after 2 minutes with nothing happening (no turn running, no prompt unanswered, nothing received,
-sent or typed), or 15 s after the page is hidden, and shows "paused" with a Resume button. A paused
-view does not attach again while the actor is still awake: it waits until kagent reports it asleep
+sent or typed), or 15 s after the page is hidden. A detached view
+does not attach again while the actor is still awake: it waits until kagent reports it asleep
 and then behaves as asleep, so it attaches by itself only after something else woke the session.
+**Always warm (main thread).** With `MAINLOOP_MAIN_ALWAYS_WARM=true` (chart `config`, prod on) the
+main thread's runtime never sleeps and `GET /sessions/{id}/native` reports `always_warm: true` for
+it (false for every other session; supervisors, workers and standalone sessions keep the sleep
+behaviour above). The API process runs one keeper (`preview.Live.Keep`): it resolves the main
+session's actor (`sessions.WarmSession`, read-only) and holds one attached client on the SDK
+runner's client port, the same attach the live view makes, which the runner counts as activity, so
+kagent's quiescence never suspends the actor. The keeper only reads frames and sends a WebSocket
+ping every 25 s (it drops after 75 s without an answer); it sends no message, stop or answer, and
+Mainloop's delivery ledger stays the only writer, so there is no second session owner and nothing is
+replayed. When the actor is down (a worker restart, a crash, a replaced session) the keeper's
+attach wakes it through the router and holds again, retrying with backoff from 2 s to 1 min; it
+restarts nothing. Because the keeper wakes it, a restart of the API pod shows only as a short
+reattach (the actor's own 5-minute quiescence delay outlasts it). A main on a Harness that is not
+live (Codex, not in `MAINLOOP_LIVE_AGENTS`) has no runner to hold, so the keeper idles. The web view
+of an `always_warm` session never detaches (neither idle nor hidden), and an actor found down is
+attached with wake at once instead of waiting for the owner. Measured cost: see the pull request.
+
 A permission prompt the runner holds live is lost if the session sleeps, so the view does not
 detach while one is unanswered, hidden or not (the phone dropping the socket still can). A drop while the session is awake
 re-attaches with backoff (at least 1.5 s after an attached socket drops, so a suspend can show first)
@@ -477,7 +501,7 @@ Labels: **implemented** means built in `web/` and covered by component or route 
 - **Implemented:** after any session action, the page re-reads the session, its native state and attention before it shows the result. A `409` therefore shows the current state.
 - **Implemented:** the turn recovery panel in every chat (main thread and session chat). While a turn is in flight it shows for a stalled turn (how long it has been quiet, with **stop**, and **restart session** when the session is `restartable`), and for a restartable session whose last stop failed (it says the turn could not be stopped and offers **restart session**). The in-app confirmation (never `window.confirm`) says the native context is lost, the open turn ends as failed and is not sent again, and the next message starts a new native session with the recent conversation. One request id is kept per restart until it succeeds, so a retry after a lost reply or a `502` continues the same restart. Tested with MSW only.
 - **Implemented:** while the session page first loads, placeholder rows with a row's height sit under the loading text. The text is what a screen reader announces; the placeholders are hidden from it.
-- **Wording:** the identity strip's live word is the agent's own state, shown verbatim. It shows `live` when the agent is ready, otherwise whatever state string the agent reports (for example `busy` or `suspended`, and any other word it sends), or `unknown` when there is no state yet. A failed or unconfirmed last delivery takes priority and shows as `last message failed` or `last message unconfirmed`, so it never reads `live`. A cancelled session shows `cancelled` the same way, even when the agent still reports ready. When the backend cannot be reached the word is `unreachable`, which the page adds itself; an agent never reports it.
+- **Wording:** the identity strip's live word is the agent's own state, shown verbatim. It shows `live` when the agent is ready or suspended (sleep is not shown; the raw state is in the strip's session field), otherwise whatever state string the agent reports (for example `busy`, and any other word it sends), or `unknown` when there is no state yet. A failed or unconfirmed last delivery takes priority and shows as `last message failed` or `last message unconfirmed`, so it never reads `live`. A cancelled session shows `cancelled` the same way, even when the agent still reports ready. When the backend cannot be reached the word is `unreachable`, which the page adds itself; an agent never reports it.
 - **Implemented:** the session chat in the page's chat slot (`SessionChatSlot`). It shows the session's own conversation, with the same timeline, delivery notices, retry and composer as the main thread. It reads `GET /sessions/{id}/native` and `GET /sessions/{id}/conversation`, and sends to `POST /sessions/{id}/message`. Its unsent draft is kept for that session only. While a turn is in flight the header shows the turn's state and a **stop** button. A cancelled session's header reads `cancelled`, never the agent's own `ready`, and the **stop** button is hidden when the native state is unknown or malformed. Its pending requests show as cards at the end of the conversation (below); it does not show the topic index.
 - **Implemented:** a closed session (archived, failed or cancelled) locks its chat composer and says why in the chat panel: "This session is archived, so it takes no new messages.", or the same for failed or cancelled. **Stop** is hidden there too. Completed standalone and adopted scheduled sessions stay open. In the Go server, a stopped task-owned session rejects sends under the permanent fence above even when its activity status is completed. The chat takes the rest of the page below its header. Its message list scrolls inside it, and the composer stays at the bottom edge, visible without scrolling at phone width (390×844). The chat has no fixed share of the viewport, so a soft keyboard that shrinks the page shrinks the list, not the composer's position. The page follows its container, so the bottom tab bar and an offline banner that appears later stay clear of the composer; the visible viewport only caps it, for the keyboard. Pending request cards sit at the end of the conversation and scroll with it, so the chat slot has one scroll, and the chat panel keeps a floor for its composer.
 - **Unreachable:** the page recovers in two ways. When the connection comes back, the shared live-updates module (`web/src/shell/LiveUpdates.tsx`) refetches open queries without a click. The state also offers a manual **Try again** button.

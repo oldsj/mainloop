@@ -3549,6 +3549,12 @@ export interface components {
        * @default false
        */
       live: boolean;
+      /**
+       * Always Warm
+       * @description Whether Mainloop keeps this session's runtime awake itself, so it never suspends and the live view never detaches (the main thread, when MAINLOOP_MAIN_ALWAYS_WARM is set). Other sessions let kagent suspend an idle runtime and wake it on the next message.
+       * @default false
+       */
+      always_warm: boolean;
       /** @description The agent dotfiles chosen for the session's newest native Session. Absent or null when none were recorded (a Session created before Mainloop recorded them, or a server with no GitHub App). */
       dotfiles?: components['schemas']['SessionDotfiles'] | null;
     };

@@ -58,6 +58,7 @@ export function native(overrides: Partial<NativeFixture> = {}): NativeFixture {
     restartable: false,
     deliveries: [],
     live: false,
+    always_warm: false,
     note: null,
     ...overrides
   };

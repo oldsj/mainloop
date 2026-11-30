@@ -18,6 +18,7 @@ import {
   sessionTone,
   stopNotice,
   visibleSessions,
+  workspaceStateWord,
   workspaceTone
 } from './model';
 
@@ -223,12 +224,23 @@ describe('liveWord', () => {
     );
   });
 
-  it('shows live for ready, and any other agent state as it is', () => {
+  it('shows live for ready and for suspended, and any other agent state as it is', () => {
     expect(liveWord({ native: native({ session_state: 'ready' }), offline: false })).toBe('live');
+    // Sleep is not shown; the raw state is in the identity strip's session field.
     expect(liveWord({ native: native({ session_state: 'suspended' }), offline: false })).toBe(
-      'suspended'
+      'live'
     );
     expect(liveWord({ native: native({ session_state: 'busy' }), offline: false })).toBe('busy');
+  });
+});
+
+describe('workspaceStateWord', () => {
+  it('does not show sleep: suspended reads ready and resuming reads starting', () => {
+    expect(workspaceStateWord('running')).toBe('running');
+    expect(workspaceStateWord('suspended')).toBe('ready');
+    expect(workspaceStateWord('suspending')).toBe('ready');
+    expect(workspaceStateWord('resuming')).toBe('starting');
+    expect(workspaceStateWord('failed')).toBe('failed');
   });
 });
 
@@ -271,6 +283,7 @@ describe('workspace helpers', () => {
     // Up or asleep is at rest; in motion is working; a failure needs the owner.
     expect(workspaceTone('running')).toBe('muted');
     expect(workspaceTone('suspended')).toBe('muted');
+    expect(workspaceTone('suspending')).toBe('muted');
     expect(workspaceTone('resuming')).toBe('active');
     expect(workspaceTone('failed')).toBe('bad');
   });

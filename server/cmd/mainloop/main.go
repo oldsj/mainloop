@@ -356,6 +356,10 @@ func serveAPI(ctx context.Context, cfg *config.Config, log *slog.Logger) error {
 	g.Go(func() error { return notifier.Run(gctx) })
 	g.Go(func() error { return source.Run(gctx) })
 	g.Go(func() error { return runner.Run(gctx) })
+	if cfg.Sessions.MainAlwaysWarm {
+		// The main thread never sleeps (docs/specs/sessions.md, "Always warm").
+		g.Go(func() error { liveRelay.Keep(gctx, svc); return nil })
+	}
 	g.Go(func() error { return httpx.Serve(gctx, log, "api", cfg.ListenAddr(), handler) })
 	if addr := cfg.MetricsListenAddr(); addr != "" {
 		// Only serve-api serves metrics: the processes share a pod, and the values come from the

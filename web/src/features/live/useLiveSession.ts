@@ -62,6 +62,12 @@ export interface LiveDeps {
   /** Whether the session's actor runs: true, false (asleep), or null when kagent does not say. */
   awake: (sessionId: string) => Promise<boolean | null>;
   /**
+   * Whether Mainloop keeps the session's runtime awake itself (the main thread's `always_warm`
+   * setting). The view then never detaches to let it sleep, and attaches whenever it is not
+   * attached, waking the runtime if it is down. Absent or false: the view lets the session sleep.
+   */
+  alwaysWarm?: (sessionId: string) => Promise<boolean>;
+  /**
    * Mainloop's record of the session, which survives the actor sleeping: the last turns of its
    * transcript, messages and tool calls, with the turns not copied yet read through kagent.
    */
@@ -98,6 +104,16 @@ export const liveDeps: LiveDeps = {
       return typeof active === 'boolean' ? active : null;
     } catch {
       return null;
+    }
+  },
+  alwaysWarm: async (sessionId) => {
+    try {
+      const { data } = await fetchClient.GET('/sessions/{session_id}/native', {
+        params: { path: { session_id: sessionId } }
+      });
+      return data?.always_warm === true;
+    } catch {
+      return false;
     }
   },
   history: async (sessionId) => {
@@ -260,6 +276,13 @@ export function useLiveSession(sessionId: string, deps: LiveDeps = liveDeps): Li
     let armed = true;
     // The socket being closed is one the view detached on purpose.
     let detaching: WebSocket | null = null;
+    // Mainloop keeps this session's runtime awake (the main thread): the view never detaches to let
+    // it sleep, and a runtime found down is woken at once, which is recovery rather than a
+    // sleeping session the owner has to nudge.
+    let warm = false;
+    const warmRead = (deps.alwaysWarm?.(sessionId) ?? Promise.resolve(false))
+      .catch(() => false)
+      .then((w) => (warm = w));
     model.current = new LiveModel();
 
     const loadHistory = () => {
@@ -305,7 +328,7 @@ export function useLiveSession(sessionId: string, deps: LiveDeps = liveDeps): Li
     const arm = () => {
       clearTimeout(idle);
       const sock = ws.current;
-      if (closed || !sock || sock.readyState !== WebSocket.OPEN) return;
+      if (closed || warm || !sock || sock.readyState !== WebSocket.OPEN) return;
       idle = setTimeout(
         () => {
           if (closed || ws.current !== sock) return;
@@ -391,13 +414,13 @@ export function useLiveSession(sessionId: string, deps: LiveDeps = liveDeps): Li
         connect(true);
         return;
       }
-      void deps.awake(sessionId).then((awake) => {
+      void Promise.all([deps.awake(sessionId), warmRead]).then(([awake]) => {
         if (closed || wanted) {
           if (wanted) connect(true);
           return;
         }
-        if (awake === false) sleep();
-        else connect(false);
+        if (awake === false && !warm) sleep();
+        else connect(awake === false);
       });
     };
 
@@ -450,11 +473,7 @@ export function useLiveSession(sessionId: string, deps: LiveDeps = liveDeps): Li
         bump.current();
         return true;
       }
-      model.current.note(
-        asleepNow.current
-          ? 'The session is asleep; send a message or wake it first.'
-          : 'Not connected; not sent.'
-      );
+      model.current.note('Not connected; not sent.');
       flush();
       return false;
     },
@@ -487,10 +506,9 @@ export function useLiveSession(sessionId: string, deps: LiveDeps = liveDeps): Li
     (text: string, images?: PendingImage[]) => {
       const mid = crypto.randomUUID();
       model.current.sending(mid, text, images?.length);
-      if (asleepNow.current) {
-        model.current.note('Waking the session; your message is recorded and goes when it is up.');
-        wakeNow.current();
-      }
+      // A sleeping session wakes without ceremony: the message shows, the status reads working, and
+      // a wake that fails shows as the unavailable alert with a retry.
+      if (asleepNow.current) wakeNow.current();
       bump.current();
       flush();
       // Detached, the view attaches first (the wake above), so the turn is seen from its first

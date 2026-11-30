@@ -1,30 +1,21 @@
-import { CirclePause, CloudOff, LoaderCircle, Moon, type LucideIcon } from 'lucide-react';
+import { CloudOff, LoaderCircle, type LucideIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { STATUS_ICON } from '@/components/shared/status-icon';
 import { cn } from '@/components/ui/cn';
 import { barStatusTone, type BarStatus } from '@/lib/barStatus';
 
 /**
- * Where a status has a shape of its own, it takes it over its tone's: asleep is a moon, paused a
- * pause, unreachable a cloud struck through, and still connecting the working ring in the idle
- * colour.
+ * Where a status has a shape of its own, it takes it over its tone's: unreachable is a cloud struck
+ * through, and still connecting the working ring in the idle colour.
  */
 const OWN_ICON: Partial<Record<BarStatus, LucideIcon>> = {
-  asleep: Moon,
-  paused: CirclePause,
   unreachable: CloudOff,
   'connecting…': LoaderCircle,
   'reconnecting…': LoaderCircle
 };
 
 /** A status that is moving: its ring turns, slowly, unless the owner asked for less motion. */
-const TURNING = new Set<BarStatus>([
-  'working',
-  'starting',
-  'waking…',
-  'connecting…',
-  'reconnecting…'
-]);
+const TURNING = new Set<BarStatus>(['working', 'starting', 'connecting…', 'reconnecting…']);
 
 /**
  * The status as a chip: its icon and its word, the word capitalised and in the status colour when
