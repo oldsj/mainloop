@@ -144,7 +144,7 @@ scope. Spec: [privileged actions](specs/privileged-actions.md), `command.exec` c
 the kubectl proxy's data namespaces. Issuer: the supervisor. Waits on the owner for one card.
 Needs row 13 passed and `executor.toolbox.clusterReach` on.
 
-The target is a database the owner names (see [open decisions](#open-decisions)); below it is
+The target is a database the owner names (see [decisions](#decisions)); below it is
 `<ns>`, pod `<pg-pod>`, database `<db>`. It must not be `mainloop` or a namespace in
 `executor.dataNamespaces`.
 
@@ -197,7 +197,7 @@ API, never the home network (`lan:<host>` is not built). The ops agent's fixed-p
 needs no Mainloop change, and each run is one approval card showing the exact command.
 
 The host is one the owner names from `executor.ssh.hosts` and that has `ping`, a resolver tool and
-`curl` (see [open decisions](#open-decisions)). The targets are the owner's choice; below,
+`curl` (see [decisions](#decisions)). The targets are the owner's choice; below,
 `<lan-ip>` is another home-network host, `<lan-name>` a local DNS name and `<lan-url>` a local web
 service.
 
@@ -242,7 +242,7 @@ token from 1Password as a run secret, sent only to `api.github.com`.
 
 The repository is `oldsj/mainloop-proof-<YYYYMMDD>`, private. `<item>/<field>` is the 1Password
 item in the `kubernetes` vault that holds a token allowed to create and delete repositories (see
-[open decisions](#open-decisions)).
+[decisions](#decisions)).
 
 1. **Create.** `command.exec` with `request_id: proof-3-create`, `reach: internet`,
    `secrets: [{ref: "op://kubernetes/<item>/<field>", name: gh}]`, `hosts: [api.github.com]`:
@@ -358,22 +358,24 @@ order; each pull request merges on green alone.
 4. **Not planned: `lan:<host>` reach for the toolbox.** Row 23 runs its diagnostics on a LAN host
    instead. Revisit only if a needed tool exists nowhere on the allowlisted hosts.
 
-## Open decisions
+## Decisions
 
-For the owner; each has a recommendation.
+Decided on 2026-11-30:
 
 - **Who issues the requests.** A `[proof]` child cannot request privileged actions or schedules.
-  Recommended: the supervisor that dispatches the proofs issues them (it must be a coordinating
-  supervisor on a locked-auto Agent); main issues row 14's schedules. Otherwise main issues all.
-- **Row 24's database.** Recommended: the dev instance's Postgres in `mainloop-dev`, read-only,
-  if it is not in `executor.dataNamespaces`; otherwise another in-cluster database the owner names.
-- **Row 23's host.** Recommended: the router, if it has `ping`, `nslookup` and `curl`; else the
-  NAS.
+  The supervisor that dispatches the proofs issues rows 13, 23, 24 and 3; main issues row 14's
+  schedules. If the supervisor's Agent is not in `MAINLOOP_LOCKED_AUTO_AGENTS`, main issues them.
+- **Row 24's database.** The dev instance's Postgres in `mainloop-dev`, read-only, provided it is
+  not in `executor.dataNamespaces`.
+- **Row 23's host.** The router, if it has `ping`, `nslookup` and `curl`; else the NAS.
+- **Row 3's project row.** Run row 3 now and accept the leftover project row until the
+  project-removal fix lands.
+
+Still open, for the owner:
+
 - **Row 3's GitHub token.** A token that can create and delete repositories under `oldsj`, in the
   `kubernetes` vault and not on the guard list. Recommended: a fine-grained token with
   Administration write on all repositories, used only for this, deleted afterwards.
-- **Row 3's project row.** Recommended: run row 3 now and accept the leftover project row until
-  the project-removal fix lands.
 
 ## Results
 
