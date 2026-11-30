@@ -6,6 +6,7 @@ import { session } from '@/features/sessions/test/fixtures';
 import { attempt, NOW, projection, view } from '@/test/fixtures/tasks';
 import {
   buildAgentColumn,
+  chipLabel,
   currentAgent,
   MAINLOOP_SPACE,
   newTaskPrefill,
@@ -188,7 +189,7 @@ describe('agents', () => {
     ]);
   });
 
-  it('calls a coordination task a supervisor and lists the tasks it directs under it', () => {
+  it('calls a coordination task a supervisor, and lists the tasks it directs after it, flat', () => {
     // Given a coordination task with two code tasks, one of them created before it was listed
     const tasks = [
       running('other', { created_at: at(90) }),
@@ -199,30 +200,96 @@ describe('agents', () => {
 
     const { agents } = buildAgentColumn(source({ tasks }));
 
-    expect(agents.map((agent) => [agent.id, agent.role, agent.depth])).toEqual([
-      ['main', 'main', 0],
-      ['task:other', 'worker', 0],
-      ['task:lead', 'supervisor', 0],
-      ['task:child-1', 'worker', 1],
-      ['task:child-2', 'worker', 1]
+    expect(agents.map((agent) => [agent.id, agent.role])).toEqual([
+      ['main', 'main'],
+      ['task:other', 'worker'],
+      ['task:lead', 'supervisor'],
+      ['task:child-1', 'worker'],
+      ['task:child-2', 'worker']
     ]);
     expect(agents[2]?.detail).toBe('Supervisor · 0/2 done · 2 running');
   });
 
-  it('leaves out a finished task the owner has looked at, and keeps one they have not', () => {
-    // Given two completed tasks, and a record that the owner opened only the first
+  it('lists a task that just completed or was cancelled until it is looked at or ten minutes pass', () => {
+    // Given the owner's record, and tasks that finished 5 and 15 minutes ago
     const seen = { since: NOW - 60 * 60_000, seen: { looked: NOW } };
     const tasks = [
       view({ id: 'looked', status: 'completed', updated_at: at(5) }),
       view({ id: 'fresh', status: 'completed', updated_at: at(5) }),
-      view({ id: 'cancelled', status: 'cancelled', updated_at: at(5) })
+      view({ id: 'cancelled', status: 'cancelled', updated_at: at(5) }),
+      view({ id: 'stale', status: 'completed', updated_at: at(15) })
     ];
 
     const { agents } = buildAgentColumn(source({ tasks, seen }));
 
-    // Then only the unseen one is an agent, with the teal dot
-    expect(agents.map((agent) => agent.id)).toEqual(['main', 'task:fresh']);
+    // Then only the unseen ones inside the grace period take a row
+    expect(agents.map((agent) => agent.id)).toEqual(['main', 'task:fresh', 'task:cancelled']);
     expect(agents[1]?.tone).toBe('unseen');
+  });
+
+  it('keeps the finished work that left the list behind its project, newest first', () => {
+    // Given a project with a worker still going, and three tasks that finished before the grace period
+    const seen = { since: NOW - 7 * 24 * 60 * 60_000, seen: {} };
+    const tasks = [
+      running('live', { project_id: 'project-1' }),
+      view({ id: 'old-1', project_id: 'project-1', status: 'completed', updated_at: at(60) }),
+      view({ id: 'old-2', project_id: 'project-1', status: 'cancelled', updated_at: at(30) }),
+      view({
+        id: 'old-sup',
+        project_id: 'project-1',
+        mode: 'coordination',
+        status: 'completed',
+        updated_at: at(2880)
+      }),
+      view({ id: 'elsewhere', project_id: 'project-2', status: 'completed', updated_at: at(60) })
+    ];
+
+    const { agents, spaces } = buildAgentColumn(source({ tasks, seen }));
+
+    // Then none of them is a row; they are the project's done, with a check, a ring and a check
+    expect(agents.map((agent) => agent.id)).toEqual(['main', 'task:live']);
+    const widgets = spaces.find((space) => space.id === 'project-1')!;
+    expect(widgets.done.map((agent) => [agent.id, agent.tone])).toEqual([
+      ['task:old-2', 'muted'],
+      ['task:old-1', 'ok'],
+      ['task:old-sup', 'ok']
+    ]);
+    expect(spaces.find((space) => space.id === 'project-2')!.done.map((a) => a.id)).toEqual([
+      'task:elsewhere'
+    ]);
+    // And they neither count as work nor make the space busy
+    expect(widgets).toMatchObject({ detail: '1 working', working: 1 });
+  });
+
+  it('keeps no more than twenty done, and never lists a standing supervisor there', () => {
+    const tasks = Array.from({ length: 25 }, (_, i) =>
+      view({ id: `d${i}`, project_id: 'project-1', status: 'completed', updated_at: at(60 + i) })
+    );
+
+    const { spaces } = buildAgentColumn(source({ tasks }));
+
+    expect(spaces[1]?.done).toHaveLength(20);
+    expect(spaces[1]?.done[0]?.id).toBe('task:d0');
+  });
+
+  it('leaves a failed task the owner can do nothing about out of the list, in done', () => {
+    const tasks = [
+      view(
+        { id: 'dead', project_id: 'project-1', status: 'failed', updated_at: at(60) },
+        {
+          actions: {
+            retry: { available: false, reason: 'handoff_unavailable' },
+            reassign: { available: false, reason: 'handoff_unavailable' },
+            cancel: { available: false, reason: 'handoff_unavailable' }
+          }
+        }
+      )
+    ];
+
+    const { agents, spaces } = buildAgentColumn(source({ tasks }));
+
+    expect(agents.map((agent) => agent.id)).toEqual(['main']);
+    expect(spaces[1]?.done.map((agent) => [agent.id, agent.tone])).toEqual([['task:dead', 'bad']]);
   });
 
   it('keeps a finished task listed while its page, or its session’s, is the one showing', () => {
@@ -315,6 +382,19 @@ describe('agents', () => {
   });
 });
 
+describe('chipLabel', () => {
+  it('keeps two or three words of a title, and drops a leading tag', () => {
+    expect(chipLabel('Pick a queue backend for the intents')).toBe('Pick a queue');
+    expect(chipLabel('[proof gap-audit] fetch + review + card')).toBe('fetch + review');
+    expect(chipLabel('[only a tag]')).toBe('[only a tag]');
+    expect(chipLabel('  ')).toBe('Untitled');
+  });
+
+  it('cuts a word that is too long', () => {
+    expect(chipLabel('internationalisation-of-everything')).toBe('internationalisatio…');
+  });
+});
+
 describe('a project’s standing supervisor', () => {
   const supervisor = (rest: Parameters<typeof view>[0] = {}) =>
     view(
@@ -344,7 +424,7 @@ describe('a project’s standing supervisor', () => {
       label: 'Supervisor',
       role: 'supervisor',
       standing: true,
-      detail: 'Idle',
+      detail: '1 working',
       tone: 'muted',
       problem: false,
       target: { to: 'session', id: 'session-sup' }
@@ -369,11 +449,12 @@ describe('a project’s standing supervisor', () => {
 
     const { agents } = buildAgentColumn(source({ tasks }));
 
-    expect(agents.slice(1).map((agent) => [agent.id, agent.depth, agent.tone])).toEqual([
-      ['task:sup', 0, 'active'],
-      ['task:worker', 1, 'active']
+    expect(agents.slice(1).map((agent) => [agent.id, agent.tone])).toEqual([
+      ['task:sup', 'active'],
+      ['task:worker', 'active']
     ]);
-    expect(agents[1]?.detail).toBe('0/1 done · 1 running');
+    // Its one line says how many workers are going, not the whole history of what it directed
+    expect(agents[1]?.detail).toBe('1 working');
   });
 
   it('is the space’s first tab, and the project page is a tab only while it shows', () => {

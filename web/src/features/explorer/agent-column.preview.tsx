@@ -10,6 +10,7 @@ const space = (row: Partial<SpaceRow> & Pick<SpaceRow, 'id' | 'label'>): SpaceRo
   needs: 0,
   working: 0,
   target: { to: 'project', id: row.id },
+  done: [],
   ...row
 });
 
@@ -23,7 +24,6 @@ const agent = (row: Partial<AgentRow> & Pick<AgentRow, 'id' | 'label'>): AgentRo
   target: { to: 'task', id: row.id },
   pages: [{ to: 'task', id: row.id }],
   ask: `About task ${row.label}: `,
-  depth: 0,
   ...row
 });
 
@@ -31,7 +31,17 @@ const agent = (row: Partial<AgentRow> & Pick<AgentRow, 'id' | 'label'>): AgentRo
 const MODEL: AgentColumnModel = {
   spaces: [
     space({ id: MAINLOOP_SPACE, label: 'main', target: { to: 'chat' } }),
-    space({ id: 'widgets', label: 'widgets', title: 'acme/widgets', needs: 2, working: 2 }),
+    space({
+      id: 'widgets',
+      label: 'widgets',
+      title: 'acme/widgets',
+      needs: 1,
+      working: 3,
+      done: [
+        agent({ id: 'x1', space: 'widgets', label: 'Ship docs', tone: 'ok', at: ago(40) }),
+        agent({ id: 'x2', space: 'widgets', label: 'Old cleanup', tone: 'muted', at: ago(2880) })
+      ]
+    }),
     space({ id: 'infra', label: 'infra', title: 'acme/infra', working: 1 }),
     space({ id: 'docs', label: 'a-project-with-a-rather-long-name', title: 'acme/docs' })
   ],
@@ -48,7 +58,15 @@ const MODEL: AgentColumnModel = {
       pages: [{ to: 'chat' }],
       ask: undefined
     }),
-    agent({ id: 'a', label: 'Pick a queue backend', detail: 'Running tests', at: ago(2) }),
+    agent({
+      id: 'sup-w',
+      label: 'Supervisor',
+      role: 'supervisor',
+      standing: true,
+      tone: 'active',
+      detail: '3 working',
+      at: ago(1)
+    }),
     agent({
       id: 'b',
       label: 'Pick a region for the cache',
@@ -56,6 +74,7 @@ const MODEL: AgentColumnModel = {
       tone: 'attention',
       at: ago(4)
     }),
+    agent({ id: 'a', label: 'Pick a queue backend', detail: 'Running tests', at: ago(2) }),
     agent({
       id: 'c',
       label: 'Fix the flaky upload test',
@@ -78,7 +97,7 @@ const MODEL: AgentColumnModel = {
       role: 'supervisor',
       standing: true,
       tone: 'muted',
-      detail: '1/2 done · 1 running',
+      detail: 'Idle',
       at: ago(2880)
     }),
     agent({
@@ -87,8 +106,7 @@ const MODEL: AgentColumnModel = {
       spaceLabel: 'infra',
       label: 'Rotate the registry token',
       detail: 'Waiting for the rollout',
-      at: ago(5),
-      depth: 1
+      at: ago(5)
     }),
     agent({
       id: 'g',
@@ -111,7 +129,7 @@ const MODEL: AgentColumnModel = {
       pages: [{ to: 'session', id: 's' }]
     })
   ],
-  main: { needs: 3, working: 3 }
+  main: { needs: 2, working: 4 }
 };
 
 function Column({

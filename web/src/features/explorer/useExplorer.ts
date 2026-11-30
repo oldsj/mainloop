@@ -4,7 +4,7 @@
  * the phone's list, so the page or the composer shows in its place.
  */
 import { useLocation, useNavigate } from '@tanstack/react-router';
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { attentionItems } from '@/features/inbox/model';
 import { needsTotal, ownerWork, problemTotal } from '@/features/inbox/ownerWork';
 import { useAttention } from '@/features/inbox/queries';
@@ -128,7 +128,15 @@ export function useAgentColumn(): AgentColumnState {
     select: (location) => targetOfLocation(location.pathname, location.search),
     structuralSharing: true
   });
-  const model = useMemo(() => buildAgentColumn(source, page), [source, page]);
+  // The list is built at a moment: a task that finished leaves it once its grace period is over, so
+  // it is built again each minute, not only when a read changes it.
+  const [minute, setMinute] = useState(0);
+  useEffect(() => {
+    const timer = setInterval(() => setMinute((n) => n + 1), 60_000);
+    return () => clearInterval(timer);
+  }, []);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const model = useMemo(() => buildAgentColumn(source, page), [source, page, minute]);
   const space = useMemo(() => spaceOfPage(page, source), [page, source]);
   return { model, page, space };
 }
