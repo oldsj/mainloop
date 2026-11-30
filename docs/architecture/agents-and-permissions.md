@@ -69,11 +69,11 @@ Mainloop picks an Agent by role. The settings and their defaults are in
 
 In production (infrastructure repository, `k8s/apps/kagent/base/`):
 
-- The main harnesses run on gVisor with 2 CPU and 2 GiB and `sessionIdleTTL: 0s` (never expire).
-- The workspace harnesses run on microVMs with 3 CPU and 4 GiB, `sessionIdleTTL: 0s`, and
-  `git.origins: [github.com]` with read and push proxy origins pointing at Mainloop's
-  `mainloop-git-read` and `mainloop-git-push` Services.
-- The coordination child harnesses run on microVMs with 2 CPU and 2 GiB and the default idle TTL.
+- The main harnesses run on gVisor and the workspace and coordination harnesses on microVMs.
+  Main and workspace harnesses set `sessionIdleTTL: 0s` (never expire). CPU and memory are
+  deployment values that change; they are not repeated here.
+- The workspace harnesses set `git.origins: [github.com]` with read and push proxy origins
+  pointing at Mainloop's `mainloop-git-read` and `mainloop-git-push` Services.
 - The Claude harnesses set `KAGENT_CLAUDE_DRIVER=sdk`: one long-lived Agent SDK session per
   kagent Session, which is what makes steering and the live view possible.
 - Every Mainloop Agent has the `package-registries` egress policy (npm, PyPI, the Go proxy).
@@ -150,8 +150,8 @@ flowchart LR
 ```
 
 - `renovate-steward` can merge Renovate pull requests. Its `merge_pr` tool refuses in shadow mode
-  (`STEWARD_SHADOW=true`, the current setting: it comments decisions and never merges), when checks
-  are not green, while another merge is being watched or merging is paused, when a stateful app has
+  (`STEWARD_SHADOW=true`: it comments decisions and never merges; whether a deployment runs in
+  shadow mode is its own setting), when checks are not green, while another merge is being watched or merging is paused, when a stateful app has
   no recent backup, and on never-merge paths (the router, Talos, Argo CD, Cilium, cert-manager,
   gateways and similar). A merge is pinned to the head commit and reverted if the app goes unhealthy.
 - `alert-triage` is read-only: alerts, logs, metrics and notes. It proposes fixes and makes none.
@@ -241,15 +241,15 @@ thread has no `report` tool; it asks you in chat. See [delegation](../specs/dele
 
 ```mermaid
 flowchart LR
-  pr["PR merged<br/>to main"] --> img["images.yml<br/>backend + frontend images<br/>(linux/arm64, ghcr.io)"]
+  pr["PR merged<br/>to main"] --> img["images.yml<br/>backend + frontend images<br/>(amd64 and arm64, ghcr.io)"]
   img --> chart["chart job<br/>oci://ghcr.io/oldsj/charts/mainloop<br/>0.1.N, digests pinned"]
   chart --> ren["Renovate<br/>bumps targetRevision<br/>in the infrastructure repo<br/>(automerge, no PR)"]
   ren --> argo["Argo CD<br/>Application mainloop<br/>auto-sync"]
   argo --> prod["namespace mainloop"]
 ```
 
-Each push to `main` publishes both images, tagged with the short commit SHA, then a chart version
-that pins their digests. In the infrastructure repository, Renovate moves the `mainloop`
+Each push to `main` that changes more than docs, Markdown or `ios/` publishes both images, tagged
+with the short commit SHA, then a chart version that pins their digests. In the infrastructure repository, Renovate moves the `mainloop`
 Application's chart `targetRevision` and commits straight to `main` without a pull request, and
 Argo CD syncs it. Rolling back is pinning the previous chart version. See
 [production rollout](../production-rollout.md).

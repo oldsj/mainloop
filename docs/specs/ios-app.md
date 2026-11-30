@@ -5,8 +5,9 @@ to build it.
 
 ## Implemented
 
-Built and tested as far as CI reaches (see [Not proven](#not-proven)); nothing here has run on a
-phone yet.
+Built and tested as far as CI reaches (see [Not proven](#not-proven)). A TestFlight build has been
+installed on a phone and reached pairing, which failed on fractional-second timestamps (fixed in
+#589); a completed pairing, an approval and a delivered notification are not yet confirmed.
 
 The app is a shell around the web app: Mainloop's own web UI in a web view, with native only for
 what must stay on the phone: sign-in and pairing, the device keys, notifications, and the Touch ID
@@ -158,7 +159,8 @@ These are planned (see the iOS plan in the pull request that added `ios/`). None
 
 - through the admin gateway once its login lands (see [devices](devices.md), "Through the gateway");
 - Approve and Deny as notification actions;
-- a build in use from TestFlight: the pipeline (`.github/workflows/ios-release.yml`, [iOS README](../../ios/README.md#release)) has uploaded a build from `main` (the run on 2026-11-29 succeeded); installing it and using it on a phone is not yet confirmed.
+- a build in use from TestFlight: the pipeline (`.github/workflows/ios-release.yml`, [iOS README](../../ios/README.md#release)) has uploaded a build from `main` (the run on 2026-11-29 succeeded); a build has been installed, and its first pairing failed (fixed in #589); a successful
+  pairing and everyday use are not yet confirmed.
 
 ## Not proven
 
@@ -167,9 +169,9 @@ the session's cookie and its renewal, which messages the handler accepts, every 
 decision, the first-run phases, a notification's page, and the palette against the web's tokens.
 The web view itself, the handler's frame and origin check, and the native screens are compiled by
 CI but not driven by a test. Request signing is tested with software keys, and a token the app's
-code signed is checked by the server's verifier in Go (`server/internal/auth/testdata`). Nothing
-has run on a phone, against Pocket ID or against a Mainloop server, and no notification has been
-delivered through APNs.
+code signed is checked by the server's verifier in Go (`server/internal/auth/testdata`). The
+only phone run so far is the TestFlight pairing that failed on timestamps (#589). No completed
+pairing, approval or notification delivered through APNs is confirmed.
 
 On iPhone Duo, the app has been seen only in the simulator and only at 466 × 678 points, the outer
 display's size, even where the simulator drew it on the 2007-pixel panel. Opening and closing the

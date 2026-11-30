@@ -1,7 +1,9 @@
 # Privileged actions
 
-Status: **proposed**, with the owner's answers applied (see [Decisions](#decisions)). Nothing here
-is implemented. It builds on implemented pieces: merge proposals and receipts
+Status: **design; the spec is current.** This is the design and its rationale; the behaviour that exists
+is in [privileged actions](../specs/privileged-actions.md), which is current wherever the two
+differ. Parts below that the spec does not describe were not built. The owner's answers are in
+[Decisions](#decisions). It builds on implemented pieces: merge proposals and receipts
 ([merge policy](../specs/merge-policy.md), [pull requests](../specs/pull-requests.md)), Needs-you
 attention and queue cards ([inbox](../specs/inbox.md)), ntfy push
 ([push notifications](../specs/push-notifications.md)), the `watch_checks` wake ([CI](../specs/ci.md)),
