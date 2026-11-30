@@ -3,7 +3,7 @@ import { fireEvent, render as rtlRender, screen, waitFor, within } from '@testin
 import { useState, type ReactNode } from 'react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse, ws } from 'msw';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { API_URL } from '@/api/config';
 import { server } from '@/test/msw/server';
 import { useSessionRequests } from '@/features/hitl/session-requests';
@@ -870,6 +870,28 @@ describe('live session', () => {
       expect(screen.getByTestId('live-session')).toHaveAttribute('data-conn', 'attached');
       await conn('paused');
       expect(runner.attaches).toHaveLength(1);
+    });
+
+    it('attaches before it sends from a detached view, so the reply streams from its first word', async () => {
+      LIVE_TIMING.idleDetachMs = 60;
+      const { runner, user } = setup();
+      await attached();
+      await conn('paused');
+      expect(runner.attaches).toHaveLength(1);
+      const connAtSend: string[] = [];
+      const send = deps.say;
+      deps.say = async (...args) => {
+        connAtSend.push(String(runner.attaches.length));
+        return send(...args);
+      };
+      onTestFinished(() => {
+        deps.say = send;
+      });
+      await user.type(screen.getByRole('textbox', { name: 'Message' }), 'hello{Enter}');
+      await waitFor(() => expect(runner.echoed).toContain('hello'));
+      // The view had attached again (the wake) when the message went to Mainloop.
+      expect(connAtSend).toEqual(['2']);
+      expect(runner.attaches).toHaveLength(2);
     });
 
     it('detaches sooner when the page is hidden', async () => {

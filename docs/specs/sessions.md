@@ -270,7 +270,7 @@ and only links take the accent colour. Input goes through Mainloop's API, never 
 Mainloop's record before it reaches the runner. The composer sends each message with
 `POST /sessions/{id}/message`, with a message id chosen in the browser and `steer: true`; it shows at
 once and the runner's echo replaces it (matched by the message id the runner echoes as `mid`, or by
-text while it does not). A failed send is retried twice under the same id, then marked "Not sent". A
+text while it does not). A failed send is retried twice under the same id, then marked "Not sent". From a view that has detached (idle, see below) or lost its socket, the send first attaches the view, waiting at most three seconds for the runner's hello, and only then goes to Mainloop, so the reply streams from its first word rather than arriving whole in the attach's backlog; the message is shown at once and Mainloop records it however the wait ends. A
 message sent while a turn runs steers it (see Steering above) and shows as "queued · joins this turn"
 until the turn takes it; one Mainloop queues instead, such as a slash command, shows as "queued ·
 sends when this turn ends". Slash commands go as typed, except `/model` and `/effort`, which are
