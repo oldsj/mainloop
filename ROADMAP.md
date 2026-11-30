@@ -131,7 +131,7 @@ Agents in Mainloop currently receive less context than prior native-harness work
 
 ### Work items: the owner's asks
 
-Status: proposed, see [docs/specs/work-items.md](docs/specs/work-items.md).
+Status: slice 1 (internal items, capture, Board) accepted, not implemented; trackers proposed. See [docs/specs/work-items.md](docs/specs/work-items.md).
 
 - A **work item** is one tracked ask from the owner, captured from chat by the agent that receives it (main or a supervisor) without prompting, and answered with a one-line link. Follow-ups amend the open item; questions are not items. Tasks and pull requests serve items; an item's state (`open`, `done`, `dropped`, `merged`) stays separate from task lifecycle, attention and publication. "Card" stays reserved for approval requests.
 - The tier is per item, not per project or repository: an item is internal to Mainloop, or linked to one issue in an external tracker through an explicit, generic adapter (GitHub Issues, then GitLab). One repository holds both side by side. A project's tracker setting and capture default (`internal`, `issue` or `ask`) only choose the tier for new captures, and an internal item can be promoted to an issue later, one way.

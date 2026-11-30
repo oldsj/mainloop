@@ -1,8 +1,10 @@
 # Work items
 
-Status: **proposed**. Nothing on this page is implemented. It is the design for a layer above
-tasks; the slices at the end say what ships first. Where it differs from [tasks](tasks.md),
-[chat](chat.md) or the Board (`docs/specs/board.md`, in progress), those pages describe today.
+Status: **slice 1 accepted, not implemented**; slices 2 and 3 proposed. Nothing on this page is
+implemented yet. It is the design for a layer above tasks; the slices at the end say what ships
+first, and the [slice 1 contract](#slice-1-contract) is what the first pull requests build to.
+Where this page differs from [tasks](tasks.md), [chat](chat.md) or the [Board](board.md), those
+pages describe today.
 
 ## Why
 
@@ -77,7 +79,7 @@ a change to the item model.
 | `ask`       | The owner's own words, quoted, never paraphrased                               |
 | `sources`   | Chat messages the ask came from (conversation and message id), first is origin |
 | `state`     | `open`, `done`, `dropped` or `merged` (into another item)                      |
-| `links`     | Tasks, pull or merge requests that serve it                                    |
+| `links`     | Tasks that serve it, and through them their pull or merge requests             |
 | `decisions` | Owner decisions recorded on it, plus those of its linked tasks (derived)       |
 | `parent`    | For an internal item, the tracker issue it is tracked under, if any            |
 | `external`  | Absent for internal; tracker kind, issue id, number, URL, last remote version  |
@@ -136,7 +138,7 @@ through the reconciler.
 
 The server fills `sources` itself from the calling session's open turn (the user message the
 delivery answers), so an agent cannot attribute an ask to a message the owner did not send. Main's
-`pending_add` and `pending_done` are retired: open pending records become owner-level items.
+`pending_add` and `pending_done` are retired: pending records become owner-level items.
 
 ### Worked example
 
@@ -208,44 +210,198 @@ task is never a card.
 ## Slices
 
 Each slice ships to production on its own. Migration numbers are the next free ones above `main`
-and open pull requests at implementation time; `01110` onwards is free as of writing.
+and open pull requests at implementation time, re-checked before each pull request merges.
 
-1. **Internal items, capture, Board.**
-   - Migration `01110_work_items.sql`: `work_items` (per-owner `ref` sequence, nullable project),
-     `projects.work_item_capture` (`internal`, `issue`, `ask`; only `internal` acts until slice 2),
-     `work_item_sources`, `work_item_links`, `work_item_events`; open `pending` topic records
-     copied in as owner-level items.
-   - Contract: `WorkItem`, `GET`/`POST /work-items`, `GET`/`PATCH /work-items/{id}`,
-     `POST /work-items/{id}/merge`, `work_item_id` on task create, items in the Board read, event
-     `work_item:updated`.
-   - MCP: `work_item_create`, `work_item_update`, `work_item_get`, `work_item_list`,
-     `work_item_merge`; `work_item_id` on `delegate` and `supervisor_send`. Main holds them for any
-     project of its owner, a supervisor for its own project, a code task `work_item_get` for its own
-     item. `pending_add` and `pending_done` removed. Shared guidance version bumped with the
-     capture rule.
-2. **GitHub Issues adapter.**
-   - Migration `01120_work_item_trackers.sql`: `project_trackers` (project, kind, config,
+1. **Internal items, capture, Board.** Accepted; the contract is [below](#slice-1-contract).
+   Migrations `01120_work_items.sql` and `01130_retire_pending.sql`.
+2. **GitHub Issues adapter.** Proposed.
+   - Migration `<next>_work_item_trackers.sql`: `project_trackers` (project, kind, config,
      credential name, poll cursor, health), nullable `work_items.external_*`, `work_item_syncs`.
    - Contract: `GET`/`PUT`/`DELETE /projects/{id}/tracker`, `WorkItem.external` and sync state,
-     `POST /work-items/{id}/promote`, `tier` on create.
+     `POST /work-items/{id}/promote`, `tier` on create. `projects.work_item_capture` values
+     `issue` and `ask` start to act.
    - Tracked-under roll-up (expect to tune): nullable `work_items.parent_external_*`,
      `project_trackers.digest_window`; `parent` on `WorkItem` and `work_item_update`.
    - MCP: `tier` (`default`, `internal`, `issue`) on `work_item_create`; `work_item_adopt(project_id,
 number)`; `work_item_promote(id, number?)`. The `mainloop_tracker_sync` loop and poll sweep. No
      new App permission.
-3. **GitLab.** Migration `01130_tracker_gitlab.sql` (the `gitlab` kind: base URL, project path).
-   Contract: GitLab fields on the tracker setting. MCP: none new; adopt and promote take an issue
-   iid. Marker-based lookup as for GitHub. The deployment adds the 1Password item and Secret.
+3. **GitLab.** Deferred by the owner. Migration `<next>_tracker_gitlab.sql` (the `gitlab` kind:
+   base URL, project path). Contract: GitLab fields on the tracker setting. MCP: none new; adopt
+   and promote take an issue iid. Marker-based lookup as for GitHub. The deployment adds the
+   1Password item and Secret.
 
 Default tests use a fake for each tracker and scratch PostgreSQL; a live check per adapter is an
 opt-in proof, not CI.
 
-## Open questions for the owner
+## Slice 1 contract
 
-1. **Which issues show on the Board?** Only the ones you asked for, adopted or promoted (this
-   design), or every open issue of a project with a tracker setting?
-2. **Work GitLab from this deployment.** Is it acceptable to hold a work GitLab token in your
-   personal Mainloop, and can the cluster reach the work GitLab, or does that tier need a
-   different home?
-3. **Who closes an item?** This design lets the agent mark it done once the pull request merges.
-   Or should a done item wait in a "check it" state for your confirmation first?
+Status: **accepted**, not implemented. This is the contract the slice-1 pull requests build to.
+Internal items only: no tracker, no `external`, no `parent`. Where this section is more precise
+than the design above, it wins for slice 1.
+
+### Data: `01120_work_items.sql`
+
+- `work_item_counters (user_id PK, last integer)`: the per-owner ref sequence, bumped with
+  `INSERT … ON CONFLICT DO UPDATE SET last = last + 1 RETURNING last` in the creating transaction.
+- `work_items`: `id` (uuid text), `user_id`, `number` (`UNIQUE (user_id, number)`; the ref is
+  `W-<number>`), `project_id` (nullable, `REFERENCES projects (id)`), `title` (1–200 chars), `ask`
+  (1–8000 chars), `state` (`open`, `done`, `dropped`, `merged`), `merged_into_id` (nullable self
+  reference, set exactly when `state = 'merged'`), `request_key` (nullable, `UNIQUE (user_id,
+request_key)`: the caller's `request_id` for create), `version` (bumped on every change),
+  `created_at`, `updated_at`, `closed_at` (set when the state leaves `open`, cleared on reopen).
+- `work_item_sources`: `id`, `work_item_id`, `session_id` (nullable, `ON DELETE SET NULL`),
+  `message_id` (nullable; the delivery id of the owner's message), `excerpt` (the first 280
+  characters of the message), `added_at`; `UNIQUE (work_item_id, message_id)`. The earliest is the
+  origin.
+- `work_item_events`: `id` (bigserial), `work_item_id`, `kind` (`created`, `edited`,
+  `state_changed`, `source_added`, `task_linked`, `task_unlinked`, `merged_into`, `absorbed`),
+  `actor_kind` (`owner`, `main`, `supervisor`, `task`, `mainloop`), `actor_session_id`,
+  `actor_task_id`, `data` (jsonb: changed fields as `from`/`to`), `evidence_refs` (text[]),
+  `created_at`.
+- `tasks.work_item_id` (nullable, `REFERENCES work_items (id)`), not a link table: a task serves at
+  most one item, and an item's pull requests are its linked tasks' pull requests (the task
+  projection already carries them). A trigger keeps the item's owner equal to the task's owner,
+  as `tasks.topic_id` does.
+- `projects.work_item_capture` (`internal`, `issue`, `ask`; default `internal`). Only `internal`
+  acts in slice 1; the column ships now so the project settings contract is stable.
+- Down drops all of it.
+
+### Data: `01130_retire_pending.sql`
+
+Ships with the removal of `pending_add` and `pending_done`, after the work-item tools exist.
+
+- Every `topic_records` row of kind `pending` becomes an owner-level item (`project_id` null):
+  `title` its first line cut to 120 characters, `ask` its full text, `state` `open` or `done` as
+  the record was (`closed_at` the record's `created_at` for a done one, the only time known),
+  numbers allocated per owner in `created_at` order. Its source is the record's session with no
+  message id. A `created` event by `mainloop` holds `migrated_from` (record id, topic id, topic
+  name, session id, created_at).
+- The pending rows are then deleted and `pending` leaves the `topic_records.kind` check.
+- Down puts `pending` back in the check, recreates the records from `migrated_from`, and deletes
+  those items.
+
+### Who may change an item, and to what
+
+| From      | To        | Who                                                                     |
+| --------- | --------- | ----------------------------------------------------------------------- |
+| `open`    | `done`    | Owner (no evidence needed); main or a supervisor with evidence (below)  |
+| `open`    | `dropped` | Owner, main, supervisor                                                 |
+| `open`    | `merged`  | Only through merge, into another open item                              |
+| `done`    | `open`    | Owner, main, supervisor (reopen: the owner's call, applied by an agent) |
+| `dropped` | `open`    | Owner, main, supervisor                                                 |
+
+Any other change is `409 invalid_transition`; a change to the current state is a no-op that
+returns the item. A `merged` item cannot change.
+
+**Done needs evidence from an agent.** An agent's `state: done` names at least one evidence ref
+and is accepted when either:
+
+- a task linked to the item is `completed`, or its pull request is `merged` in the task
+  projection, and an evidence ref names that task id or that pull request's URL; or
+- the call answers the owner's own message (the open owner turn, below), which is recorded as
+  `message:<id>` evidence: the owner said it is done.
+
+Otherwise `422 evidence_required`. Nothing closes an item automatically: a merge or a completed
+task only makes the item eligible, and the supervisor (or main) marks it done when the worker
+reports, naming the merge.
+
+Reopening clears `closed_at`. Linked tasks are untouched by any item state change, and an item's
+state never changes a task.
+
+### REST
+
+All owner-scoped, like every other resource. `{work_item_id}` takes the id or the ref (`W-42`).
+
+- `GET /work-items` → `WorkItemList {items: WorkItem[]}`. Query: `state` (repeatable; default
+  `open`), `project_id` (an id, or `none` for owner-level items), `closed_after` (date-time; only
+  narrows closed states), `limit` (1–500, default 200). Open items newest first, closed ones by
+  `closed_at` descending.
+- `POST /work-items` with `WorkItemCreate {request_id, title, ask, project_id?}` → `201 WorkItem`.
+  The same `request_id` returns the first item. An owner-created item has no source.
+- `GET /work-items/{work_item_id}` → `WorkItemDetail`: the item plus `sources` and `events`.
+- `PATCH /work-items/{work_item_id}` with `WorkItemUpdate {title?, ask?, project_id? (null makes
+it owner-level), state? (open | done | dropped), expected_version?}` → `WorkItem`. A stale
+  `expected_version` is `409 version_conflict`.
+- `POST /work-items/{work_item_id}/merge` with `{into}` (id or ref) → the target `WorkItem`.
+  Sources and linked tasks move to the target, the item becomes `merged`. Both must be open and
+  different (`409 invalid_transition`).
+- `TaskCreate.work_item_id` (optional, id or ref) links the new task; `Task.work_item_id`
+  (nullable) reads it back.
+
+`WorkItem`: `id`, `ref`, `project_id`, `title`, `ask`, `state`, `merged_into` (id or null),
+`task_ids`, `source_count`, `version`, `created_at`, `updated_at`, `closed_at`.
+`WorkItemSource`: `conversation_id` (session id or null), `message_id`, `excerpt`, `added_at`,
+`origin`. `WorkItemEvent`: `id`, `kind`, `actor {kind, task_id?}`, `data`, `evidence_refs`, `at`.
+
+Errors use the existing shapes: `404` for an unknown or other owner's item; `409` with a `code`
+of `invalid_transition`, `version_conflict`, `item_closed` (linking a task to an item that is not
+open), `already_linked` (the task serves another item), `standing_task` (a standing supervisor
+never serves an item) or `project_mismatch`; `422` for validation and `evidence_required`.
+
+Every change publishes `work_item:updated` `{work_item_id, ref, version}` in its transaction. A
+task whose link changes also publishes `task:updated`.
+
+### MCP
+
+| Tool               | Input                                                                                                                  | Result                                                       |
+| ------------------ | ---------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
+| `work_item_create` | `request_id`, `title`, `ask`, `project_id?`                                                                            | `{id, ref, url}`; text `Tracked: <title> (internal) · <url>` |
+| `work_item_list`   | `project_id?` (or `none`), `state?` (`open` default, `done`, `dropped`, `merged`, `all`)                               | refs, titles, states, task counts                            |
+| `work_item_get`    | `id` (id or ref)                                                                                                       | the item, sources, linked tasks, last events                 |
+| `work_item_update` | `id`, `title?`, `project_id?`, `state?`, `evidence_refs?`, `amend?`, `ask_append?`, `link_task_id?`, `unlink_task_id?` | the item; text `Amended: <title> · <url>` on amend           |
+| `work_item_merge`  | `id`, `into`                                                                                                           | the target item                                              |
+
+- **Sources come from the server.** `work_item_create` and `work_item_update` with `amend: true`
+  add the calling session's open owner turn as a source: its newest delivery in an open state
+  (`recorded`, `sending`, `delivered`) whose source is the owner (`user`). Without one, create
+  records no source, and `amend` is `409 no_owner_turn`. A message already among the item's
+  sources is not added twice. `ask_append` (with `amend` only) appends the owner's added words to
+  `ask` after a blank line. Agents do not rewrite `ask`; the owner can, through the API.
+- **Hand-off.** `delegate` and `supervisor_send` take `work_item_id?` (id or ref). `delegate`
+  links the new task; a delegate without it from a task that serves an item links the child to
+  the same item. `supervisor_send` links nothing (the standing supervisor serves many items): it
+  prefixes the message with `[work item W-n]` so the supervisor passes it on, and makes an
+  owner-level item the supervisor's project's (`project_mismatch` if it already has another).
+  `link_task_id` and `unlink_task_id` link an existing task the caller may manage.
+- **Who holds them.** Main (depth 0): all five, for any item of its owner. A supervisor: all five,
+  for items of its own project (create fills `project_id` with it; owner-level and other projects'
+  items are invisible, `404`). A code task: `work_item_get` for the item it serves only. No other
+  actor gets them. All writes run in the guarded transaction like every other write tool.
+- **Retired.** `pending_add` and `pending_done` are removed with migration `01130`, as are the
+  pending counts in `topics` and in `TopicLine.pending` on `GET /main-thread` (and the main thread
+  header's pending badge). `note`, `decide`, `topics` and `topic_open` stay.
+- **Guidance.** The capture rule (record an actionable ask before the first `delegate` or
+  `supervisor_send` that serves it, list open items first and amend a match, reply in one line,
+  mark done with the merge as evidence) goes into main's context and the supervisor's standing
+  guidance. The shared guidance version goes from 11 to 12 so running main sessions are given the
+  new context.
+
+### Board in slice 1
+
+Items join the Board's existing client-side derivation (`docs/specs/board.md`) from one more
+read, `GET /work-items?state=open&state=done&state=dropped&state=merged&closed_after=<24h ago>`,
+refreshed on `work_item:updated`. The Board still adds no server state.
+
+- Each item is a card: ref, title, project chip, an `internal` marker, its linked tasks nested
+  with their status dots, and their pull-request links.
+- Its column is the most urgent of its linked tasks' Board columns (Needs you, then Working, then
+  Waiting). With no linked task, or none still shown, it is Waiting, marked "not started" when no
+  task was ever linked. A done, dropped or merged item is in Done; dropped and merged are hidden
+  unless "Show dropped" is on, and "Show older" pages back like tasks.
+- A task that serves an item is not also its own card. Tasks that serve no item, owner-action
+  cards and the idle-supervisor toggle behave as today. Filters and lanes use the item's project;
+  an owner-level item is in "No project".
+- A card offers rename, drop and reopen, through `PATCH`. It opens the item's page,
+  `/work-items/<ref>`: title, the ask, sources with their excerpts and a link to the conversation,
+  linked tasks, and the event history with actors.
+
+## Decisions
+
+Recorded from the owner's answers on 2026-11-30:
+
+1. **Which issues show on the Board?** Only items that were captured or adopted (or promoted),
+   not every open issue of a project.
+2. **GitLab** is deferred; slice 3 waits.
+3. **Who closes an item?** An item is done when its pull request merges and the agent reports:
+   the supervisor or main marks it done with the merge as evidence. There is no "check it" state;
+   the owner can reopen it.
