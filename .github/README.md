@@ -127,7 +127,7 @@ The frontend uses the workflow's production API build argument. There is no
 digest; summaries record source, tag, digest and an immutable infrastructure pin.
 The image jobs are not restricted to `main`, but the `chart` job is: it runs only on
 `main` and publishes `oci://ghcr.io/oldsj/charts/mainloop` `0.1.<run number>` with both
-digests pinned. Deployments track `0.1.*`; no infrastructure PR is needed per release.
+digests pinned. Production pins the chart exactly and its Renovate moves the pin to each release (no bump PR); see [production rollout](../docs/production-rollout.md).
 
 ## Shared live-development application images
 

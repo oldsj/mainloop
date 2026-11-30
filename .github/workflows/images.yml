@@ -3,6 +3,12 @@ name: Publish images
 on:
   push:
     branches: [main]
+    # A merge that changes only these publishes no chart, so production's auto-bump (the deployment
+    # repository's Renovate rule) doesn't roll the backend for a change that isn't in the images.
+    paths-ignore:
+      - docs/**
+      - '**.md'
+      - ios/**
   workflow_dispatch: {}
 
 permissions:

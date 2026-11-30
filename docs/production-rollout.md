@@ -68,11 +68,13 @@ Argo CD (or any GitOps tool) renders the published chart with the deployment's v
 
 1. Merge to `main`. The `Publish images` workflow pushes `linux/arm64` images tagged with the first seven characters of the commit SHA.
 2. Its `chart` job then packages `charts/mainloop` as `oci://ghcr.io/oldsj/charts/mainloop`, version `0.1.<workflow run number>` and app version `<sha7>`, with both image digests written into the chart's values. It renders the chart and pushes only if both digests appear. Run numbers only grow, so a re-run or a late run of an older commit never outranks a newer chart.
-3. A deployment that tracks `0.1.*` (Argo `targetRevision: 0.1.*`) rolls the new chart out. The deployment repository keeps only its values and site objects, and needs no change per release.
+3. The deployment repository pins the chart by exact version in Argo's `targetRevision`, and its Renovate moves the pin to each new `0.1.*` chart as a commit straight to its default branch, with no pull request, no cooldown and no schedule (an automerge rule for the chart package, outside the repository's concurrent-limit). Argo then syncs the new pin, so the deployment repository needs no manual change per release. Renovate runs every four hours, so a merge reaches production after the publish (about ten minutes) plus up to one Renovate run and an Argo sync. The pin stays exact so that git records what runs and a revert rolls back.
+
+A merge that changes only `docs/**`, Markdown or `ios/**` publishes no images or chart, so it does not roll production.
 
 `GET /health` reports `revision`, the commit the running image was built from (`dev` for an unstamped build). After a release, compare it with the merged commit.
 
-Mainloop deploys itself this way, so a bad merge can take down the thing that would fix it, and CI cannot smoke production. Every merge also restarts the backend. To roll back, pin the deployment to the previous chart version (each job summary names its version; `helm show chart oci://ghcr.io/oldsj/charts/mainloop --version <v>` shows its app version), then return to `0.1.*` once `main` is fixed.
+Mainloop deploys itself this way, so a bad merge can take down the thing that would fix it, and CI cannot smoke production. Every merge also restarts the backend. To roll back, pin the deployment to the previous chart version (each job summary names its version; `helm show chart oci://ghcr.io/oldsj/charts/mainloop --version <v>` shows its app version) and keep Renovate off that package until `main` is fixed, or merge the fix.
 
 Changes to the deployment's site ConfigMap do not restart the backend by themselves, because it is read through `envFrom`; change a `server.podAnnotations` value with each site change to roll the pods.
 
