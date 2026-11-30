@@ -175,8 +175,8 @@ export function chatClosedReason(session: Pick<Session, 'status' | 'archived_at'
 /**
  * The one-word state in the identity strip, worded as the frozen app words it. Offline shows
  * `unreachable`. A failed or unconfirmed last delivery is never shown as live, whatever the agent
- * session reports. Otherwise the agent's own state shows: `live` for ready, and the raw state for
- * anything else. With no state from the agent, the word is `unknown`.
+ * session reports. Otherwise the agent's own state shows: `live` for ready or suspended, and the raw
+ * state for anything else. With no state from the agent, the word is `unknown`.
  */
 export function liveWord(opts: {
   native: { deliveries: NativeDelivery[]; session_state: string | null } | undefined;
@@ -191,7 +191,9 @@ export function liveWord(opts: {
   if (opts.status === 'cancelled') return 'cancelled';
   const state = opts.native?.session_state;
   if (!state) return 'unknown';
-  return state === 'ready' ? 'live' : state;
+  // A suspended session is asleep, which is not shown: it reads live like a ready one. The raw
+  // state stays in the identity strip's session field.
+  return state === 'ready' || state === 'suspended' ? 'live' : state;
 }
 
 /** Turn-in-flight drives polling; a settled session is read once and left alone. */
@@ -224,9 +226,20 @@ export function workspaceFor<T extends { session_id: string }>(
  * motion (starting, stopping) is working; a failure needs the owner.
  */
 export function workspaceTone(state: WorkspaceLifecycle['observed_state']): Tone {
-  if (state === 'running' || state === 'suspended') return 'muted';
+  if (state === 'running' || state === 'suspended' || state === 'suspending') return 'muted';
   if (state === 'failed') return 'bad';
   return 'active';
+}
+
+/**
+ * The word a workspace's observed state shows in rows and headers. Sleep is not shown: a workspace
+ * kagent suspended (or is suspending) reads ready like a running one, and one resuming reads
+ * starting. The real state stays in the badge's tooltip and on the workspace page.
+ */
+export function workspaceStateWord(state: WorkspaceLifecycle['observed_state']): string {
+  if (state === 'suspended' || state === 'suspending') return 'ready';
+  if (state === 'resuming') return 'starting';
+  return state.replaceAll('_', ' ');
 }
 
 export function publicationText(

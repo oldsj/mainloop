@@ -199,6 +199,8 @@ type Options struct {
 	// SteerAgents names the Agents that take a message into a running turn (see
 	// config.Sessions.SteerAgents).
 	SteerAgents []string
+	// MainAlwaysWarm keeps the main thread's runtime awake (see config.Sessions.MainAlwaysWarm).
+	MainAlwaysWarm bool
 	// UncertainHold keeps an unresolved delivery blocking new sends, and after it a message that
 	// no task shows is failed.
 	UncertainHold time.Duration
@@ -254,6 +256,7 @@ func OptionsFrom(c config.Sessions) Options {
 		CapacityWait:      c.CapacityWait.Duration(),
 		LiveAgents:        c.LiveAgents,
 		SteerAgents:       c.SteerAgents,
+		MainAlwaysWarm:    c.MainAlwaysWarm,
 	}
 }
 

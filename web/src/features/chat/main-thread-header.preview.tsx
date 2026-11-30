@@ -2,7 +2,6 @@ import { deliveryFixture, mainThreadFixture, nativeFixture, providerFixture } fr
 import { MainThreadHeader } from './MainThreadHeader';
 import type { MainProviderControl } from './mainProvider';
 import type { MainProviderInfo, MainThreadInfo } from './types';
-import { Button } from '@/components/ui/button';
 
 const topics = [
   { name: 'build', status_line: 'running', pending: 1 },
@@ -120,25 +119,6 @@ export function ProviderFailedPreview() {
         restartOffered: true,
         notice:
           'Provider selection was not confirmed: request failed. State is refreshed; no automatic retry.'
-      }}
-    />
-  );
-}
-
-/** Under the live view: one status word for thread and channel, with the live view's wake control. */
-export function LiveAsleepPreview() {
-  return (
-    <MainThreadHeader
-      info={thread(providerFixture())}
-      offline={false}
-      provider={idleControl}
-      live={{
-        status: 'asleep',
-        controls: (
-          <Button variant="outline" size="sm">
-            Wake now
-          </Button>
-        )
       }}
     />
   );

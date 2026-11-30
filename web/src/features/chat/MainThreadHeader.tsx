@@ -31,8 +31,8 @@ export interface MainThreadHeaderProps {
   /** The owner's main-provider controls. Omitted, the provider row is not shown. */
   provider?: MainProviderControl;
   /**
-   * The live view under this header: its status joins the thread's into one word, and its wake
-   * control sits in this row, so the live view draws no row of its own.
+   * The live view under this header: its status joins the thread's into one word, and any control
+   * it has sits in this row, so the live view draws no row of its own.
    */
   live?: { status: LiveStatus; controls: ReactNode };
   /** Main's loops with their controls, shown in the details; the count of live ones is in the row. */

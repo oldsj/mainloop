@@ -16,7 +16,6 @@ import { ControlsHeading, SessionControls } from '@/components/shared/controls-s
 import { DeliveredContext } from '@/components/shared/DeliveredContext';
 import { CONVERSATION } from '@/components/shared/measure';
 import { SessionBar } from '@/components/shared/session-bar';
-import { Button } from '@/components/ui/button';
 import { cn } from '@/components/ui/cn';
 import { barStatus, type LiveStatus } from '@/lib/barStatus';
 import { splitDelivered } from '@/lib/delivered';
@@ -239,19 +238,23 @@ export interface LiveProvider {
   section: (close: () => void) => ReactNode;
 }
 
-/** What the live view gives the row above it: its status, and its wake control while it rests. */
+/** What the live view gives the row above it: its status, and any control that goes with it. */
 export interface LiveBar {
   status: LiveStatus;
   controls: ReactNode;
 }
 
-/** What the channel is doing while it is not attached. */
+/**
+ * What the channel is doing while it is not attached. A session at rest (asleep, or detached by this
+ * view while idle) reads ready, and one being woken for a message reads working: sleep is not the
+ * owner's business. The channel's own state stays on the view as `data-conn`, for debugging.
+ */
 const DETACHED: Record<Exclude<Conn, 'attached'>, LiveStatus> = {
   connecting: 'connecting…',
   reconnecting: 'reconnecting…',
-  paused: 'paused',
-  asleep: 'asleep',
-  waking: 'waking…',
+  paused: 'ready',
+  asleep: 'ready',
+  waking: 'working',
   unavailable: 'unavailable'
 };
 
@@ -288,7 +291,6 @@ export function LiveSessionView({
   prefill,
   onPrefillUsed
 }: LiveSessionViewProps) {
-  const resting = conn === 'asleep' || conn === 'paused';
   const [sheet, setSheet] = useState(false);
   const busy = state.status !== 'idle';
   const waiting = state.status === 'waiting' || state.deferred || needsAnswer;
@@ -296,16 +298,8 @@ export function LiveSessionView({
     const i = MODE_IDS.indexOf(state.mode as (typeof MODE_IDS)[number]);
     send({ k: 'mode', mode: MODE_IDS[(i + 1) % MODE_IDS.length] });
   };
-  // A resting session wakes on the next message, which the composer's placeholder says; the row
-  // offers the same as a button.
-  const bar: LiveBar = {
-    status: liveStatus(state, conn, waiting),
-    controls: resting ? (
-      <Button variant="outline" size="sm" onClick={retry}>
-        {conn === 'paused' ? 'Resume' : 'Wake now'}
-      </Button>
-    ) : null
-  };
+  // A resting session wakes on the next message without saying so; there is no control for it.
+  const bar: LiveBar = { status: liveStatus(state, conn, waiting), controls: null };
 
   return (
     <section
@@ -359,8 +353,6 @@ export function LiveSessionView({
 
       <Composer
         state={state}
-        asleep={resting}
-        paused={conn === 'paused'}
         busy={busy}
         say={say}
         set={set}
@@ -743,8 +735,6 @@ function PermCard({
 
 function Composer({
   state,
-  asleep,
-  paused,
   busy,
   say,
   set,
@@ -762,9 +752,6 @@ function Composer({
   state: LiveState;
   prefill?: string;
   onPrefillUsed?: () => void;
-  /** The session is resting: asleep, or `paused` by this view while idle. */
-  asleep: boolean;
-  paused: boolean;
   busy: boolean;
   say: LiveSessionViewProps['say'];
   set: LiveSessionViewProps['set'];
@@ -1004,13 +991,9 @@ function Composer({
             placeholder={
               state.deferred
                 ? 'Answer the request first'
-                : asleep
-                  ? paused
-                    ? 'Message to resume the session'
-                    : 'Message to wake the session'
-                  : busy
-                    ? 'Queue a message'
-                    : 'Message, or / for commands'
+                : busy
+                  ? 'Queue a message'
+                  : 'Message, or / for commands'
             }
             aria-label="Message"
             className="placeholder:text-term-fg-muted text-field max-h-[9em] min-w-0 flex-1 resize-none bg-transparent py-1 leading-snug outline-none"

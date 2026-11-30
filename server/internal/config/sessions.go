@@ -12,6 +12,11 @@ type Sessions struct {
 	// sent with steer to one of their sessions joins the running turn instead of queueing behind it.
 	// Any other Agent's steer is an ordinary message.
 	SteerAgents []string `env:"MAINLOOP_STEER_AGENTS" envSeparator:","`
+	// MainAlwaysWarm keeps the main thread's runtime awake: the server holds one attached client on
+	// the main session's SDK runner, which counts as activity, so kagent never suspends the actor,
+	// and the live view never detaches. Only the main thread; every other session still sleeps when
+	// idle. It needs the main Agent to be in MAINLOOP_LIVE_AGENTS (the Claude main).
+	MainAlwaysWarm bool `env:"MAINLOOP_MAIN_ALWAYS_WARM" envDefault:"false"`
 	// UncertainHold is how long a delivery whose send may have reached kagent keeps blocking new
 	// sends while it is looked up. After it, a message that no kagent task shows is marked failed.
 	UncertainHold Seconds `env:"SESSION_UNCERTAIN_HOLD_SECONDS" envDefault:"1800"`

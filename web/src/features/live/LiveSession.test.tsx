@@ -15,9 +15,10 @@ import { LIVE_SUBPROTOCOL, LIVE_TIMING, liveDeps, liveUrl, type LiveDeps } from 
 /** What Mainloop reports about session s1: kagent's current_active (null: no association) and its record. */
 const world: {
   active: boolean | null;
+  warm: boolean;
   messages: HistoryMessage[];
   nativeReads: number;
-} = { active: true, messages: [], nativeReads: 0 };
+} = { active: true, warm: false, messages: [], nativeReads: 0 };
 
 /**
  * The reads outside the live channel, from `world`; the real ones are tested once, below. Input goes
@@ -29,11 +30,13 @@ const deps: LiveDeps = {
     world.nativeReads += 1;
     return world.active;
   },
+  alwaysWarm: async () => world.warm,
   history: async () => world.messages
 };
 
 beforeEach(() => {
   world.active = true;
+  world.warm = false;
   world.messages = [];
   world.nativeReads = 0;
   LIVE_TIMING.settleMs = 20;
@@ -49,12 +52,12 @@ afterEach(() => {
   setHidden(false);
 });
 
-// The row shows one status word. The channel's own state is on the view, as `data-conn`; while the
-// channel is detached and nothing waits on the owner, the word is that state.
+// The row shows one status word. The channel's own state is on the view, as `data-conn`, for
+// debugging; a session at rest, asleep or detached by the view, reads ready, like any idle one.
 const conn = (state: 'asleep' | 'paused') =>
   waitFor(() => {
     expect(screen.getByTestId('live-session')).toHaveAttribute('data-conn', state);
-    expect(screen.getByTestId('live-status')).toHaveTextContent(state);
+    expect(screen.getByTestId('live-status')).toHaveTextContent(/^ready$/);
   });
 const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -728,12 +731,13 @@ describe('live session', () => {
       world.active = false;
       runner.drop();
       await conn('asleep');
-      // One row, no banner: the word, a Wake now button, and the composer says what a message does.
+      // Sleep is invisible: the row reads ready, there is no wake button, and the composer is the
+      // usual one.
       expect(screen.queryByTestId('live-asleep')).toBeNull();
-      expect(screen.getByRole('button', { name: 'Wake now' })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /wake|resume/i })).toBeNull();
       expect(screen.getByRole('textbox', { name: 'Message' })).toHaveAttribute(
         'placeholder',
-        'Message to wake the session'
+        'Message, or / for commands'
       );
       await pause(300); // several asleep polls
       expect(runner.attaches).toHaveLength(1);
@@ -761,7 +765,7 @@ describe('live session', () => {
       expect(screen.getByText('Two files changed.')).toBeInTheDocument();
       expect(screen.getByRole('textbox', { name: 'Message' })).toHaveAttribute(
         'placeholder',
-        'Message to wake the session'
+        'Message, or / for commands'
       );
       await pause(200);
       expect(runner.attaches).toHaveLength(0);
@@ -883,13 +887,14 @@ describe('live session', () => {
       await attached();
     });
 
-    it('wakes from the button', async () => {
+    it('shows only working while a message wakes a sleeping session', async () => {
       world.active = false;
-      const { runner, user } = setup();
+      const { user } = setup({ step: 150 });
       await conn('asleep');
-      await user.click(screen.getByRole('button', { name: 'Wake now' }));
+      await user.type(screen.getByRole('textbox', { name: 'Message' }), 'carry on{Enter}');
+      await waitFor(() => expect(screen.getByTestId('live-status')).toHaveTextContent('working'));
+      expect(screen.queryByText(/waking the session/i)).toBeNull();
       await attached();
-      expect(runner.attaches[0]).toContain('wake=1');
     });
 
     it('attaches without waking once something else woke the session', async () => {
@@ -907,10 +912,10 @@ describe('live session', () => {
       const { runner } = setup();
       await attached();
       await conn('paused');
-      expect(screen.getByRole('button', { name: 'Resume' })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /wake|resume/i })).toBeNull();
       expect(screen.getByRole('textbox', { name: 'Message' })).toHaveAttribute(
         'placeholder',
-        'Message to resume the session'
+        'Message, or / for commands'
       );
       await pause(200); // still awake: the view does not take the actor back
       expect(runner.attaches).toHaveLength(1);
@@ -922,14 +927,31 @@ describe('live session', () => {
       expect(runner.attaches[1]).not.toContain('wake=');
     });
 
-    it('resumes from the button in the row', async () => {
-      LIVE_TIMING.idleDetachMs = 60;
-      const { runner, user } = setup();
+    it('never detaches a session Mainloop keeps warm, and wakes one found down at once', async () => {
+      world.warm = true;
+      LIVE_TIMING.idleDetachMs = 40;
+      LIVE_TIMING.hiddenDetachMs = 40;
+      const { runner } = setup();
       await attached();
-      await conn('paused');
-      await user.click(screen.getByRole('button', { name: 'Resume' }));
-      await attached();
+      await pause(200); // several idle periods
+      setHidden(true);
+      await pause(200);
+      expect(screen.getByTestId('live-session')).toHaveAttribute('data-conn', 'attached');
+      expect(runner.attaches).toHaveLength(1);
+      // The runtime goes down: the view attaches with wake, with nobody asking.
+      world.active = false;
+      runner.drop();
+      await waitFor(() => expect(runner.attaches).toHaveLength(2));
       expect(runner.attaches[1]).toContain('wake=1');
+      await attached();
+    });
+
+    it('wakes a warm session found asleep when it opens', async () => {
+      world.warm = true;
+      world.active = false;
+      const { runner } = setup();
+      await attached();
+      expect(runner.attaches[0]).toContain('wake=1');
     });
 
     it('stays attached while a turn runs, and detaches once it ends', async () => {
@@ -1012,9 +1034,11 @@ describe('live session', () => {
 
   it('reads asleep from the runtime association and the record from the transcript', async () => {
     let active: boolean | undefined = false;
+    let warm = false;
     server.use(
       http.get(`${API_URL}/sessions/:id/native`, () =>
         HttpResponse.json({
+          always_warm: warm,
           preparation_observation:
             active === undefined
               ? {}
@@ -1068,6 +1092,9 @@ describe('live session', () => {
     expect(await liveDeps.awake('s1')).toBe(true);
     active = undefined;
     expect(await liveDeps.awake('s1')).toBeNull();
+    expect(await liveDeps.alwaysWarm?.('s1')).toBe(false);
+    warm = true;
+    expect(await liveDeps.alwaysWarm?.('s1')).toBe(true);
     expect(await liveDeps.history('s1')).toEqual([
       { role: 'user', content: 'hi' },
       { role: 'tool', name: 'Bash', input: { command: 'ls' }, result: 'a.go\nb.go', error: false },

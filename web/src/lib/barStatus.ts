@@ -1,7 +1,7 @@
 /**
  * The one status a session's row shows. The thread (delivery ledger and reachability) and the live
  * view (its channel and the runner's turn) each know part of it; `barStatus` puts them in one
- * order, so the row never says "ready" beside "asleep".
+ * order, so the row never says "ready" beside "connecting…".
  */
 import type { ThreadStatus } from './delivery';
 import type { Tone } from './taskState';
@@ -12,9 +12,6 @@ export type LiveStatus =
   | 'starting'
   | 'working'
   | 'ready'
-  | 'asleep'
-  | 'paused'
-  | 'waking…'
   | 'connecting…'
   | 'reconnecting…'
   | 'unavailable';
@@ -35,7 +32,7 @@ export function threadWords(status: ThreadStatus): BarStatus {
 
 /**
  * Most urgent first: the backend cannot be reached; the owner is asked; a turn is running; the last
- * message failed or is unconfirmed; then whatever the live channel says (asleep, connecting, ready).
+ * message failed or is unconfirmed; then whatever the live channel says (connecting, ready).
  * Without a live view the thread's own status stands.
  */
 export function barStatus(thread: ThreadStatus | null, live: LiveStatus | null): BarStatus {
@@ -58,16 +55,13 @@ const TONE: Record<BarStatus, Tone> = {
   'last message unconfirmed': 'attention',
   working: 'active',
   starting: 'active',
-  'waking…': 'active',
   unreachable: 'bad',
   unavailable: 'bad',
   'last message failed': 'bad',
   ready: 'muted',
   'connecting…': 'muted',
   'reconnecting…': 'muted',
-  idle: 'muted',
-  asleep: 'muted',
-  paused: 'muted'
+  idle: 'muted'
 };
 
 export function barStatusTone(status: BarStatus): Tone {
