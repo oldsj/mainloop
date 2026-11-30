@@ -73,8 +73,11 @@ software approval key, which asks for nothing.
   - **`sessionExpired`** starts a new session and reloads the page.
   - **`openDeviceSettings`** opens **This iPhone**.
 - **Unreachable.** If the session can't start or the first page doesn't load, the app shows the
-  mark, a sentence (connect to the home network or its VPN; or the server is too old for device
-  web sessions) and **Try again**.
+  mark, a sentence and **Try again**. The sentence says why: connect to the home network or its
+  VPN; the server is too old for device web sessions; the first page was sent to another site (a
+  gateway sign-in this app can't complete, which the server's gateway must let a device's web
+  session past, see [devices](devices.md#through-the-gateway)); or the first page didn't finish
+  loading in 25 seconds. The mark and spinner never wait longer than that.
 - **This iPhone** (from the web app's Settings): the device, where its keys live, notifications
   (with **Turn on notifications** or **Open iOS Settings**, and a token Apple stopped accepting),
   and **Sign out**, after a confirmation. Sign out ends the device's web sessions

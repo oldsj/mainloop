@@ -44,6 +44,10 @@ final class ShellModel {
     private var renewal: Task<Void, Never>?
     private var starting = false
     private var expiries = SessionExpiryLimit()
+    /// Gives up on a first load that neither finishes nor fails.
+    private var loadTimeout: Task<Void, Never>?
+    /// How long the first page may take before the app says so.
+    static let loadTimeoutSeconds = 25
 
     @ObservationIgnored private(set) lazy var webView: WKWebView = makeWebView()
     @ObservationIgnored private lazy var bridge = ShellBridge(shell: self)
@@ -155,6 +159,7 @@ final class ShellModel {
         renewal = nil
         grant = nil
         expiries = SessionExpiryLimit()
+        loadTimeout?.cancel()
         loaded = false
         state = .starting
         await WKWebsiteDataStore.default().removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(), modifiedSince: .distantPast)
@@ -175,12 +180,43 @@ final class ShellModel {
     private func load(_ path: String) {
         guard let url = URL(string: path, relativeTo: origin)?.absoluteURL, ShellNavigation.isSameOrigin(url, origin) else {
             webView.load(URLRequest(url: origin))
+            watchFirstLoad()
             return
         }
         webView.load(URLRequest(url: url))
+        watchFirstLoad()
     }
 
-    fileprivate func finishedLoading() { loaded = true }
+    /// Until the first page finishes, a page that hangs shows Unreachable with the reason instead
+    /// of the mark and a spinner for good.
+    private func watchFirstLoad() {
+        loadTimeout?.cancel()
+        guard !loaded else { return }
+        loadTimeout = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(Self.loadTimeoutSeconds))
+            guard !Task.isCancelled, let self, !self.loaded, self.state == .ready else { return }
+            self.giveUp("\(self.origin.host() ?? "Mainloop") didn't finish loading in \(Self.loadTimeoutSeconds) seconds. It runs on your home network: connect to it or its VPN, then try again.")
+        }
+    }
+
+    /// The first page can't open: stop it and say why.
+    private func giveUp(_ message: String) {
+        loadTimeout?.cancel()
+        webView.stopLoading()
+        state = .unavailable(message)
+    }
+
+    fileprivate func finishedLoading() {
+        loadTimeout?.cancel()
+        loaded = true
+    }
+
+    /// The first page was sent to another site (the gateway's sign-in, for one), which this app
+    /// does not follow. Later navigations are links, handled by `decidePolicyFor`.
+    fileprivate func redirectedAway(to url: URL) {
+        guard !loaded else { return }
+        giveUp("\(origin.host() ?? "Mainloop") sent the page to \(url.host() ?? "another site") to sign in, which this app can't complete. The server needs to let this iPhone's session open the web app; check its gateway.")
+    }
 
     fileprivate func failed(_ error: any Error) {
         let error = error as NSError
@@ -188,7 +224,7 @@ final class ShellModel {
         if error.domain == NSURLErrorDomain, error.code == NSURLErrorCancelled { return }
         if error.domain == "WebKitErrorDomain", error.code == 102 { return }
         guard !loaded else { return }
-        state = .unavailable("Couldn't reach \(origin.host() ?? "Mainloop"). It runs on your home network: connect to it or its VPN, then try again.")
+        giveUp("Couldn't reach \(origin.host() ?? "Mainloop"). It runs on your home network: connect to it or its VPN, then try again.")
     }
 
     fileprivate func contentProcessEnded() { webView.reload() }
@@ -265,7 +301,12 @@ private final class ShellNavigationDelegate: NSObject, WKNavigationDelegate, WKU
         case .load:
             return .allow
         case .openOutside:
-            if action.navigationType == .linkActivated || action.targetFrame == nil { shell.openOutside(url) }
+            if action.navigationType == .linkActivated || action.targetFrame == nil {
+                shell.openOutside(url)
+            } else if mainFrame {
+                // A redirect (or a script) took the main frame off Mainloop's origin.
+                shell.redirectedAway(to: url)
+            }
             return .cancel
         case .refuse:
             return .cancel

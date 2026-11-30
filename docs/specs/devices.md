@@ -171,9 +171,13 @@ never returned.
 
 ## Through the gateway
 
-The admin gateway's Pocket ID login (proposed, see [authentication](authentication.md)) would send
-a request without its cookie through the browser login. When it lands, native requests need its
-`passThroughAuthHeader`, which lets a request through only if the gateway's JWT filter accepts the
-bearer. That needs either a JWT provider for `mainloop-device` with the device keys as a key set, or
-a route for the app that the login does not cover. `serve-api` verifies every device token itself
-either way. Until then the app reaches the API directly.
+The admin gateway's Pocket ID login ([authentication](authentication.md)) covers the web app's pages
+(the frontend route) and sends a request without its login cookie through the browser login. The
+owner API at `/api` is a route of its own that the login does not cover, so the app's signed
+requests reach it; `serve-api` verifies every device token itself.
+
+The app's web view holds the device's web session cookie, not a Pocket ID login, so the deployment
+serves the frontend to a request carrying `__Host-mainloop-device` through a route the login does not
+cover (the pages are the static web build; the API still checks the session). Without it the
+gateway answers the web view's first request with a redirect to Pocket ID, which the app does not
+follow: it shows Unreachable and says so ([iOS app](ios-app.md#the-web-app-in-the-app)).
