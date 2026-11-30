@@ -6,9 +6,47 @@ Your main conversation thread is the closest digital mapping to your own interna
 
 Inspired by [You Are The Main Thread](https://claudelog.com/mechanics/you-are-the-main-thread/) — you are the bottleneck, so spawn parallel AI sessions and let them handle the work while you stay in flow.
 
-| Desktop                                                                  | Mobile                                                                                                                          |
-| ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------- |
-| <img width="600" alt="mainloop desktop" src="docs/images/desktop.png" /> | <img width="150" alt="mainloop mobile" src="https://github.com/user-attachments/assets/3b263abe-9fee-45c5-9ba8-38edd5e5e4a8" /> |
+## Status
+
+Mainloop is a single-owner system: one owner, their projects and their agents. The Go server and
+React app in this repository are what runs; the earlier Python and SvelteKit stack is gone.
+
+**Implemented** (the code path exists and is tested, mostly against fakes; each spec says what has
+been proven live):
+
+- **Main thread.** One conversation with a native Claude Code or Codex session: a live view of the
+  running turn, steering, images and file attachments ([chat](docs/specs/chat.md),
+  [sessions](docs/specs/sessions.md)).
+- **Projects and tasks.** Each project has a standing supervisor that takes work from the main
+  thread and hands it to workers in isolated workspaces. Tasks, reports and handoffs are durable
+  ([projects](docs/specs/projects.md), [project supervisor](docs/specs/project-supervisor.md),
+  [tasks](docs/specs/tasks.md), [delegation](docs/specs/delegation.md)).
+- **Inbox.** One Needs-you list of questions, plan reviews and approvals, answered in place, with
+  push to the owner's phone through ntfy or Apple push ([inbox](docs/specs/inbox.md),
+  [push notifications](docs/specs/push-notifications.md)).
+- **Publishing.** Agents hold no GitHub credential. They fetch and push through Mainloop's Git
+  proxy, and open and merge pull requests through tools that apply the project's merge policy
+  ([git transport](docs/specs/git-transport.md), [push gate](docs/specs/push-gate.md),
+  [pull requests](docs/specs/pull-requests.md), [merge policy](docs/specs/merge-policy.md),
+  [CI checks](docs/specs/ci.md)).
+- **Wake-ups.** Loops wake an agent on a task, pull request, quiet or time trigger, and scheduled
+  runs start sessions on a cron line ([loops](docs/specs/loops.md),
+  [scheduled runs](docs/specs/scheduled-runs.md)).
+- **Context.** Project instructions and memory, owner memory, agent dotfiles and searchable
+  transcripts ([project context](docs/specs/project-context.md),
+  [owner memory](docs/specs/owner-memory.md), [agent dotfiles](docs/specs/agent-dotfiles.md),
+  [transcripts](docs/specs/transcripts.md)).
+- **Workspaces.** Environments, previews, and a live dev loop on a staging target
+  ([workspaces](docs/specs/workspaces.md), [environments](docs/specs/environments.md),
+  [dev loop](docs/specs/devloop.md)).
+- **Privileged actions.** Off by default. An agent asks for a credentialed action it cannot run
+  itself, the owner approves that exact action, and Mainloop runs it once
+  ([privileged actions](docs/specs/privileged-actions.md)).
+- **iPhone app.** The web app in a native shell that holds the device's keys
+  ([iOS app](docs/specs/ios-app.md), [devices](docs/specs/devices.md)).
+
+**Proposed, not built:** goals with guardrails ([goals](docs/specs/goals.md)) and durable project
+warm state ([warm state](docs/specs/warm-state.md)). [ROADMAP.md](ROADMAP.md) has the direction.
 
 ## How it works
 
@@ -16,7 +54,7 @@ Inspired by [You Are The Main Thread](https://claudelog.com/mechanics/you-are-th
 
 ```mermaid
 flowchart LR
-  you["You<br/>phone or laptop"] --> web["React app"]
+  you["You<br/>phone or laptop"] --> web["React app<br/>(browser or iPhone app)"]
   web --> api
 
   subgraph cp["Mainloop control plane (namespace mainloop)"]
@@ -69,18 +107,19 @@ flowchart TB
 
 An Agent is an AgentTemplate (what it does) plus a Harness (how it runs). kagent compiles the pair into an immutable revision; each Session pins one revision and runs as one Substrate actor.
 
-The Agents Mainloop uses today (names are server settings; the resources live in the infrastructure repository):
+The Agents Mainloop uses by default (the names are server settings; the resources, with their CPU
+and memory, belong to the deployment):
 
-| Agent                      | Used for                                  | Sandbox                   | Tools                                 |
-| -------------------------- | ----------------------------------------- | ------------------------- | ------------------------------------- |
-| `mainloop-main`            | the Claude main thread                    | gVisor, 2 CPU/2 GiB       | `mainloop`                            |
-| `mainloop-main-codex`      | the Codex main thread                     | gVisor, 2 CPU/2 GiB       | `mainloop`                            |
-| `claude-workspace`         | code tasks, supervisors, owner workspaces | microVM, 3 CPU/4 GiB, git | `mainloop`, `mainloop-merge-approval` |
-| `codex-workspace`          | the same, on Codex                        | microVM, 3 CPU/4 GiB, git | `mainloop`, `mainloop-merge-approval` |
-| `claude-subscription`      | coordination children (no repository)     | microVM, 2 CPU/2 GiB      | `mainloop`                            |
-| `codex-subscription-https` | the same, on Codex                        | microVM, 2 CPU/2 GiB      | `mainloop`                            |
+| Agent                      | Used for                                  | Sandbox      | Tools                                 |
+| -------------------------- | ----------------------------------------- | ------------ | ------------------------------------- |
+| `mainloop-main`            | the Claude main thread                    | gVisor       | `mainloop`                            |
+| `mainloop-main-codex`      | the Codex main thread                     | gVisor       | `mainloop`                            |
+| `claude-workspace`         | code tasks, supervisors, owner workspaces | microVM, git | `mainloop`, `mainloop-merge-approval` |
+| `codex-workspace`          | the same, on Codex                        | microVM, git | `mainloop`, `mainloop-merge-approval` |
+| `claude-subscription`      | coordination children (no repository)     | microVM      | `mainloop`                            |
+| `codex-subscription-https` | the same, on Codex                        | microVM      | `mainloop`                            |
 
-Infrastructure ops agents (`renovate-steward`, `alert-triage`) are kagent Agents too, but Mainloop does not start them; see [Agents and permissions](docs/architecture/agents-and-permissions.md#ops-agents).
+A deployment can run other kagent Agents that Mainloop does not start, such as infrastructure ops agents; see [Agents and permissions](docs/architecture/agents-and-permissions.md#ops-agents-the-model-decides-the-tool-server-says-no).
 
 ### Sandboxes and permissions
 
@@ -99,6 +138,11 @@ flowchart LR
 
 A coding agent runs with Claude Code's permission prompts skipped (kagent's managed profile uses `bypassPermissions`), because the sandbox is the boundary. The actor holds no GitHub credential: it fetches and pushes through Mainloop's Git proxy, which lets it push only its own branch, and it opens and merges pull requests through MCP tools that apply the project's merge policy.
 
+Anything that needs a credential the sandbox does not hold goes through a
+[privileged action](docs/specs/privileged-actions.md): a typed request the owner approves on a
+Needs-you card. A separate process, `serve-executor`, holds those credentials and runs the approved
+action once. Privileged actions are off unless the deployment turns them on.
+
 ### A turn's life
 
 ```mermaid
@@ -110,7 +154,7 @@ sequenceDiagram
   participant K as kagent
   participant S as Native session
 
-  You->>API: POST /sessions/{id}/message
+  You->>API: POST /sessions/{session_id}/message
   API->>DB: message + delivery (recorded)
   API-->>You: 200 ok
   DL->>DB: claim (sending)
@@ -178,7 +222,7 @@ CI settles), reuse the same App credential; see
 ## Web fetch
 
 The `web_fetch` MCP tool reads one public web page as text, from any public host. It is off for
-every agent until the owner turns it on for a session (`POST /sessions/{id}/web-fetch`) or creates
+every agent until the owner turns it on for a session (`POST /sessions/{session_id}/web-fetch`) or creates
 a task with `web_fetch`. The server refuses private, loopback, link-local and metadata addresses
 when it dials them, on every redirect. It records each fetch and limits each owner to
 `MAINLOOP_WEB_FETCH_PER_MINUTE` fetches a minute (default 30). `MAINLOOP_WEB_FETCH_DENY_CIDRS`
@@ -188,76 +232,92 @@ adds ranges to refuse. See [Web fetch](docs/specs/web-fetch.md).
 
 The [Helm chart](charts/mainloop) deploys Mainloop. Supply environment-specific domains, credentials, and storage through your own values file, and apply production changes through your GitOps workflow ([details](docs/production-rollout.md)).
 
-The [Publish images workflow](.github/workflows/images.yml) builds and pushes
-`linux/arm64` production images on every push to `main`, using native
-`ubuntu-24.04-arm` runners. It can also be started with `workflow_dispatch` for a
-selected ref. The `backend` image is the Go server (`server/Dockerfile`, target `prod`,
+The [Publish images workflow](.github/workflows/images.yml) builds and pushes production images
+on every push to `main`. Each image is built natively for `linux/amd64` and `linux/arm64`, and the
+two builds are joined into one multi-arch index. It can also be started with `workflow_dispatch`
+for a selected ref. The `backend` image is the Go server (`server/Dockerfile`, target `prod`,
 context `server/`). The `frontend` image is the React app (`web/Dockerfile`, repository-root
 context); it is built with `VITE_API_URL=/api`, so it calls the API on its own origin, where the
 gateway routes `/api` to the backend.
 
 Images are published to `ghcr.io/oldsj/mainloop-backend` and
 `ghcr.io/oldsj/mainloop-frontend`, tagged with the first seven characters of the
-source commit SHA. Each image's job summary records the full source SHA, tag,
-digest, and copyable `image@sha256:...` reference. When both image jobs succeed on `main`,
-the `chart` job publishes `oci://ghcr.io/oldsj/charts/mainloop` version `0.1.<run number>`
-with both digests pinned, so a deployment tracking `0.1.*` deploys each merge. Rolling back
-is pinning the previous chart version
-([details](docs/production-rollout.md#production-changes-are-gitops-only)).
+source commit SHA (the per-architecture builds add `-amd64` or `-arm64`). Each build's job summary
+records the full source SHA, tag, digest, and copyable `image@sha256:...` reference. When both
+indexes exist on `main`, the `chart` job publishes `oci://ghcr.io/oldsj/charts/mainloop` version
+`0.1.<run number>` with both digests pinned. A deployment that tracks `0.1.*` deploys each merge;
+one that pins an exact chart version runs that version until the pin is bumped. Rolling back is
+pinning the previous chart version
+([details](docs/production-rollout.md#production-changes-are-gitops-only)). `GET /health` reports
+the `revision` the running server was built from.
 
 The image jobs authenticate with `GITHUB_TOKEN` (`contents: read`,
-`packages: write`) and use separate GitHub Actions caches for each image. Existing
-GHCR packages must grant this repository Actions write access. New pushes cancel
-older image builds for the same ref; a cancelled run may have published only one
-image, so use a fully successful run for a pin update.
+`packages: write`) and use a separate GitHub Actions cache for each image and architecture.
+Existing GHCR packages must grant this repository Actions write access. New pushes cancel
+older runs for the same ref; a cancelled run may have published only some images and no chart, so
+use a fully successful run for a pin update.
+
+The other images (the workspace development and cache images, the `command.exec` toolbox and the
+workspace environment images under `images/`) have their own workflows; see
+[GitHub automation](.github/README.md).
 
 ## Project Structure
 
 ```text
 mainloop/
-├── api/           # OpenAPI contract shared by server/ and web/, and the MCP tool manifest
-├── server/        # Go server: API, MCP, Git transport and migrations (one binary)
+├── api/           # OpenAPI contract shared by server/, web/ and ios/, and the MCP tool manifest
+├── server/        # Go server: API, MCP, Git transport, executor and migrations (one binary)
 ├── web/           # React app and design system
-├── k8s/           # Kubernetes bases, overlays and kagent integration
+├── ios/           # iPhone app (SwiftUI); its API client is generated from the contract
+├── charts/        # Helm chart (charts/mainloop)
+├── k8s/           # kagent integration example (integrations/kagent)
+├── images/        # Workspace cache, toolbox and workspace environment images
+├── examples/      # A sample workspace fixture (app, Postgres service, preview port)
 ├── docs/          # Specs, architecture and operations notes
 └── scripts/       # Development and CI helpers
 ```
 
 ## UI
 
-- **Mobile**: Bottom tab bar (Chat / Explorer)
-- **Desktop**: Chat with always-visible Sessions sidebar
+- **Desktop**: an activity bar of icons (main chat, Inbox, the sidebar, search, orchestration
+  health, Settings), a sidebar with the main thread pinned above the agents grouped by project, the
+  page under a tab strip with one tab per agent of the current project, and a status bar with the
+  connection and the Needs-you, working and problem counts.
+- **Mobile**: one agent full screen, with the same tabs on top and a bottom bar (Chat / Inbox /
+  Agents / Search).
 
-**Chat** — your main thread with inline sessions:
+**Chat** is the main thread. Work starts there: there is no create button for tasks, agents or
+workspaces. A turn's tool calls fold into one line, and an agent's row opens its own conversation.
 
-- Sessions spawn as colored thread blocks in your timeline
-- Session messages appear as Slack-style thread notifications
-- Click to expand inline or zoom to fullscreen view
-- Terminal-style prompt: `user@context$` with content on new line
+**Inbox** holds **Needs you** (questions, plan reviews and approvals, answered in place) and
+**Activity**. Every badge in the app shows the same Needs-you count.
 
-**Sessions** — all background work in one place:
-
-1. Active sessions (with live status)
-2. Sessions needing input (questions, plan reviews)
-3. Completed and failed sessions
-4. Each session has its own conversation you can zoom into
+The **command palette** (⌘K, or Ctrl+K off a Mac) jumps to any task, session, workspace, project,
+schedule or page. [Layout](docs/specs/layout.md) has the detail.
 
 ## Documentation
 
-**Specs** (source of truth for app behavior):
+**Specs** ([docs/specs/](docs/specs)) are the source of truth for behavior. Each one states what is
+implemented, what is proven live and what is proposed. [Status](#status) links the main ones;
+others worth knowing:
 
-- [Chat](docs/specs/chat.md) - Main thread conversation
-- [Sessions](docs/specs/sessions.md) - Background work and status
-- [Layout](docs/specs/layout.md) - Mobile and desktop views
-- [GitHub issue, Dependabot alert and check-run reads](docs/specs/github-reads.md) - Read-only issue/alert/check-run tools
-- [GitHub issue and pull request comments](docs/specs/issue-writes.md) - Filing issues, comments and pull request reviews through the GitHub App
+- [Layout](docs/specs/layout.md) - Desktop and mobile shells, keys and the command palette
+- [Authentication](docs/specs/authentication.md) and [credentials](docs/specs/credentials.md) - Who may call the owner API, and what an agent holds
+- [Live updates](docs/specs/events.md) and [seen state](docs/specs/seen.md) - How the app stays current
+- [Task handoff](docs/specs/task-handoff.md) and [provider profiles](docs/specs/providers.md) - Moving work between Claude and Codex
+- [GitHub reads](docs/specs/github-reads.md) and [issue and pull request comments](docs/specs/issue-writes.md) - The GitHub tools beyond pull requests
+- [Web fetch](docs/specs/web-fetch.md), [canary](docs/specs/canary.md) and [orchestration health](docs/specs/orchestration-health.md)
+- [Ops agent](docs/specs/ops-agent.md), [home tools](docs/specs/home-tools.md) and [personal tools](docs/specs/personal-tools.md) - Tool servers a deployment can bind to the main thread; they are deployment configuration, and the last two are proposed
 
 **Guides**:
 
+- [Roadmap](ROADMAP.md) - Proposed product and architecture direction
 - [Architecture](docs/architecture.md) - Workspaces, delivery, previews, and agent tools
 - [Agents and permissions](docs/architecture/agents-and-permissions.md) - kagent Agents, sandboxes, approvals, delegation and delivery to prod
 - [Development environment](docs/dev-environment.md) - Make targets and the shared live dev instance
-- [Production rollout](docs/production-rollout.md) - Production overlay, site contract and GitOps boundary
+- [Production rollout](docs/production-rollout.md) - The chart, site contract and GitOps boundary
+- [GitHub automation](.github/README.md) - CI and image workflows
+- [iOS app](ios/README.md) - Building the iPhone app
 - [Performance](docs/performance.md) - Open performance items for the current stack
 - [Contributing](CONTRIBUTING.md) - Local setup, development commands, and contribution guidance
 
