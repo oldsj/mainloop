@@ -260,7 +260,10 @@ one quiet closed line, `▸ 6 tool calls`, with `· N failed` (in the error colo
 message, that line, then the answer. A turn runs from one owner message or system line to the next.
 Tapping the line opens the calls, each as described above with its arguments and result, so no detail
 is dropped (the transcript view is unchanged). A permission prompt is never folded: it stays where
-the call asked. A long message from the owner, or one Mainloop sent on their behalf such as a task
+the call asked. The log follows the newest line, not the end of the request cards after it: a tall
+card never pushes the newest reply out of view, and a reader who scrolled up is left where they are.
+Only requests still waiting on the owner are listed after the transcript; a request already decided
+shows as one closed line (see [chat](chat.md)), and the server no longer lists it for the session. A long message from the owner, or one Mainloop sent on their behalf such as a task
 report, shows its first ten lines with **Show all** (and **Show less** once open), measured by the
 lines actually drawn, so one message cannot fill the transcript. A message with an
 `Owner action needed:` line is never cut. A message Mainloop delivered behind context of its own

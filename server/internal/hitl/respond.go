@@ -239,6 +239,7 @@ func (s *Service) View(ctx context.Context, requestID string) (api.HITLView, err
 	view := api.HITLView{
 		Request: proj, RouteRequestId: req.ID, WritesEnabled: s.WritesEnabled,
 		UnavailableReason: req.UnavailableReason, Context: s.contextOf(ctx, req),
+		RequestedAt: &req.CreatedAt,
 	}
 	merges, err := s.mergeContexts(ctx, req, obs)
 	if err != nil {
@@ -261,6 +262,7 @@ func (s *Service) View(ctx context.Context, requestID string) (api.HITLView, err
 				return api.HITLView{}, fmt.Errorf("read receipt: %w", err)
 			}
 			view.Response = &receipt
+			view.DecidedAt = &resp.CreatedAt
 			live = true
 		}
 		if resp.Detail != nil && resp.State != dbstate.HITLAccepted {
@@ -292,7 +294,9 @@ func (s *Service) contextOf(ctx context.Context, r dbq.HitlRequest) api.HITLCont
 	return out
 }
 
-// SessionRequests lists the ids of a session's requests, oldest first, newest 100.
+// SessionRequests lists the ids of a session's open requests, oldest first, newest 100. Open means
+// still waiting on the owner: a request already answered or no longer answerable is history, and a
+// conversation lists it no more (the owner reaches it by its link or the task).
 func (s *Service) SessionRequests(ctx context.Context, sessionID string) ([]string, error) {
 	q := dbq.New(s.Pool)
 	if _, err := q.GetHITLContext(ctx, dbq.GetHITLContextParams{ID: sessionID, UserID: s.OwnerID}); errors.Is(err, pgx.ErrNoRows) {

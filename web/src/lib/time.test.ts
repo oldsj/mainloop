@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { messageTime } from './time';
+import { ageAgo, messageTime } from './time';
 
 // Local times, so the same-day and same-year checks do not depend on the machine's zone.
 const now = new Date(2026, 9, 11, 15, 30);
@@ -27,4 +27,14 @@ test('a message from an earlier year also shows the year', () => {
 
 test('an unreadable timestamp renders as nothing rather than "Invalid Date"', () => {
   expect(messageTime('not a time', now)).toBe('');
+});
+
+test('ageAgo says how long ago, in the largest whole unit', () => {
+  const t = Date.UTC(2026, 10, 29, 12, 0);
+  const before = (ms: number) => new Date(t - ms).toISOString();
+  expect(ageAgo(before(20_000), t)).toBe('just now');
+  expect(ageAgo(before(5 * 60_000), t)).toBe('5m ago');
+  expect(ageAgo(before(3 * 3_600_000), t)).toBe('3h ago');
+  expect(ageAgo(before(2 * 86_400_000 + 5_000), t)).toBe('2d ago');
+  expect(ageAgo('not a time', t)).toBe('');
 });

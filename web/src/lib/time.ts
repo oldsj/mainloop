@@ -26,3 +26,14 @@ export function elapsedSince(startedAt: string, now: number = Date.now()): strin
     ? `${minutes}m ${rest}s`
     : `${Math.floor(minutes / 60)}h ${String(minutes % 60).padStart(2, '0')}m`;
 }
+
+/** How long ago an ISO-8601 stamp was, as the owner says it: `just now`, `5m ago`, `3h ago`, `2d ago`. */
+export function ageAgo(iso: string, now: number = Date.now()): string {
+  const then = Date.parse(iso);
+  if (Number.isNaN(then)) return '';
+  const minutes = Math.floor(Math.max(0, now - then) / 60_000);
+  if (minutes < 1) return 'just now';
+  if (minutes < 60) return `${minutes}m ago`;
+  const hours = Math.floor(minutes / 60);
+  return hours < 24 ? `${hours}h ago` : `${Math.floor(hours / 24)}d ago`;
+}

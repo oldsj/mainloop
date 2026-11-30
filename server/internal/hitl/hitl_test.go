@@ -638,6 +638,14 @@ func TestRespondSendsOnceAndDuplicateReturnsSameReceipt(t *testing.T) {
 	if n := e.count(`SELECT count(*) FROM attention_items WHERE state = 'open'`); n != 0 {
 		t.Fatalf("open attention rows after answer = %d", n)
 	}
+	// An answered request is history: the session no longer lists it, but its view says when it was
+	// asked and when it was decided.
+	if ids, err := e.svc.SessionRequests(ctx, session); err != nil || len(ids) != 0 {
+		t.Fatalf("session requests after answer = %v, %v", ids, err)
+	}
+	if first.RequestedAt == nil || first.RequestedAt.IsZero() || first.DecidedAt == nil || first.DecidedAt.IsZero() {
+		t.Fatalf("view times = %v, %v", first.RequestedAt, first.DecidedAt)
+	}
 	// A repeat after the request is final still reads back the receipt.
 	again, err := e.svc.Respond(ctx, req.ID, approveAll("t1", "t2"))
 	if err != nil || receiptJSON(t, again) != receiptJSON(t, first) {

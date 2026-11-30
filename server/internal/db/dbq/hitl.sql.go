@@ -789,7 +789,7 @@ func (q *Queries) ListLiveHITLForKagentSession(ctx context.Context, kagentSessio
 const listSessionHITLRequests = `-- name: ListSessionHITLRequests :many
 SELECT id FROM (
     SELECT id, created_at FROM hitl_requests
-    WHERE session_id = $1 AND owner_id = $2
+    WHERE session_id = $1 AND owner_id = $2 AND availability IN ('pending', 'stale')
     ORDER BY created_at DESC, id DESC
     LIMIT $3
 ) newest

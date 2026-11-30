@@ -7090,6 +7090,13 @@ export interface components {
       unavailable_reason: string | null;
       context: components['schemas']['HITLContext'];
       writes_enabled: boolean;
+      /**
+       * Format: date-time
+       * @description When the request was first observed. Lets a client say how old a request is.
+       */
+      requested_at?: string;
+      /** @description When the live decision was recorded. Absent or null while no decision stands, including after a response kagent never took. */
+      decided_at?: string | null;
       /** @description Server-resolved proposal, repository, PR, pinned commits, policy and summary for each configured merge tool call. No client interpretation of tool arguments grants authority. */
       merge: components['schemas']['VerifiedMergeContext'][] | null;
     };

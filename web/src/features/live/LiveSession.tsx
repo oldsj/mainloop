@@ -19,6 +19,7 @@ import { Button } from '@/components/ui/button';
 import { cn } from '@/components/ui/cn';
 import { barStatus, type LiveStatus } from '@/lib/barStatus';
 import { splitDelivered } from '@/lib/delivered';
+import { followTop, isFollowing } from '@/lib/scrollPin';
 import {
   EFFORTS,
   MODE_IDS,
@@ -387,10 +388,15 @@ function Log({
   requests?: ReactNode;
 }) {
   const ref = useRef<HTMLDivElement>(null);
+  const transcript = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
+  const hasRequests = !!requests;
+  // Request cards after the transcript must not push the newest line out of view: the log rests on
+  // the transcript's end, not the cards'.
+  const rest = () => (hasRequests ? transcript.current : null);
   useLayoutEffect(() => {
     const el = ref.current;
-    if (el && stick.current) el.scrollTop = el.scrollHeight;
+    if (el && stick.current) el.scrollTop = followTop(el, rest());
   });
   return (
     <div
@@ -398,32 +404,33 @@ function Log({
       data-testid="live-log"
       aria-live="polite"
       onScroll={(e) => {
-        const el = e.currentTarget;
-        stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 60;
+        stick.current = isFollowing(e.currentTarget, rest(), 60);
       }}
       className="px-md py-sm min-h-0 flex-1 overflow-y-auto overscroll-contain"
     >
       {/* The scroller is the full width; the transcript inside it stops at the terminal width. */}
       <div className={cn('gap-sm flex flex-col', CONVERSATION)}>
-        {logItems(state.entries).map((item) =>
-          item.t === 'tools' ? (
-            <ToolGroup key={`tools-${item.id}`} entries={item.entries} />
-          ) : (
-            <Row
-              key={item.entry.id}
-              entry={item.entry}
-              perm={item.entry.t === 'perm' ? state.perms[item.entry.permId] : undefined}
-              answerable={item.entry.t === 'perm' && Object.hasOwn(paired, item.entry.permId)}
-              answer={answer}
-            />
-          )
-        )}
-        {state.activity ? (
-          <div className="text-term-warning">
-            ✻ {state.activity}…{' '}
-            <span className="text-term-fg-muted text-caption">esc to interrupt</span>
-          </div>
-        ) : null}
+        <div ref={transcript} className="gap-sm flex flex-col">
+          {logItems(state.entries).map((item) =>
+            item.t === 'tools' ? (
+              <ToolGroup key={`tools-${item.id}`} entries={item.entries} />
+            ) : (
+              <Row
+                key={item.entry.id}
+                entry={item.entry}
+                perm={item.entry.t === 'perm' ? state.perms[item.entry.permId] : undefined}
+                answerable={item.entry.t === 'perm' && Object.hasOwn(paired, item.entry.permId)}
+                answer={answer}
+              />
+            )
+          )}
+          {state.activity ? (
+            <div className="text-term-warning">
+              ✻ {state.activity}…{' '}
+              <span className="text-term-fg-muted text-caption">esc to interrupt</span>
+            </div>
+          ) : null}
+        </div>
         {requests ? <div>{requests}</div> : null}
       </div>
     </div>

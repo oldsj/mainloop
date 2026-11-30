@@ -4,7 +4,7 @@ import { http, HttpResponse } from 'msw';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { API_URL } from '@/api/config';
 import { keys } from '@/api';
-import { approvalRequest, hitlView, mergeSummary } from '@/test/fixtures/hitl';
+import { approvalRequest, decisionReceipt, hitlView, mergeSummary } from '@/test/fixtures/hitl';
 import { projection, view as taskView } from '@/test/fixtures/tasks';
 import { server } from '@/test/msw/server';
 import { createFakeHITL } from './handlers';
@@ -231,5 +231,30 @@ describe('HITLCard', () => {
     ).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Session needs input' })).toHaveFocus();
     expect(document.activeElement).not.toBe(document.body);
+  });
+
+  it('shows a request already decided as one closed line, and opens it on a tap', async () => {
+    server.use(http.get(`${API_URL}/tasks`, () => HttpResponse.json([])));
+    const base = hitlView(id, { context: { session_id: 's1', title: 'Main thread' } });
+    fake.views.set(id, {
+      ...base,
+      response: decisionReceipt(base.request),
+      transport_state: 'accepted',
+      decided_at: '2026-01-01T00:00:00Z'
+    });
+    const user = userEvent.setup();
+    renderRouted(<HITLCard requestId={id} />);
+    const line = await screen.findByRole('button', {
+      name: /^Approved: tool\.a; Rejected: tool\.b · /
+    });
+    expect(line).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('heading', { name: 'Session needs input' })).toBeNull();
+    expect(screen.queryByText('Decision delivered')).toBeNull();
+    await user.click(line);
+    expect(line).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('heading', { name: 'Session needs input' })).toBeInTheDocument();
+    expect(screen.getByText('Decision delivered')).toBeInTheDocument();
+    await user.click(line);
+    expect(screen.queryByRole('heading', { name: 'Session needs input' })).toBeNull();
   });
 });

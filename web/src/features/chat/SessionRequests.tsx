@@ -8,8 +8,9 @@ export interface SessionRequestsProps {
 }
 
 /**
- * The session's pending requests, each as a card, so the owner can answer without leaving the thread.
- * An answered card stays here with its receipt until the page reloads (see `useSessionRequests`).
+ * The session's open requests, each as a card, so the owner can answer without leaving the thread.
+ * An answered card stays here with its receipt until the page reloads (see `useSessionRequests`); one
+ * already decided when it appears is a single closed line.
  * The cards sit at the end of the conversation and scroll with it: the thread is the centre's one
  * scroll, so they never get a pane of their own.
  */

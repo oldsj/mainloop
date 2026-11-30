@@ -6,6 +6,7 @@ import { cn } from '@/components/ui/cn';
 import type { Message } from '@/lib/contract';
 import type { DeliveryNotice } from '@/lib/delivery';
 import type { ProgressFrame } from '@/api';
+import { followTop, isFollowing } from '@/lib/scrollPin';
 import { MessageBubble } from './MessageBubble';
 import { LiveTurn } from './LiveTurn';
 
@@ -70,10 +71,24 @@ export function MessageList({
     return el ? el.scrollHeight - el.scrollTop - el.clientHeight : 0;
   };
 
+  const log = useRef<HTMLDivElement>(null);
+  const pending = useRef<HTMLDivElement>(null);
+  // The owner has worked inside a request card since the last message.
+  const handled = useRef(false);
+  // A card was brought into view since the last message; the log growing then moves nothing.
+  const placed = useRef(false);
+  const hasRequests = requests !== undefined;
+  // Request cards after the log must not push the newest message out of view: the view rests on it,
+  // not on the cards' end.
+  const transcript = () => (hasRequests ? log.current : null);
+
   const onScroll = () => {
-    const distance = distanceFromBottom();
-    stuck.current = distance <= STICK_PX;
-    setShowButton(distance > SHOW_BUTTON_PX);
+    const el = scroller.current;
+    if (!el) return;
+    stuck.current = isFollowing(el, transcript(), STICK_PX);
+    setShowButton(
+      distanceFromBottom() > SHOW_BUTTON_PX && el.scrollTop < followTop(el, transcript()) - 1
+    );
   };
 
   const scrollToBottom = useCallback(() => {
@@ -81,21 +96,21 @@ export function MessageList({
     if (!el) return;
     stuck.current = true;
     setShowButton(false);
-    el.scrollTo?.({ top: el.scrollHeight, behavior: 'smooth' });
-  }, []);
-
-  const log = useRef<HTMLDivElement>(null);
-  const pending = useRef<HTMLDivElement>(null);
-  // The owner has worked inside a request card since the last message.
-  const handled = useRef(false);
-  const hasRequests = requests !== undefined;
+    el.scrollTo?.({
+      top: followTop(el, hasRequests ? log.current : null),
+      behavior: 'smooth'
+    });
+  }, [hasRequests]);
 
   const last = messages.at(-1);
   // A delivery notice can land on the last message without changing the list, so it re-pins too.
   useLayoutEffect(() => {
     const el = scroller.current;
-    if (el && stuck.current) el.scrollTop = el.scrollHeight;
-  }, [messages.length, last?.content, notices, live?.seq]);
+    if (el && stuck.current) {
+      placed.current = false;
+      el.scrollTop = followTop(el, hasRequests ? log.current : null);
+    }
+  }, [messages.length, last?.content, notices, live?.seq, hasRequests]);
   useEffect(() => {
     handled.current = false;
   }, [messages.length]);
@@ -114,10 +129,12 @@ export function MessageList({
         box.scrollTop = Math.min(box.scrollHeight, box.scrollTop + offset - CARD_GAP_PX);
         // Settled now, not on the scroll event: the log's growth in the same frame must not pull the
         // view back to the bottom.
-        stuck.current = distanceFromBottom() <= STICK_PX;
+        stuck.current = isFollowing(box, log.current, STICK_PX) || distanceFromBottom() <= STICK_PX;
+        placed.current = true;
         return;
       }
-      box.scrollTop = box.scrollHeight;
+      if (placed.current) return;
+      box.scrollTop = followTop(box, hasRequests ? log.current : null);
     });
     for (const el of [log.current, pending.current]) if (el) observer.observe(el);
     return () => observer.disconnect();
