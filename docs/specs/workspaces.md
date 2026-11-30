@@ -134,6 +134,53 @@ History before `e776537` describes the retired Python backend. Where other text 
   preview section below. Tests cover it, including the router's mutual TLS and allow-list, with a
   fake router and dev server; it has not been run against a real Substrate router.
 
+### Create deadline and an unknown outcome
+
+**Proposed, not built.** This replaces the create timings above once it lands; until then the
+bullets above are current.
+
+Why: kagent runs `CreateSession` inline. Its contract (`sessions.proto`) says lifecycle mutations
+execute inline, a timeout does not roll back what the runtime already did, and repeating the same
+`request_id` with the same input completes the pending work. A create on a node that does not hold
+the development image yet can take longer than the 30 seconds every other kagent call gets
+(`KAGENT_REQUEST_TIMEOUT_SECONDS`). Today such a create ends in `outcome unknown (grpc 4)`, and the
+doubling backoff (15, 30, 60 seconds) leaves the finished Session unclaimed for minutes.
+
+- **Deadline.** `CreateSession` has its own deadline, `KAGENT_CREATE_TIMEOUT_SECONDS` (default
+  120, never less than `KAGENT_REQUEST_TIMEOUT_SECONDS`). Every other kagent call keeps
+  `KAGENT_REQUEST_TIMEOUT_SECONDS`. The loop keeps its claim's lease alive across the call and holds
+  no transaction or lock across it, as now.
+- **What counts as unknown.** The call ran out its deadline (Mainloop's own, or kagent's
+  `DEADLINE_EXCEEDED`), the reply was lost or did not match the request, or kagent answered
+  `UNAVAILABLE`, `ABORTED` or `INTERNAL`. kagent may have made the Session or still be making it.
+- **Reconciling an unknown outcome.** The operation stays `retrying` and its row keeps the
+  workspace's stored request id, checkout, Agent, environment, credential references and dotfiles.
+  The next look sends that same `CreateSession`, byte for byte the same contract. kagent dedupes on
+  the request id, so the replay is the check of remote state: it returns the Session an earlier call
+  made, finishes one still pending, or makes the only one. Mainloop never sends a new request id or a
+  changed payload for the same workspace, and never treats an unknown outcome as proof that nothing
+  was made.
+- **When the next look runs.** After an unknown outcome that ran out the deadline or lost the reply,
+  the replay runs 5 seconds later (`WORKSPACE_CREATE_UNKNOWN_RETRY_SECONDS`), not after the
+  doubling backoff: the replay is cheap when kagent has finished, and it is what finishes the work
+  when kagent has not. Each such replay is itself bounded by the create deadline, so the loop sends
+  at most one create per deadline plus 5 seconds. Every other transient failure (`UNAVAILABLE`,
+  `ABORTED`, `INTERNAL`, an unreachable gateway, `FAILED_PRECONDITION` other than a deleted
+  Session, a credential still being cleaned up) keeps the doubling backoff, 15 seconds up to 120.
+  The retry window is unchanged: 600 seconds from the first failure, then `gave_up`.
+- **What the workspace shows meanwhile.** The workspace is `resuming` while the create is open. Its
+  `detail` says Mainloop is still creating the workspace; after an unknown outcome it says kagent
+  has not answered yet and Mainloop is checking again, never that provisioning is unavailable. A
+  definite transient refusal shows its classified reason, as now.
+- **Evidence in the log.** Every `CreateSession` that does not succeed logs the workspace, the
+  operation, the attempt number, the time the call took, whether the status came from kagent or
+  from Mainloop's own deadline, and when the next look runs. A create that succeeds after earlier
+  failures logs the time from the operation's creation to the Session. No request bodies,
+  credentials or raw error text are logged.
+- **Task attempts.** A task waits for its workspace as [tasks](tasks.md#waiting-for-the-workspace)
+  describes, and is aborted as soon as its workspace's create is `gave_up` or `rejected` rather
+  than at the end of its own provision window.
+
 ### Proposed, not built
 
 - Checkout SHA resolution.

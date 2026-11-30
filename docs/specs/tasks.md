@@ -198,6 +198,24 @@ Main reads/manages its owner's tree; a supervisor manages direct children in its
 project/root; a child reads its own task. Inactive, mismatched or superseded bindings are denied.
 An owner-selected provider constraint cannot be overridden by a supervisor.
 
+### Waiting for the workspace
+
+**Proposed, not built.** Today a code task is `queued` / `provisioning_unavailable` from the
+moment its attempt is recorded, so every normal create reads "workspace provisioning is not
+available yet".
+
+- While a code attempt's workspace is being created, including while Mainloop reconciles a
+  `CreateSession` whose outcome is unknown (see
+  [workspaces](workspaces.md#create-deadline-and-an-unknown-outcome)), the task is `queued` with
+  no reason. The task page shows the create operation's step and the workspace's own `detail`.
+- The task is `queued` / `provisioning_unavailable` only while the workspace create is retrying
+  after a definite transient refusal: kagent unreachable, not ready (`FAILED_PRECONDITION` other
+  than a deleted Session), or a credential still being cleaned up. It returns to no reason when the
+  next look no longer fails that way.
+- When the workspace's create ends `gave_up` or `rejected`, the attempt is aborted at once (the
+  existing abort: the task fails and its create operation is `blocked` /
+  `provisioning_unavailable`). `TASK_PROVISION_WINDOW_SECONDS` stays the outer bound.
+
 ## REST
 
 Owner routes use the configured-owner dependency, ignoring caller identity headers. MCP never
