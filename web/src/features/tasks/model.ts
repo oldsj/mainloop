@@ -92,8 +92,9 @@ export interface PublicationAsk {
  *
  * - open with CI passed and no merge proposed: someone has to ask for the merge;
  * - merged: complete within a minute if the task's own merge did it, else never;
- * - closed without merging: only the owner can end it (cancel) or send the agent for a new pull
- *   request, so it is the owner's turn;
+ * - closed without merging: only someone can end it (cancel) or send the agent for a new pull
+ *   request. A task with a supervisor is the supervisor's to decide first; one with none is the
+ *   owner's turn;
  * - no pull request at all: nothing is left to merge, and it may only not be linked yet.
  *
  * While CI is still running or failed, or a merge is under way, there is nothing to ask: null.
@@ -114,6 +115,16 @@ export function publicationAsk(view: TaskView): PublicationAsk | null {
     };
   }
   if (p.pr_state === 'closed') {
+    // A task with a supervisor above it goes to the supervisor first, which cancels it, asks for a
+    // new pull request or escalates; the server opens the owner's item only if nobody is left to ask.
+    if (view.task.parent_task_id != null) {
+      return {
+        ...base,
+        kind: 'closed',
+        needsOwner: false,
+        text: `${pr} was closed without merging, so this task cannot finish on its own. Its supervisor was asked to decide, and will raise it with you if it needs you. You can also cancel the task, or ask its agent in a follow-up to open a new pull request.`
+      };
+    }
     return {
       ...base,
       kind: 'closed',

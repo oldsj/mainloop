@@ -294,6 +294,7 @@ func TestClosedPullRequestNotifiesOnce(t *testing.T) {
 	e.exec(t, `INSERT INTO tasks (id, owner_id, root_task_id, title, brief, mode, assigned_profile_id, selection_source, status, reason,
 		pr_number, pr_repository, pr_head_sha, pr_state, projected_at) VALUES ('t1', $1, 't1', 'Ship push', 'brief', 'coordination', 'p',
 		'explicit', 'waiting', 'publication', 7, 'o/n', repeat('a', 40), 'closed', now())`, owner)
+	e.exec(t, `INSERT INTO task_pr_closures (id, owner_id, task_id, pr_number, state) VALUES ('c1', $1, 't1', 7, 'owner')`, owner)
 	att := &attention.Service{Pool: e.db.Pool, OwnerID: owner}
 	for range 3 {
 		if err := att.SyncTasks(context.Background()); err != nil {
@@ -306,7 +307,7 @@ func TestClosedPullRequestNotifiesOnce(t *testing.T) {
 		t.Fatalf("published %d, want 1", got)
 	}
 	m := e.ntfy.published[0]
-	if m["message"] != "Pull request closed: cancel or retry" || m["click"] != "https://ml.test/tasks/t1" || m["priority"].(float64) != 3 {
+	if m["message"] != "Pull request #7 was closed without merging. Cancel the task, or ask its agent to open a new pull request." || m["click"] != "https://ml.test/tasks/t1" || m["priority"].(float64) != 3 {
 		t.Fatalf("message: %+v", m)
 	}
 }

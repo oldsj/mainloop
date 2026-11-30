@@ -205,6 +205,9 @@ sql:
                 import: github.com/oldsj/mainloop/server/internal/db/dbstate,
                 type: TaskDeliveryState
               }
+          - column: task_pr_closures.state
+            go_type:
+              { import: github.com/oldsj/mainloop/server/internal/db/dbstate, type: PRClosureState }
           - column: task_loops.state
             go_type:
               { import: github.com/oldsj/mainloop/server/internal/db/dbstate, type: LoopState }

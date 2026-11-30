@@ -18,8 +18,7 @@ describe('owner work', () => {
   });
 
   it('lists a task whose pull request was closed from the server item, not from the task', () => {
-    // The superseded-PR case: the server opens the item ("Pull request closed: cancel or retry")
-    // and pushes it. The task itself is not derived into Needs you, and is not listed twice.
+    // The server opens the item when nobody above the task can decide, and pushes it. The task itself is not derived into Needs you, and is not listed twice.
     const closed = view(
       { id: 'closed', status: 'waiting', reason: 'publication' },
       { projection: projection({ pr_state: 'closed', pr_number: 228 }) }
@@ -30,13 +29,19 @@ describe('owner work', () => {
       task_id: 'closed',
       kind: 'owner_decision',
       queue_item: null,
-      needed: 'Pull request closed: cancel or retry'
+      needed:
+        'Pull request #228 was closed without merging. Cancel the task, or ask its agent to open a new pull request.'
     });
     const work = ownerWork([item], [closed], NOW);
     expect(work.needs).toEqual([item]);
     expect(work.needsTasks).toEqual([]);
     expect(needsTotal(work)).toBe(1);
     expect(statusLine(closed)).toBe('Pull request closed: cancel or retry');
+    const supervised = view(
+      { id: 'supervised', status: 'waiting', reason: 'publication', parent_task_id: 'task-sup' },
+      { projection: projection({ pr_state: 'closed', pr_number: 3 }) }
+    );
+    expect(statusLine(supervised)).toBe('Pull request closed: its supervisor decides');
   });
 
   it('does not list a task twice when an item names it, by its task id or by its link', () => {

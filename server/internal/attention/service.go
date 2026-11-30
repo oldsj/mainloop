@@ -26,8 +26,9 @@
 //   - loop_no_progress: one owner_decision item per loop that stopped for no progress, on the task it
 //     watched (docs/specs/loops.md), opened and resolved by [Service.SyncTasks].
 //   - publication_closed: one owner_decision item per task waiting on publication whose pull
-//     request was closed without merging ('Pull request closed: cancel or retry'), keyed by task and
-//     pull request number, opened and resolved by [Service.SyncTasks] from the task's own row.
+//     request was closed without merging and that nobody above it can decide (its task_pr_closures
+//     row is the owner's, docs/specs/tasks.md), keyed by task and pull request number, opened and
+//     resolved by [Service.SyncTasks] from the task's own row.
 //   - queue: written by [Open], for questions other slices put to the owner. The owner's answer is
 //     stored on the row (detail.response) for that slice to read; nothing is delivered from here.
 //

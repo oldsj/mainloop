@@ -1299,6 +1299,7 @@ type TaskEventDelivery struct {
 	UpdatedAt       time.Time
 	LoopFiringID    *string
 	NoticeTaskID    *string
+	PrClosureID     *string
 }
 
 type TaskLoop struct {
@@ -1371,6 +1372,17 @@ type TaskOperation struct {
 	LeaseUntil        *time.Time
 	CreatedAt         time.Time
 	UpdatedAt         time.Time
+}
+
+type TaskPrClosure struct {
+	ID           string
+	OwnerID      string
+	TaskID       string
+	PrNumber     int32
+	State        dbstate.PRClosureState
+	SupersededBy *int32
+	CreatedAt    time.Time
+	UpdatedAt    time.Time
 }
 
 type TaskReconciliationNeed struct {
