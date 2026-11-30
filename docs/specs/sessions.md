@@ -254,7 +254,13 @@ protocol). It renders the way Claude Code does: assistant text after `●`, tool
 output line after `⎿`, held to one line however long it is, with the count of further lines (tap
 to expand to the whole result), edits as diffs, permission prompts with numbered answers, and
 an interrupted turn as `⎿ Interrupted`; a finished turn prints nothing, and there are no status icons
-or cost lines. A long message from the owner, or one Mainloop sent on their behalf such as a task
+or cost lines. A turn's tool calls (and the edits they made) are not listed one by one: they fold into
+one quiet closed line, `▸ 6 tool calls`, with `· N failed` (in the error colour) when any failed and
+`· running` while one runs, placed where the turn's first tool call is, so the log reads the owner's
+message, that line, then the answer. A turn runs from one owner message or system line to the next.
+Tapping the line opens the calls, each as described above with its arguments and result, so no detail
+is dropped (the transcript view is unchanged). A permission prompt is never folded: it stays where
+the call asked. A long message from the owner, or one Mainloop sent on their behalf such as a task
 report, shows its first ten lines with **Show all** (and **Show less** once open), measured by the
 lines actually drawn, so one message cannot fill the transcript. A message with an
 `Owner action needed:` line is never cut. A message Mainloop delivered behind context of its own

@@ -2,6 +2,7 @@ import {
   memo,
   useCallback,
   useEffect,
+  useId,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -27,6 +28,7 @@ import {
   type LiveState,
   type Perm
 } from './store';
+import { logItems, toolCounts, type ToolGroupEntries } from './turns';
 import { ComposerFooter } from './ComposerFooter';
 import { caretOnFirstLine, caretOnLastLine, sentHistory, step } from './history';
 import { liveDeps, useLiveSession, type Conn, type LiveDeps } from './useLiveSession';
@@ -403,15 +405,19 @@ function Log({
     >
       {/* The scroller is the full width; the transcript inside it stops at the terminal width. */}
       <div className={cn('gap-sm flex flex-col', CONVERSATION)}>
-        {state.entries.map((e) => (
-          <Row
-            key={e.id}
-            entry={e}
-            perm={e.t === 'perm' ? state.perms[e.permId] : undefined}
-            answerable={e.t === 'perm' && Object.hasOwn(paired, e.permId)}
-            answer={answer}
-          />
-        ))}
+        {logItems(state.entries).map((item) =>
+          item.t === 'tools' ? (
+            <ToolGroup key={`tools-${item.id}`} entries={item.entries} />
+          ) : (
+            <Row
+              key={item.entry.id}
+              entry={item.entry}
+              perm={item.entry.t === 'perm' ? state.perms[item.entry.permId] : undefined}
+              answerable={item.entry.t === 'perm' && Object.hasOwn(paired, item.entry.permId)}
+              answer={answer}
+            />
+          )
+        )}
         {state.activity ? (
           <div className="text-term-warning">
             ✻ {state.activity}…{' '}
@@ -548,6 +554,56 @@ const Row = memo(function Row({
       return perm ? <PermCard perm={perm} answerable={answerable} answer={answer} /> : null;
   }
 });
+
+/**
+ * A turn's tool calls as one quiet line, closed. The calls and their output are the same rows as
+ * before, one tap further in, so the answer sits right under the question. Only a failed count is
+ * drawn in the error colour; the group stays closed.
+ */
+function ToolGroup({ entries }: { entries: ToolGroupEntries }) {
+  const [open, setOpen] = useState(false);
+  const { calls, failed, running } = toolCounts(entries);
+  const body = useId();
+  return (
+    <div data-testid="live-tools" className="min-w-0">
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-controls={body}
+        onClick={() => setOpen(!open)}
+        data-testid="live-tools-toggle"
+        className="text-term-fg-muted min-h-control text-caption flex w-full min-w-0 gap-[1ch] text-left"
+      >
+        <span aria-hidden="true" className="flex-none">
+          {open ? '▾' : '▸'}
+        </span>
+        <span className="min-w-0 truncate">
+          {calls} tool {calls === 1 ? 'call' : 'calls'}
+          {failed > 0 ? (
+            <span className="text-term-error" data-testid="live-tools-failed">
+              {' · '}
+              {failed} failed
+            </span>
+          ) : null}
+          {running > 0 ? ' · running' : null}
+        </span>
+      </button>
+      {open ? (
+        <div id={body} className="gap-xs flex flex-col pl-[2ch]">
+          {entries.map((e) =>
+            e.t === 'tool' ? (
+              <ToolRow key={e.id} entry={e} />
+            ) : (
+              <Row key={e.id} entry={e} answerable={false} answer={noAnswer} />
+            )
+          )}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+const noAnswer: LiveSessionViewProps['answer'] = () => {};
 
 function ToolRow({ entry: e }: { entry: Extract<Entry, { t: 'tool' }> }) {
   const [open, setOpen] = useState(false);
