@@ -149,6 +149,8 @@ owner's defaults have been read the composer says nothing about them.
 
 ## Pasted images
 
+A proposed change to attachments (a `+` button, images in the picker, any text file, files saved in the workspace) is in [chat attachments](chat-attachments.md); this section describes what runs today.
+
 Status: **implemented** for the main thread, a worker session's chat and the live view, proven by
 tests against a scratch PostgreSQL, the fake kagent, MSW and a real small PNG fixture for the
 outbound multimodal part, plus a browser test of the paste against the fake runner. **Not measured**
