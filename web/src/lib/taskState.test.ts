@@ -1,4 +1,5 @@
 import { expect, test } from 'vitest';
+import type { TaskReason } from './contract';
 import {
   CLAUDE_PROFILE,
   NOW,
@@ -448,7 +449,7 @@ test('a stalled task reads stalled, with when it was marked, and offers retry on
 });
 
 test('the other blocked reasons nobody is working on read stuck too', () => {
-  const words = (reason: string) => stuckState(view({ status: 'blocked', reason }), NOW)?.text;
+  const words = (reason: TaskReason) => stuckState(view({ status: 'blocked', reason }), NOW)?.text;
   expect(words('runtime_limit')).toBe(
     'Stopped: it ran longer than its runtime limit (marked 5m ago)'
   );
