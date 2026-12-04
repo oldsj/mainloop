@@ -165,7 +165,7 @@ These are planned (see the iOS plan in the pull request that added `ios/`). None
 
 - through the admin gateway once its login lands (see [devices](devices.md), "Through the gateway");
 - Approve and Deny as notification actions;
-- attaching a photo from the chat's `+` button, including Take Photo, which needs the camera usage string (proposed in [chat attachments](chat-attachments.md#ios-app));
+- attaching a photo from the chat's `+` button, including Take Photo, which needs the camera usage string (accepted in [chat attachments](chat-attachments.md#ios-app));
 - a build in use from TestFlight: the pipeline (`.github/workflows/ios-release.yml`, [iOS README](../../ios/README.md#release)) has uploaded a build from `main` (the run on 2026-11-29 succeeded); a build has been installed, and its first pairing failed (fixed in #589); a successful
   pairing and everyday use are not yet confirmed.
 

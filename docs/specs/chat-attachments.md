@@ -1,7 +1,8 @@
 # Chat attachments
 
-Status: **proposed**. Nothing on this page is built yet. It extends two features that are already
-implemented and described in [chat](chat.md): [Pasted images](chat.md#pasted-images) and
+Status: **accepted, not implemented**. James accepted this contract on 2026-12-04 (see
+[Decisions](#decisions)). Nothing on this page is built yet. It extends two features that are
+already implemented and described in [chat](chat.md): [Pasted images](chat.md#pasted-images) and
 [Files](chat.md#files). Where this page and those sections differ, those sections describe what
 runs today, and this page describes the intended change.
 
@@ -41,6 +42,19 @@ The gaps this page closes:
 | A message can carry 20 × 5 MiB images plus 5 × 10 MiB files in one A2A turn           | A 20 MiB total per message                                                                          |
 | The remove control is 20 px on a phone                                                | It gets a full touch target                                                                         |
 | A slash command sent with only images is run as a command, and the images are dropped | A message with any attachment is always sent as a message                                           |
+
+## Decisions
+
+James decided these on 2026-12-04:
+
+- **Files reach the agent in its workspace.** The kagent fork writes each attachment to
+  `/data/attachments/<message-id>/<name>`. There is no MCP `read_attachment` tool: a tool cannot put
+  a file on disk, and a large PDF would overflow its output.
+- **Retention.** An attachment is kept as long as its message.
+- **File types.** Any UTF-8 text file with no NUL byte, plus PDF.
+- **The `+` button** replaces the paperclip and the `❯` mark in every composer that takes
+  attachments.
+- **Archives and office documents** are refused.
 
 ## Upload flow
 
@@ -136,8 +150,8 @@ the model sees no difference. The workspace copy is the downscaled one.
   store. With one owner and a 20 MiB cap per message, bytea is enough. Revisit if attachment bytes
   reach the gigabytes.
 - **Retention.** A claimed attachment lives as long as its message, as today. A message lives until
-  its session is deleted, which cascades to its images and files. A 90-day expiry of the bytes,
-  matching transcripts, is an open owner decision (below). It is not part of this contract.
+  its session is deleted, which cascades to its images and files. The bytes do not expire after
+  90 days as transcripts do (decided, see [Decisions](#decisions)).
 - **Workspace copies** are deleted with the workspace.
 - **Removing a chip before sending** deletes nothing on the server, because nothing was uploaded
   yet. An upload left behind by a failed send is unclaimed, and is deleted after a day as today.
