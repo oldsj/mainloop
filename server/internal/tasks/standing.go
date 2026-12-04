@@ -156,8 +156,9 @@ func noticeText(t dbq.Task) string {
 // no message on its way, a running standing supervisor moves to waiting/idle, which is not a stall;
 // a resting one whose session has a turn again moves back to running. A turn that is open but records
 // nothing for the stall timeout is still stalled, and a wake still has the runtime bound, counted from
-// the wake (a trigger restarts it). A session that is gone is recovered, resting or not (see
-// [Service.recoverStanding]).
+// the wake (a trigger restarts it); past it the supervisor is rolled over to a new attempt, never
+// blocked runtime_limit. A session that is gone is recovered, resting or not (both in
+// [Service.restartStanding]).
 func (s *Service) checkStanding(ctx context.Context, a dbq.TaskAttempt) error {
 	if a.BindingID == nil {
 		return nil
@@ -198,7 +199,7 @@ func (s *Service) checkStanding(ctx context.Context, a dbq.TaskAttempt) error {
 	idle := TaskState{Status: dbstate.TaskWaiting, Reason: dbstate.ReasonIdle}
 	running := TaskState{Status: dbstate.TaskRunning}
 	if !live.Exists || live.Terminal && !live.Recoverable {
-		return s.recoverStanding(ctx, a)
+		return s.restartStanding(ctx, a, false)
 	}
 	busy := live.Progress != "" || live.AwaitingOwner
 	if !busy && a.SessionID != nil {
@@ -218,7 +219,7 @@ func (s *Service) checkStanding(ctx context.Context, a dbq.TaskAttempt) error {
 	case live.Progress != "" && !active.IsZero() && now.Sub(active) > s.stallTimeout():
 		return s.blockAttempt(ctx, a, dbstate.ReasonStalled)
 	case s.overRuntime(a, now):
-		return s.blockAttempt(ctx, a, dbstate.ReasonRuntimeLimit)
+		return s.restartStanding(ctx, a, true)
 	}
 	return s.touchLiveness(ctx, a.ID)
 }
@@ -313,7 +314,7 @@ func (s *Service) SupervisorSend(ctx context.Context, p Principal, in Supervisor
 		if a, aerr := dbq.New(s.Pool).GetTaskByID(ctx, v.Task.Id); aerr == nil && a.CurrentAttemptID != nil {
 			att, aerr := dbq.New(s.Pool).GetTaskAttempt(ctx, *a.CurrentAttemptID)
 			if aerr == nil {
-				aerr = s.recoverStanding(ctx, att)
+				aerr = s.restartStanding(ctx, att, false)
 			}
 			if aerr != nil {
 				return FollowUpResult{}, aerr
@@ -610,11 +611,15 @@ func standingContinuation(ctx context.Context, q *dbq.Queries, a, prev dbq.TaskA
 // liveness sweep and a send that both notice start one operation.
 func recoverRequestID(attemptID string) string { return "standing-recover:" + attemptID }
 
-// recoverStanding restarts a standing supervisor whose native session is gone, as Mainloop: a
-// restart that keeps its children, keyed by the gone attempt. A restart already under way is joined,
-// not doubled. Past the hourly limit the supervisor is blocked session_lost for the owner instead,
-// so a crash loop stops.
-func (s *Service) recoverStanding(ctx context.Context, a dbq.TaskAttempt) error {
+// restartStanding restarts a standing supervisor as Mainloop: a restart that keeps its children,
+// keyed by the replaced attempt. A restart already under way is joined, not doubled.
+//
+// With rollover false the native session is gone (recovery): past the hourly limit the supervisor is
+// blocked session_lost for the owner instead, so a crash loop stops. With rollover true the attempt
+// has run past the runtime bound: it is replaced by a fresh one, and past the hourly limit nothing
+// is blocked, the next sweep tries again once an earlier restart has left the window. The bound
+// counts from the new attempt's start, so a rollover happens at most once per bound.
+func (s *Service) restartStanding(ctx context.Context, a dbq.TaskAttempt, rollover bool) error {
 	p := Principal{Recovery: true}
 	return s.tx(ctx, func(q *dbq.Queries) ([]events.Draft, error) {
 		t, err := q.GetTaskByIDForUpdate(ctx, a.TaskID)
@@ -638,6 +643,10 @@ func (s *Service) recoverStanding(ctx context.Context, a dbq.TaskAttempt) error 
 		}
 		op, drafts, err := s.actOn(ctx, q, p, dbstate.TaskOpRetry, ActionInput{RequestID: reqID, TaskID: t.ID}, t, dig, payload)
 		var e *Error
+		if errors.As(err, &e) && e.Reason == ReasonHandoffLimit && rollover {
+			s.log().WarnContext(ctx, "tasks: standing supervisor past its runtime bound, restarted too often to roll over now", "task", t.ID)
+			return nil, nil
+		}
 		if errors.As(err, &e) && e.Reason == ReasonHandoffLimit {
 			s.log().WarnContext(ctx, "tasks: standing supervisor restarted too often; blocked for the owner", "task", t.ID)
 			return s.blockStanding(ctx, q, t, dbstate.ReasonSessionLost)
@@ -645,7 +654,7 @@ func (s *Service) recoverStanding(ctx context.Context, a dbq.TaskAttempt) error 
 		if err != nil {
 			return nil, err
 		}
-		s.log().InfoContext(ctx, "tasks: recovering standing supervisor", "task", t.ID, "attempt", a.ID, "operation", op.ID)
+		s.log().InfoContext(ctx, "tasks: restarting standing supervisor", "task", t.ID, "attempt", a.ID, "operation", op.ID, "rollover", rollover)
 		return drafts, nil
 	})
 }

@@ -38,7 +38,9 @@ model settings, and retiring it.
 - A turn that is open but records nothing for `TASK_STALL_TIMEOUT` is still `stalled`. A session that
   is gone (not one kagent will revert on the next send) is recovered, at rest or not (see Recovery).
 - `TASK_MAX_RUNTIME` bounds a **wake**, not its life: every move from `waiting`/`idle` to `running`,
-  whatever makes it, restarts the bound on its current attempt (a database trigger).
+  whatever makes it, restarts the bound on its current attempt (a database trigger). It is wall-clock
+  time (default 6 hours), not turns or tokens. A standing supervisor is never blocked `runtime_limit`:
+  past the bound it is rolled over (see [Rollover](#rollover)), so main and the owner can always reach it.
 - A `failed` report from it is refused, `422 standing_outcome`: it reports `blocked` instead.
 - Only a standing task can be `waiting`/`idle` (a database check).
 - Cancel and reassign are refused, `409 standing_supervisor`, for the owner, main and any other
@@ -169,6 +171,26 @@ before the successor exists, so there is never a second writer), with these diff
   messages: it starts from the facts (workers, loops) only.
 - **Limits.** No `TASK_MAX_HANDOFFS` cap. Main may restart it three times in a rolling hour; the
   fourth is `409 handoff_limit` (detail `handoffs`, `limit`, `window`). The owner is not limited.
+
+## Rollover
+
+<a id="rollover"></a>When a standing supervisor's attempt has run past `TASK_MAX_RUNTIME` (wall-clock,
+counted from the attempt's start or its last wake), the liveness sweep restarts it as it does for a
+gone session: the same restart as above, keyed `standing-recover:<attempt id>`, with the same
+Continuation (last report, open workers, armed loops, the newest messages) and the workers kept. The
+task is never `blocked` / `runtime_limit`, and nothing waits for the owner. The new attempt starts the
+bound again, so a rollover happens at most once per bound.
+
+- What bounds a runaway session after this: the stall timeout still blocks a turn that records
+  nothing; each session lives at most one bound (6 hours by default) before it is replaced by a fresh
+  context, so cost per session is bounded; and the hourly restart limit (three) applies. Past it a
+  rollover does not block the supervisor: it waits, and the next sweep tries again once an earlier
+  restart has left the hour.
+- A supervisor still `blocked` / `runtime_limit` from before rollover existed is lifted by anyone's
+  `follow_up` (main's and a supervisor's too, no `409 runtime_limit_needs_owner`), which starts the
+  bound again.
+- Other tasks keep the bound as it was: `blocked` / `runtime_limit` until the owner acts
+  ([tasks](tasks.md)).
 
 ## Retire
 

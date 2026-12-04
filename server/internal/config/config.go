@@ -204,7 +204,7 @@ type Tasks struct {
 	ProjectionEvery Seconds `env:"TASK_PROJECTION_SECONDS" envDefault:"60"`
 	// StallTimeout is how long a running task's attempt may show no activity before the liveness
 	// sweep blocks it (reason stalled). MaxRuntime is the same sweep's overall safety net, from the
-	// attempt's start (reason runtime_limit).
+	// attempt's start (reason runtime_limit); a standing supervisor is rolled over instead.
 	StallTimeout Seconds `env:"TASK_STALL_TIMEOUT_SECONDS" envDefault:"2700"`
 	MaxRuntime   Seconds `env:"TASK_MAX_RUNTIME_SECONDS" envDefault:"21600"`
 	// ForceSuspendAfter and ForceDeleteAfter are how long a requested stop may stay unconfirmed before

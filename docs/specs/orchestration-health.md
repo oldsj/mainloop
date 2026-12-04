@@ -434,7 +434,9 @@ first while the (uncached, network) observation was in flight owns it instead, a
 liveness signal is dropped. A later progress report from the task's current attempt recovers
 `session_lost` and `stalled` back to `running` and restarts the stall clock (the sweep can be wrong, and a report is proof it
 was) but not `runtime_limit`, which stays blocked until the owner acts, since it fires regardless
-of activity and a report alone would defeat the bound.
+of activity and a report alone would defeat the bound. A project's standing supervisor is never
+blocked `runtime_limit`: past the bound it is restarted into a new attempt with its continuation
+(see [project supervisor](project-supervisor.md#rollover)).
 
 The same existence/terminal test fixes a related stuck state: cancelling a task whose kagent
 session kagent has entirely forgotten (for instance across a kagent restart with no persistence)
