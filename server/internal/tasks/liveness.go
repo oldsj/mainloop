@@ -249,7 +249,8 @@ func (s *Service) livenessEvery() time.Duration { return cmp.Or(s.Limits.Livenes
 // leave a task reading "running" forever. A progress report from the task's current attempt
 // recovers session_lost and stalled back to running — the sweep can be wrong, and a report is
 // proof it was; runtime_limit stays blocked, since it fires regardless of activity and recovering
-// it on its own say-so would defeat the bound.
+// it on its own say-so would defeat the bound. A standing supervisor is the exception to that bound:
+// it is rolled over to a fresh attempt instead of blocked (see [Service.pastRuntime]).
 func (s *Service) LivenessSweep() reconcile.Sweep {
 	return reconcile.Sweep{Name: "task-liveness", Every: s.livenessEvery(), Run: s.runLiveness}
 }
@@ -331,7 +332,7 @@ func (s *Service) checkLiveness(ctx context.Context, a dbq.TaskAttempt) error {
 		}
 	}
 	if s.overRuntime(a, now) {
-		return s.blockAttempt(ctx, a, dbstate.ReasonRuntimeLimit)
+		return s.pastRuntime(ctx, a)
 	}
 	return s.touchLiveness(ctx, a.ID)
 }
@@ -356,11 +357,25 @@ func (s *Service) overRuntime(a dbq.TaskAttempt, now time.Time) bool {
 	return now.Sub(start) > s.maxRuntime()
 }
 
+// pastRuntime acts on an attempt that has run past the runtime bound. An ordinary task is blocked
+// runtime_limit for the owner. A standing supervisor must always be reachable, so it is never
+// blocked on this: it is rolled over to a new attempt in a new session (see [Service.restartStanding]).
+func (s *Service) pastRuntime(ctx context.Context, a dbq.TaskAttempt) error {
+	t, err := dbq.New(s.Pool).GetTaskByID(ctx, a.TaskID)
+	if err != nil {
+		return err
+	}
+	if t.Standing {
+		return s.restartStanding(ctx, a, true)
+	}
+	return s.blockAttempt(ctx, a, dbstate.ReasonRuntimeLimit)
+}
+
 // checkUnobservedLiveness judges an attempt with no kagent session yet: there is nothing to read,
 // but the runtime bound still holds.
 func (s *Service) checkUnobservedLiveness(ctx context.Context, a dbq.TaskAttempt, now time.Time) error {
 	if s.overRuntime(a, now) {
-		return s.blockAttempt(ctx, a, dbstate.ReasonRuntimeLimit)
+		return s.pastRuntime(ctx, a)
 	}
 	return s.touchLiveness(ctx, a.ID)
 }
@@ -372,7 +387,7 @@ func (s *Service) checkUnobservedLiveness(ctx context.Context, a dbq.TaskAttempt
 // stalled: an owner is told, and a progress report recovers it should the sweep be wrong.
 func (s *Service) checkUnreadLiveness(ctx context.Context, a dbq.TaskAttempt, now time.Time) error {
 	if s.overRuntime(a, now) {
-		return s.blockAttempt(ctx, a, dbstate.ReasonRuntimeLimit)
+		return s.pastRuntime(ctx, a)
 	}
 	if a.LivenessFailingSince != nil && now.Sub(*a.LivenessFailingSince) > s.stallTimeout() {
 		return s.blockAttempt(ctx, a, dbstate.ReasonStalled)
