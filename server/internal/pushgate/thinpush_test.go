@@ -305,7 +305,9 @@ func TestGitStepAndFailure(t *testing.T) {
 	if got := gitStep([]string{"merge-base", "--is-ancestor", strings.Repeat("a", 40), strings.Repeat("b", 40)}); got != "merge-base --is-ancestor" {
 		t.Fatalf("step %q", got)
 	}
-	run := func(script string) error { return exec.Command("/bin/sh", "-c", script).Run() }
+	run := func(script string) error {
+		return exec.CommandContext(context.Background(), "/bin/sh", "-c", script).Run()
+	}
 	for _, tc := range []struct{ name, script, stderr, want string }{
 		{"exit status", "exit 128", "", "exit status 128"},
 		{"cpu limit", "kill -24 $$", "", "killed at the 30 s CPU-time limit"},
