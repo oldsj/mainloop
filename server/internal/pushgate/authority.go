@@ -57,23 +57,26 @@ func (p Policy) permits(branch string) error {
 		return denial("metadata_unavailable")
 	}
 	if !gitref.ValidCheckoutRef(branch) {
-		return denial("invalid_branch")
+		return refused("invalid_branch", "the task's branch name is not a valid pushable branch")
 	}
 	if branch == p.DefaultBranch {
-		return denial("default_branch")
+		return refused("default_branch", "branch %s is the default branch; tasks cannot write it", branch)
 	}
 	if branch == deployBranch {
-		return denial("protected_branch")
+		return refused("protected_branch", "branch %s is the deploy branch; only CI writes it", branch)
 	}
 	for _, b := range p.PreviousDefaults {
 		if branch == b {
-			return denial("protected_branch")
+			return refused("protected_branch", "branch %s was a default branch; tasks cannot write it", branch)
 		}
 	}
 	for _, pattern := range p.ProtectedPatterns {
 		ok, err := matchBranch(pattern, branch)
-		if err != nil || ok {
-			return denial("protected_branch")
+		if err != nil {
+			return refused("protected_branch", "protected pattern %s is malformed, so branch %s is treated as protected", pattern, branch)
+		}
+		if ok {
+			return refused("protected_branch", "branch %s matches protected pattern %s", branch, pattern)
 		}
 	}
 	if len(p.AllowedPatterns) > 0 {
@@ -86,7 +89,7 @@ func (p Policy) permits(branch string) error {
 				return nil
 			}
 		}
-		return denial("branch_mismatch")
+		return refused("branch_mismatch", "branch %s matches none of the allowed branch patterns", branch)
 	}
 	return nil
 }
@@ -157,13 +160,13 @@ func (p Policy) update(branch string, u Update) error {
 		return err
 	}
 	if !strings.HasPrefix(u.Ref, "refs/heads/") {
-		return denial("ref_namespace")
+		return refused("ref_namespace", "ref %s is outside refs/heads/; this task may update only refs/heads/%s", u.Ref, branch)
 	}
 	if u.Ref != "refs/heads/"+branch {
-		return denial("branch_mismatch")
+		return refused("branch_mismatch", "ref %s not writable by this task; it may update only refs/heads/%s", u.Ref, branch)
 	}
 	if u.New == zeroOID {
-		return denial("deletion")
+		return refused("deletion", "deleting ref %s is not allowed", u.Ref)
 	}
 	return nil
 }

@@ -108,17 +108,18 @@ func newSpool(ctx context.Context, root string, source io.Reader, l Limits) (*sp
 		}
 	}()
 	h := sha256.New()
-	writer := &scratchWriter{ctx: ctx, w: &limitedWriter{w: body, left: min(l.BodyBytes, l.DiskBytes), code: "body_limit"}, available: func() (uint64, error) { return diskAvailable(work) }}
-	n, err := io.Copy(io.MultiWriter(writer, h), io.LimitReader(&contextReader{ctx, source}, min(l.BodyBytes, l.DiskBytes)+1))
+	limit := min(l.BodyBytes, l.DiskBytes)
+	writer := &scratchWriter{ctx: ctx, w: &limitedWriter{w: body, left: limit, code: "body_limit", detail: "pack size > " + formatSize(limit) + " request body limit"}, available: func() (uint64, error) { return diskAvailable(work) }}
+	n, err := io.Copy(io.MultiWriter(writer, h), io.LimitReader(&contextReader{ctx, source}, limit+1))
 	if err != nil {
 		var d denial
 		if errors.As(err, &d) {
-			return nil, d
+			return nil, err
 		}
 		return nil, denial("http_disconnected")
 	}
-	if n > l.BodyBytes || n > l.DiskBytes {
-		return nil, denial("body_limit")
+	if n > limit {
+		return nil, refused("body_limit", "pack size > %s request body limit", formatSize(limit))
 	}
 	s.Size = n
 	s.Digest = hex.EncodeToString(h.Sum(nil))
@@ -283,7 +284,8 @@ func (s *spool) validate(ctx context.Context, c commands, repo github.Repo, poli
 	if err != nil {
 		return v, err
 	}
-	if err = u.Seed(ctx, repo, wants, &limitedWriter{w: seedWriter, left: min(l.BodyBytes, l.DiskBytes-allocated)}); err != nil {
+	seedLimit := min(l.BodyBytes, l.DiskBytes-allocated)
+	if err = u.Seed(ctx, repo, wants, &limitedWriter{w: seedWriter, left: seedLimit, detail: "seed pack of the existing branches > " + formatSize(seedLimit) + " limit"}); err != nil {
 		return v, err
 	}
 	if _, err = seed.Seek(0, io.SeekStart); err != nil {
@@ -331,12 +333,12 @@ func (s *spool) validate(ctx context.Context, c commands, repo github.Repo, poli
 		}
 		size, err := strconv.ParseInt(f[2], 10, 64)
 		if err != nil || size < 0 || size > l.ExpandedBytes-v.ExpandedBytes {
-			return v, denial("validated_object_limit")
+			return v, refused("validated_object_limit", "reconstructed objects > %s expanded-size limit", formatSize(l.ExpandedBytes))
 		}
 		v.Objects++
 		v.ExpandedBytes += size
 		if v.Objects > l.Objects {
-			return v, denial("validated_object_limit")
+			return v, refused("validated_object_limit", "%d reconstructed objects > %d object limit", v.Objects, l.Objects)
 		}
 	}
 	v.DiskBytes, err = s.disk(l)
@@ -356,7 +358,7 @@ func (s *spool) disk(l Limits) (int64, error) {
 			}
 			size += st.Size()
 			if size > l.DiskBytes {
-				return denial("disk_limit")
+				return refused("disk_limit", "quarantine files > %s scratch disk limit", formatSize(l.DiskBytes))
 			}
 		}
 		return nil
@@ -388,21 +390,30 @@ func (s *spool) git(ctx context.Context, l Limits, in io.Reader, outputLimit int
 	}
 	ctx, cancel := context.WithTimeout(ctx, l.Timeout)
 	defer cancel()
-	argv := []string{"--as=1073741824", "--cpu=30", fmt.Sprintf("--fsize=%d", (l.DiskBytes-disk)/4), "--nofile=64", "--", "/usr/bin/git",
+	argv := []string{fmt.Sprintf("--as=%d", gitAddressSpaceBytes), fmt.Sprintf("--cpu=%d", gitCPUSeconds), fmt.Sprintf("--fsize=%d", (l.DiskBytes-disk)/4), "--nofile=64", "--", "/usr/bin/git",
 		"-c", "core.hooksPath=/dev/null", "-c", "protocol.allow=never", "-c", "gc.auto=0", "--git-dir=" + filepath.Join(s.root, "repo.git")}
 	argv = append(argv, args...)
 	cmd := exec.CommandContext(ctx, "/usr/bin/prlimit", argv...) //nolint:gosec // argv is internal, client OIDs have been validated; no shell.
 	cmd.Env = []string{"PATH=/usr/bin:/bin", "LANG=C", "HOME=" + s.root, "XDG_CONFIG_HOME=" + s.root, "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_SYSTEM=/dev/null", "GIT_NO_REPLACE_OBJECTS=1", "GIT_TERMINAL_PROMPT=0"}
 	var out, stderr bytes.Buffer
 	cmd.Stdin = in
-	cmd.Stdout = &limitedWriter{w: &out, left: outputLimit}
-	cmd.Stderr = &limitedWriter{w: &stderr, left: l.CommandBytes}
+	stdout := &limitedWriter{w: &out, left: outputLimit}
+	stdoutLimit := outputLimit
+	stderrW := &limitedWriter{w: &stderr, left: l.CommandBytes}
+	cmd.Stdout = stdout
+	cmd.Stderr = stderrW
 	cmd.WaitDelay = time.Second
 	if err = cmd.Run(); err != nil {
-		if ctx.Err() != nil {
-			return nil, denial("validation_timeout")
+		step := gitStep(args)
+		switch {
+		case ctx.Err() != nil:
+			return nil, refused("validation_timeout", "git %s did not finish within the %s validation time limit", step, l.Timeout)
+		case stdout.hit:
+			return nil, refused("git_validation", "git %s output > %s limit", step, formatSize(stdoutLimit))
+		case stderrW.hit:
+			return nil, refused("git_validation", "git %s error output > %s limit", step, formatSize(l.CommandBytes))
 		}
-		return nil, denial("git_validation")
+		return nil, refused("git_validation", "git %s failed: %s", step, gitFailure(err, stderr.String()))
 	}
 	if _, err = s.disk(l); err != nil {
 		return nil, err
@@ -410,17 +421,81 @@ func (s *spool) git(ctx context.Context, l Limits, in io.Reader, outputLimit int
 	return out.Bytes(), nil
 }
 
+// Per-process caps applied to every quarantine git subprocess through prlimit.
+const (
+	gitAddressSpaceBytes = 1 << 30
+	gitCPUSeconds        = 30
+)
+
+// gitStep names the git command in a refusal: its subcommand and flags, never an argument that
+// came from the client (object names, revisions).
+func gitStep(args []string) string {
+	if len(args) == 0 {
+		return "command"
+	}
+	step := []string{args[0]}
+	for _, a := range args[1:] {
+		if strings.HasPrefix(a, "--") && !strings.Contains(a, "=") {
+			step = append(step, a)
+		}
+	}
+	return strings.Join(step, " ")
+}
+
+// gitFailure says why a quarantine git subprocess failed, from its exit status or signal and a
+// closed set of classes recognised in its stderr. Git's own text is never passed on.
+func gitFailure(err error, stderr string) string {
+	reason := "could not run"
+	var exit *exec.ExitError
+	if errors.As(err, &exit) {
+		reason = fmt.Sprintf("exit status %d", exit.ExitCode())
+		if status, ok := exit.Sys().(syscall.WaitStatus); ok && status.Signaled() {
+			switch status.Signal() {
+			case syscall.SIGXCPU:
+				reason = fmt.Sprintf("killed at the %d s CPU-time limit", gitCPUSeconds)
+			case syscall.SIGXFSZ:
+				reason = "killed for exceeding the file size limit"
+			default:
+				reason = fmt.Sprintf("killed by signal %d", int(status.Signal()))
+			}
+		}
+	}
+	lower := strings.ToLower(stderr)
+	for _, class := range []struct{ hint, why string }{
+		{"out of memory", fmt.Sprintf("out of memory (limit %s address space)", formatSize(gitAddressSpaceBytes))},
+		{"cannot allocate memory", fmt.Sprintf("out of memory (limit %s address space)", formatSize(gitAddressSpaceBytes))},
+		{"no space left", "out of scratch disk"},
+		{"did not receive expected object", "objects missing from the pushed pack"},
+		{"broken link", "objects missing from the pushed history"},
+		{"missing", "objects missing from the pushed history"},
+		{"fsck error", "an object failed the strict object check"},
+		{"error in ", "an object failed the strict object check"},
+		{"warning in ", "an object failed the strict object check"},
+	} {
+		if strings.Contains(lower, class.hint) {
+			return reason + "; " + class.why
+		}
+	}
+	return reason
+}
+
 type limitedWriter struct {
-	w    io.Writer
-	left int64
-	code string
+	w      io.Writer
+	left   int64
+	code   string
+	detail string // the rule and limit, shown to the client with the code
+	hit    bool   // a write was refused for exceeding the limit
 }
 
 func (w *limitedWriter) Write(b []byte) (int, error) {
 	if int64(len(b)) > w.left {
+		w.hit = true
 		code := w.code
 		if code == "" {
 			code = "response_limit"
+		}
+		if w.detail != "" {
+			return 0, refused(code, "%s", w.detail)
 		}
 		return 0, denial(code)
 	}

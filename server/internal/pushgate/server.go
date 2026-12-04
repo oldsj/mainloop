@@ -93,12 +93,10 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		// Advertisement supplies no authority; a subsequent probe or push independently checks it.
-		oid := refs["refs/heads/"+a.W.Branch]
-		if oid == "" {
-			oid = zeroOID
-		}
+		// The default branch is advertised beside the task's branch so a new branch has a common
+		// base and git sends a thin pack; only the task's branch is ever writable.
 		w.Header().Set("Content-Type", "application/x-git-receive-pack-advertisement")
-		_, _ = w.Write(advertisement(a.W.Branch, oid)) //nolint:gosec // validated Git pkt-lines, Git media type and nosniff; never HTML
+		_, _ = w.Write(receiveAdvertisement(refs, a.W.Branch, a.P.DefaultBranch)) //nolint:gosec // validated Git pkt-lines, Git media type and nosniff; never HTML
 		return
 	}
 	stage = "admission"
@@ -197,8 +195,8 @@ func (s *Server) parse(r *http.Request) (github.Repo, bool, error) {
 	if !discovery && r.Header.Get("Content-Type") != "application/x-git-receive-pack-request" {
 		return repo, discovery, denial("content_type")
 	}
-	if r.ContentLength > s.Limits.defaults().BodyBytes {
-		return repo, discovery, denial("body_limit")
+	if limit := s.Limits.defaults().BodyBytes; r.ContentLength > limit {
+		return repo, discovery, refused("body_limit", "pack size %s > %s request body limit", formatSize(r.ContentLength), formatSize(limit))
 	}
 	return repo, discovery, nil
 }
@@ -222,16 +220,28 @@ func (s *Server) fail(w http.ResponseWriter, r *http.Request, id, stage string, 
 	if errors.As(err, &d) {
 		code = string(d)
 	}
-	s.refuse(w, r, id, code, stage)
+	s.refuseWith(w, r, id, code, stage, detailOf(err))
 }
 func (s *Server) refuse(w http.ResponseWriter, r *http.Request, id, code, stage string) {
+	s.refuseWith(w, r, id, code, stage, "")
+}
+
+// refuseWith answers a refusal with the closed code, the correlation id and, when the gate computed
+// one, the rule and limit behind it. The same detail goes to the log so an operator can match a
+// client's report to the log line by id.
+func (s *Server) refuseWith(w http.ResponseWriter, r *http.Request, id, code, stage, detail string) {
 	code = closed(code, denialCodes, "transport_unavailable")
 	stage = closed(stage, denialStages, "unknown")
+	detail = printable(detail)
 	log := s.Log
 	if log == nil {
 		log = slog.Default()
 	}
-	log.WarnContext(r.Context(), "git request refused", "request_id", id, "code", code, "stage", stage)
+	if detail == "" {
+		log.WarnContext(r.Context(), "git request refused", "request_id", id, "code", code, "stage", stage)
+	} else {
+		log.WarnContext(r.Context(), "git request refused", "request_id", id, "code", code, "stage", stage, "detail", detail)
+	}
 	status := http.StatusForbidden
 	if code == "authentication_required" {
 		status = http.StatusUnauthorized
@@ -249,4 +259,25 @@ func (s *Server) refuse(w http.ResponseWriter, r *http.Request, id, code, stage 
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 	w.WriteHeader(status)
 	_, _ = fmt.Fprintf(w, "%s %s\n", code, id)
+	if detail != "" {
+		_, _ = fmt.Fprintf(w, "%s\n", detail)
+	}
+}
+
+// printable keeps a refusal detail to one bounded line of printable ASCII, as defense in depth for
+// the response body and the log: details are built from gate-computed values, never request text.
+func printable(s string) string {
+	const limit = 240
+	var b strings.Builder
+	for _, r := range s {
+		if b.Len() >= limit {
+			b.WriteString("...")
+			break
+		}
+		if r < 0x20 || r > 0x7e {
+			r = '?'
+		}
+		b.WriteRune(r)
+	}
+	return b.String()
 }
