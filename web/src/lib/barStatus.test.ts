@@ -34,6 +34,12 @@ describe('barStatus', () => {
     expect(barStatus('working', 'ready')).toBe('working');
   });
 
+  it('says stalled over whatever the runner last reported, as something to act on', () => {
+    expect(barStatus(null, 'stalled')).toBe('stalled');
+    expect(barStatus('working', 'stalled')).toBe('stalled');
+    expect(barStatusTone('stalled')).toBe('attention');
+  });
+
   it('otherwise says what the live channel is doing', () => {
     expect(barStatus('ready', 'ready')).toBe('ready');
     expect(barStatus('ready', 'unavailable')).toBe('unavailable');

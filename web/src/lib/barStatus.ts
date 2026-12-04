@@ -9,6 +9,7 @@ import type { Tone } from './taskState';
 /** What the live view knows: the runner's turn while attached, else what the channel is doing. */
 export type LiveStatus =
   | 'needs you'
+  | 'stalled'
   | 'starting'
   | 'working'
   | 'ready'
@@ -38,6 +39,7 @@ export function threadWords(status: ThreadStatus): BarStatus {
 export function barStatus(thread: ThreadStatus | null, live: LiveStatus | null): BarStatus {
   if (thread === 'unreachable') return 'unreachable';
   if (live === null) return thread ? threadWords(thread) : 'idle';
+  if (live === 'stalled') return live;
   if (live === 'needs you' || live === 'working' || live === 'starting') return live;
   if (thread === 'failed' || thread === 'unconfirmed' || thread === 'working')
     return threadWords(thread);
@@ -52,6 +54,7 @@ export function barStatus(thread: ThreadStatus | null, live: LiveStatus | null):
  */
 const TONE: Record<BarStatus, Tone> = {
   'needs you': 'attention',
+  stalled: 'attention',
   'last message unconfirmed': 'attention',
   working: 'active',
   starting: 'active',

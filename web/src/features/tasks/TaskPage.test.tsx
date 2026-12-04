@@ -1404,3 +1404,34 @@ describe('task attempt session link', () => {
     expect(within(attempts).queryByText('session-1')).toBeNull();
   });
 });
+
+describe('a task that is blocked and that nobody is working on', () => {
+  const retryOffered = { retry: { available: true, reason: null } };
+
+  it('says it is stalled, offers Retry, and shows no working spinner', async () => {
+    // Given a stalled task whose attempt still reads active.
+    const stalled = view(
+      { status: 'blocked', reason: 'stalled', updated_at: '2026-01-01T11:00:00Z' },
+      { actions: { ...view().actions, ...retryOffered } }
+    );
+    server.use(...serveTaskPage(taskScreen(stalled)));
+    renderTasks('/tasks/task-1');
+
+    // Then the page says so in plain words, and Retry is there.
+    const banner = await screen.findByTestId('task-stuck');
+    expect(banner).toHaveTextContent(/Stalled: its session showed no activity \(marked .* ago\)/);
+    expect(await screen.findByRole('button', { name: 'Retry' })).toBeEnabled();
+    // And nothing on it is the working colour or turns.
+    const page = screen.getByRole('article');
+    expect(page.querySelector('.animate-spin')).toBeNull();
+    expect(page.querySelector('.text-status-working')).toBeNull();
+  });
+
+  it('draws no stuck notice for a task that is running', async () => {
+    server.use(...serveTaskPage(taskScreen(view())));
+    renderTasks('/tasks/task-1');
+
+    await screen.findByRole('heading', { level: 1, name: 'Add retry button' });
+    expect(screen.queryByTestId('task-stuck')).toBeNull();
+  });
+});

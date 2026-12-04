@@ -18,6 +18,7 @@ import {
 } from '@/features/sessions/WorkspaceBadges';
 import { agentLabel } from '@/lib/agentLabel';
 import { avatarUrl, httpsUrl } from '@/lib/url';
+import type { StuckState } from '@/lib/taskState';
 import { InstructionsSection } from './InstructionsSection';
 import { MemorySection } from './MemorySection';
 import { MergePolicySection } from './MergePolicySection';
@@ -49,6 +50,8 @@ export interface ProjectPageProps {
    * supervisor passes the tree here once both slices have merged.
    */
   tasks?: ReactNode;
+  /** Sessions whose task is stuck, by session id: they show it, not a working spinner. */
+  stuckSessions?: ReadonlyMap<string, StuckState>;
 }
 
 /**
@@ -56,7 +59,7 @@ export interface ProjectPageProps {
  * and settings. It starts nothing: new work starts from the main chat. The route keys it by id, so
  * a different project starts on a fresh page.
  */
-export function ProjectPage({ id, tasks }: ProjectPageProps) {
+export function ProjectPage({ id, tasks, stuckSessions }: ProjectPageProps) {
   const detail = useProjectDetail(id);
   const workspaces = useWorkspaces();
   const providers = useProviders();
@@ -252,6 +255,7 @@ export function ProjectPage({ id, tasks }: ProjectPageProps) {
                   session={session}
                   workspace={workspaceFor(workspaceRows, session.id)}
                   providers={providerRows}
+                  stuck={stuckSessions?.get(session.id)}
                 />
               </li>
             ))}
