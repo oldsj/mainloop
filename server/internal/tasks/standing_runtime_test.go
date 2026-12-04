@@ -11,16 +11,21 @@ import (
 	"github.com/oldsj/mainloop/server/internal/tasks"
 )
 
-// pastRuntime makes the standing supervisor's current attempt older than the runtime bound, with a
-// session that looks healthy and busy: only the overall bound catches it.
-func (r *rig) pastRuntime(id, session, ks string) (attempt string) {
+// pastRuntime makes the standing supervisor's current attempt older than the runtime bound.
+func (r *rig) pastRuntime(id string) (attempt string) {
 	r.t.Helper()
 	attempt, _ = r.attemptOf(id)
+	r.exec(`UPDATE task_attempts SET created_at = now() - interval '7 hours', reopened_at = NULL WHERE id = $1`, attempt)
+	return attempt
+}
+
+// busyKagent gives a session a kagent session with a turn that is working and recording progress, so
+// only the overall runtime bound catches it.
+func (r *rig) busyKagent(session, ks string) {
+	r.t.Helper()
 	r.bindKagent(session, ks)
 	r.live.set(ks, kagent.SessionLiveness{Exists: true})
 	r.live.setTasks(ks, harnessTurn(time.Now(), 1, 0))
-	r.exec(`UPDATE task_attempts SET created_at = now() - interval '7 hours', reopened_at = NULL WHERE id = $1`, attempt)
-	return attempt
 }
 
 // A standing supervisor must always be reachable: past the runtime bound it is rolled over to a new
@@ -35,8 +40,8 @@ func TestStandingSupervisorPastItsRuntimeBoundRollsOver(t *testing.T) {
 	child := r.mustCreate(sup, tasks.CreateInput{Title: "Read the flaky test", Brief: "look into it"})
 	r.eventually("worker running", func() bool { return r.taskStatus(child) == "running" })
 
-	// Given its attempt has run past the runtime bound, busy and healthy
-	attempt := r.pastRuntime(id, session, "ks-s")
+	// Given its attempt has run past the runtime bound
+	attempt := r.pastRuntime(id)
 
 	// When the liveness sweep looks
 	r.sweep(r.svc.LivenessSweep())
@@ -83,8 +88,9 @@ func TestStandingRolloverPastTheRestartLimitWaitsInsteadOfBlocking(t *testing.T)
 	}
 	_, session := r.attemptOf(id)
 
-	// Given its attempt is past the runtime bound after three restarts this hour
-	r.pastRuntime(id, session, "ks-s")
+	// Given its attempt is past the runtime bound after three restarts this hour, busy and healthy
+	r.pastRuntime(id)
+	r.busyKagent(session, "ks-s")
 
 	// When the liveness sweep looks
 	r.sweep(r.svc.LivenessSweep())
@@ -95,6 +101,24 @@ func TestStandingRolloverPastTheRestartLimitWaitsInsteadOfBlocking(t *testing.T)
 	}
 	if n := r.count(`SELECT count(*) FROM task_operations WHERE task_id = $1 AND kind = 'retry'`, id); n != 3 {
 		t.Fatalf("restarts = %d", n)
+	}
+}
+
+// A busy, healthy session past the bound is rolled over too, not blocked.
+func TestBusyStandingSupervisorPastItsRuntimeBoundIsNotBlocked(t *testing.T) {
+	r := newRig(t)
+	id, _ := r.liveStanding("ks-s")
+	r.live.set("ks-s", kagent.SessionLiveness{Exists: true})
+	r.live.setTasks("ks-s", harnessTurn(time.Now(), 1, 0))
+	attempt := r.pastRuntime(id)
+
+	r.sweep(r.svc.LivenessSweep())
+
+	if got := r.state(id); got == "blocked/runtime_limit" || got == "running/" {
+		t.Fatalf("state = %s, want it rolled over (waiting/handoff)", got)
+	}
+	if n := r.count(`SELECT count(*) FROM task_operations WHERE task_id = $1 AND request_id = $2`, id, "standing-recover:"+attempt); n != 1 {
+		t.Fatalf("rollovers = %d", n)
 	}
 }
 
