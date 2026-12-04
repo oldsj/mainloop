@@ -23,8 +23,11 @@ func walkPack(source io.Reader, l Limits) error {
 	}
 	version := binary.BigEndian.Uint32(header[4:8])
 	count := binary.BigEndian.Uint32(header[8:])
-	if (version != 2 && version != 3) || int64(count) > l.Objects {
-		return denial("pack_limit")
+	if version != 2 && version != 3 {
+		return refused("pack_limit", "unsupported pack version %d", version)
+	}
+	if int64(count) > l.Objects {
+		return refused("pack_limit", "pack has %d objects > %d object limit", count, l.Objects)
 	}
 	var expanded int64
 	for range count {
@@ -47,8 +50,11 @@ func walkPack(source io.Reader, l Limits) error {
 			shift += 7
 		}
 		decodedSize, err := objectSize(size, l.ExpandedBytes)
-		if err != nil || (kind < 1 || kind > 7 || kind == 5) {
-			return denial("pack_object_size")
+		if err != nil {
+			return err
+		}
+		if kind < 1 || kind > 7 || kind == 5 {
+			return refused("pack_object_size", "unsupported pack object type %d", kind)
 		}
 		if kind == 6 {
 			for {
@@ -95,13 +101,13 @@ func walkPack(source io.Reader, l Limits) error {
 			_, baseErr := objectSize(a, l.ExpandedBytes)
 			resultSize, resultErr := objectSize(b, l.ExpandedBytes)
 			if baseErr != nil || resultErr != nil {
-				return denial("pack_expansion_limit")
+				return refused("pack_expansion_limit", "a delta's base or result > %s expanded-size limit", formatSize(l.ExpandedBytes))
 			}
 			objSize = max(objSize, resultSize)
 		}
 		expanded += objSize
 		if expanded > l.ExpandedBytes {
-			return denial("pack_expansion_limit")
+			return refused("pack_expansion_limit", "pack expands to more than %s > %s expanded-size limit", formatSize(expanded), formatSize(l.ExpandedBytes))
 		}
 	}
 	var checksum [20]byte
@@ -121,11 +127,11 @@ func walkPack(source io.Reader, l Limits) error {
 func objectSize(v uint64, limit int64) (int64, error) {
 	// Leave room for the sentinel byte read by the bounded inflater.
 	if v >= math.MaxInt64 {
-		return 0, denial("pack_object_size")
+		return 0, refused("pack_object_size", "an object's size is out of range")
 	}
 	n := int64(v)
 	if n > limit {
-		return 0, denial("pack_object_size")
+		return 0, refused("pack_object_size", "an object of %s > %s expanded-size limit", formatSize(n), formatSize(limit))
 	}
 	return n, nil
 }

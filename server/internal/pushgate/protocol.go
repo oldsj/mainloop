@@ -4,9 +4,11 @@ package pushgate
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"io"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -22,6 +24,45 @@ var agentPattern = regexp.MustCompile(`^agent=[A-Za-z0-9./_+-]{1,128}$`)
 type denial string
 
 func (d denial) Error() string { return string(d) }
+
+// refusal is a denial that also names the rule and the limit it applied, for example "pack has
+// 120000 objects > 100000 object limit". The detail reaches the client and the refusal log beside
+// the closed code, so it may hold only what the gate computed itself: numbers, rule names, and ref
+// or branch names that already passed gitref validation. Never put request text, exception text or
+// git's stderr in it.
+type refusal struct {
+	code   denial
+	detail string
+}
+
+func (r refusal) Error() string { return string(r.code) }
+func (r refusal) Unwrap() error { return r.code }
+
+func refused(code, format string, args ...any) error {
+	return refusal{denial(code), fmt.Sprintf(format, args...)}
+}
+
+// detailOf returns the rule description attached to err, or "" for a bare code.
+func detailOf(err error) string {
+	var r refusal
+	if errors.As(err, &r) {
+		return r.detail
+	}
+	return ""
+}
+
+// formatSize renders a byte count for a refusal: "45.2 MiB", "3.0 KiB" or "17 B".
+func formatSize(n int64) string {
+	switch {
+	case n >= 1<<30:
+		return fmt.Sprintf("%.1f GiB", float64(n)/(1<<30))
+	case n >= 1<<20:
+		return fmt.Sprintf("%.1f MiB", float64(n)/(1<<20))
+	case n >= 1<<10:
+		return fmt.Sprintf("%.1f KiB", float64(n)/(1<<10))
+	}
+	return fmt.Sprintf("%d B", n)
+}
 
 type Update struct {
 	Old string `json:"old"`
@@ -132,15 +173,41 @@ func receiveCommands(r io.ReadSeeker, limit int64) (commands, error) {
 	return c, nil
 }
 
-func advertisement(branch, oid string) []byte {
-	ref := "refs/heads/" + branch
-	if oid == zeroOID {
-		ref = "capabilities^{}"
-	}
+// advertisedRef is one ref in the receive-pack advertisement. The advertisement is information
+// only: git uses each advertised object as a base for a thin pack, and nothing in it grants a write.
+// Which ref a push may update is decided by Policy.update when the push arrives.
+type advertisedRef struct{ name, oid string }
+
+// advertisement lists the refs a client may use as pack bases, in the order given; the first
+// carries the capabilities. With none it sends git's capabilities line for an empty repository.
+func advertisement(refs []advertisedRef) []byte {
 	b := pkt([]byte("# service=git-receive-pack\n"))
 	b = append(b, []byte("0000")...)
-	b = append(b, pkt([]byte(oid+" "+ref+"\x00"+capabilities+"\n"))...)
+	if len(refs) == 0 {
+		refs = []advertisedRef{{"capabilities^{}", zeroOID}}
+	}
+	for i, ref := range refs {
+		line := ref.oid + " " + ref.name
+		if i == 0 {
+			line += "\x00" + capabilities
+		}
+		b = append(b, pkt([]byte(line+"\n"))...)
+	}
 	return append(b, []byte("0000")...)
+}
+
+// receiveAdvertisement advertises the task's branch when it exists and the default branch, so a
+// first push of a new branch finds a common base and sends only its own commits. Refs is the
+// upstream's read advertisement. Names sort as git sorts them, so the order is stable.
+func receiveAdvertisement(refs map[string]string, branch, defaultBranch string) []byte {
+	var out []advertisedRef
+	for _, name := range []string{"refs/heads/" + branch, "refs/heads/" + defaultBranch} {
+		if oid := refs[name]; oid != "" && oid != zeroOID && !slices.ContainsFunc(out, func(r advertisedRef) bool { return r.name == name }) {
+			out = append(out, advertisedRef{name, oid})
+		}
+	}
+	slices.SortFunc(out, func(a, b advertisedRef) int { return strings.Compare(a.name, b.name) })
+	return advertisement(out)
 }
 
 func advertisedRefs(data []byte, service string) (map[string]string, error) {

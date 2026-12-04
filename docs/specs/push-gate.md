@@ -114,6 +114,15 @@ its trusted current head. Deletion, tags, notes, multiple refs, rewind/divergenc
 default branches, missing objects and missing authority refuse. LFS routes and push certificates
 are unsupported.
 
+The receive-pack ref advertisement (`GET info/refs?service=git-receive-pack`) lists the granted
+branch when it exists and the project's default branch, sorted by name, with the capabilities on
+the first line; with neither it is git's empty-repository advertisement. The default branch is
+there so a first push of a new branch has a common base: git then sends a thin pack of only the new
+commits instead of the whole history, and quarantine completes it from the seed it already reads.
+The advertisement is information, not authority. Which ref a push may update is decided only when
+the push arrives, so a push to the advertised default branch refuses with `branch_mismatch` like
+any ref other than the granted branch. No other branch is advertised.
+
 ## Protocol and quarantine
 
 The Host is the configured push Service host (loopback is also permitted in development).
@@ -124,9 +133,25 @@ method/URL override headers, compared case-insensitively, before any authenticat
 Duplicate headers, control characters, gzip,
 other HTTP encodings, contradictory framing and non-v0 Git protocols refuse. Neither client
 headers nor paths are forwarded upstream. Responses return a server-generated 32-digit hex
-correlation ID in `x-mainloop-request-id`. Refusal logs contain only that ID and closed code/stage
-fields, plus standard log metadata. Unknown classifications become `transport_unavailable` or
-`unknown`; request fields, packet content, credentials and exception text are omitted.
+correlation ID in `x-mainloop-request-id`. Refusal logs contain only that ID, closed code/stage
+fields and the refusal detail below, plus standard log metadata. Unknown classifications become
+`transport_unavailable` or `unknown`; request fields, packet content, credentials and exception
+text are omitted.
+
+A refusal answers `<code> <id>` on the first line. When the gate knows the rule and the limit
+behind the code, a second line names them, and the log line carries the same text as `detail`, so
+a client's report and the log match by ID. Examples: `pack size 45.2 MiB > 25.0 MiB request body
+limit` (`body_limit`), `pack has 120000 objects > 100000 object limit` (`pack_limit`), `pack
+expands to more than 600.0 MiB > 512.0 MiB expanded-size limit` (`pack_expansion_limit`), `ref
+refs/heads/main not writable by this task; it may update only refs/heads/feature/x`
+(`branch_mismatch`), `branch release is the deploy branch; only CI writes it`
+(`protected_branch`), `git index-pack --stdin --fix-thin --strict failed: killed at the 30 s
+CPU-time limit` (`git_validation`) and `git fsck --strict --no-reflogs --no-dangling did not finish
+within the 1m0s validation time limit` (`validation_timeout`). A `git_validation` detail names the
+git step and its exit status or signal, plus at most one class from a closed list (out of memory,
+out of scratch disk, objects missing, failed strict object check). Git's own output is never
+relayed. Details hold only numbers, rule names, policy patterns and branch or ref names that already
+passed validation, as one bounded line of printable ASCII.
 
 Git's exact complete four-byte `0000` receive-pack probe returns HTTP 200 with an empty
 `application/x-git-receive-pack-result`, after route, framing, authentication, binding, policy,
