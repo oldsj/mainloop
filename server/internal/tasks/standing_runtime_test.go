@@ -80,17 +80,21 @@ func TestStandingSupervisorPastItsRuntimeBoundRollsOver(t *testing.T) {
 // Past the hourly restart limit a rollover waits for the next sweep: nothing is blocked for the owner.
 func TestStandingRolloverPastTheRestartLimitWaitsInsteadOfBlocking(t *testing.T) {
 	r := newRig(t)
-	r.run()
+	// A short bound, so the attempt is past it on the sweep's clock without being older in the
+	// database: the restart limit counts the successors' creation times, which must stay in the hour.
+	r.svc.Limits.MaxRuntime = time.Minute
+	stop := r.run()
 	id, _, _ := r.runningStanding()
 	for _, req := range []string{"a", "b", "c"} {
 		r.restart(req, false)
 		r.handedOff(id)
 	}
+	stop()
 	_, session := r.attemptOf(id)
 
 	// Given its attempt is past the runtime bound after three restarts this hour, busy and healthy
-	r.pastRuntime(id)
 	r.busyKagent(session, "ks-s")
+	r.setClock(time.Now().Add(2 * time.Minute))
 
 	// When the liveness sweep looks
 	r.sweep(r.svc.LivenessSweep())
