@@ -2,6 +2,7 @@ import { Link } from '@tanstack/react-router';
 import { LoaderCircle } from 'lucide-react';
 import { StatusBadge } from '@/components/shared/status-badge';
 import { agentLabel } from '@/lib/agentLabel';
+import type { StuckState } from '@/lib/taskState';
 import { statusLabel } from '@/lib/sessionStatus';
 import {
   nativeProviderFor,
@@ -25,6 +26,8 @@ export interface SessionRowProps {
   providers: ProviderFields[];
   /** The title of the task this session belongs to. Shown in place of the session title. */
   taskTitle?: string;
+  /** The task is stuck: nothing is working on it, whatever the session reads. No spinner then. */
+  stuck?: StuckState | null;
 }
 
 /**
@@ -32,8 +35,8 @@ export interface SessionRowProps {
  * `aria-current` while open. The `tab` search param is cleared so that a tap in the compact shell
  * opens the page rather than leaving the sessions tab showing.
  */
-export function SessionRow({ session, workspace, providers, taskTitle }: SessionRowProps) {
-  const running = session.status === 'active';
+export function SessionRow({ session, workspace, providers, taskTitle, stuck }: SessionRowProps) {
+  const running = session.status === 'active' && !stuck;
   const kind = agentLabel(
     nativeProviderFor(workspace?.manifest.agent_kind ?? session.agent_kind, providers)
   );
@@ -88,8 +91,10 @@ export function SessionRow({ session, workspace, providers, taskTitle }: Session
       <div className="gap-sm flex flex-wrap items-center justify-between">
         <div className="gap-sm flex min-w-0 flex-wrap items-center">
           <StatusBadge
-            label={statusLabel(session.status, session.needs_owner)}
-            tone={sessionTone(session)}
+            label={
+              stuck ? stuck.label.toUpperCase() : statusLabel(session.status, session.needs_owner)
+            }
+            tone={stuck ? 'attention' : sessionTone(session)}
             className={ON_FILL}
           />
           <span

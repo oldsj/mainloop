@@ -8,12 +8,13 @@ import { StatusBadge } from '@/components/shared/status-badge';
 import { Button } from '@/components/ui/button';
 import type { SessionStatus, TaskView } from '@/lib/contract';
 import { statusLabel } from '@/lib/sessionStatus';
-import { statusLabel as taskStatusLabel, taskForSession } from '@/lib/taskState';
+import { statusLabel as taskStatusLabel, stuckState, taskForSession } from '@/lib/taskState';
 import { zoomSession } from '@/lib/zoomSession';
 import { useConnection } from '@/shell/ConnectionBanner';
 import { PanelBoundary } from '@/shell/PanelBoundary';
 import { SessionRequests } from '@/features/chat/SessionRequests';
 import { needsOwner } from '@/features/tasks/cache';
+import { StuckBanner } from '@/features/tasks/StuckBanner';
 import { useSessionRequests } from '@/features/hitl/session-requests';
 import { runNotes, runRecorded, useRunDefaults } from '@/features/chat/runDefaults';
 import { LiveSession, liveForced, type LiveNotes } from '@/features/live';
@@ -51,9 +52,12 @@ import { WorkspaceLifecycleBadge, WorkspacePublicationBadge } from './WorkspaceB
 function LiveWithRequests({
   sessionId,
   onFallback,
-  notes
+  notes,
+  stuck
 }: {
   sessionId: string;
+  /** The session's task is stuck: the live view says so, not "working". */
+  stuck?: boolean;
   onFallback: () => void;
   /** Whose choice the session's model and effort are, for the session controls chip. */
   notes?: LiveNotes;
@@ -65,6 +69,7 @@ function LiveWithRequests({
       onFallback={onFallback}
       requests={(skip) => <SessionRequests sessionId={sessionId} skip={skip} />}
       pending={pending}
+      stuck={stuck}
       notes={notes}
       sections={() => <WebFetchSection sessionId={sessionId} />}
     />
@@ -220,6 +225,8 @@ export function SessionPage({
   const archived = Boolean(session.archived_at);
   const workspace = workspaceFor(workspaces.data ?? [], session.id);
   const task = taskForSession(tasks.data ?? [], session.id);
+  // A task nobody is working on, whose session may still read active: say so, with no spinner.
+  const stuck = task?.current ? stuckState(task.view) : null;
   // Stop turn is offered only while the agent reports a turn in flight. Unknown or malformed native
   // state hides it, so the page never offers a stop that has nothing to stop.
   const turnInFlight = native.data?.turn_in_flight === true;
@@ -288,8 +295,10 @@ export function SessionPage({
           <BackLink taskId={task?.view.task.id ?? null} projectId={session.project_id} />
           <span data-testid="session-status">
             <StatusBadge
-              label={statusLabel(session.status, session.needs_owner)}
-              tone={sessionTone(session)}
+              label={
+                stuck ? stuck.label.toUpperCase() : statusLabel(session.status, session.needs_owner)
+              }
+              tone={stuck ? 'attention' : sessionTone(session)}
             />
           </span>
           {compact ? null : (
@@ -314,6 +323,8 @@ export function SessionPage({
         ) : null}
       </header>
 
+      {stuck && task ? <StuckBanner stuck={stuck} taskId={task.view.task.id} /> : null}
+
       {/* Shown live and not: only a session whose source moved on and that a refresh applies to. */}
       <PanelBoundary name="Dotfiles">
         <DotfilesRefresh sessionId={session.id} />
@@ -328,6 +339,7 @@ export function SessionPage({
           <LiveWithRequests
             sessionId={session.id}
             onFallback={() => setChatView(true)}
+            stuck={stuck !== null}
             notes={run ? { ...runNotes(run, defaultsRole), recorded: runRecorded(run) } : undefined}
           />
         </PanelBoundary>

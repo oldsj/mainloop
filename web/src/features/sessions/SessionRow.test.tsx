@@ -95,3 +95,44 @@ describe('session row title', () => {
     expect(await screen.findByRole('link', { name: /Session title/ })).toBeInTheDocument();
   });
 });
+
+describe('a session whose task is stuck', () => {
+  const stuck = { label: 'Stalled', text: 'Stalled: its session showed no activity', retry: false };
+
+  function renderRow(props: { stuck?: typeof stuck }) {
+    const root = createRootRoute({ component: Outlet });
+    const router = createRouter({
+      routeTree: root.addChildren([
+        createRoute({
+          getParentRoute: () => root,
+          path: '/',
+          component: () => (
+            <SessionRow
+              session={session({ id: 's1', title: 'Work', status: 'active' })}
+              providers={[]}
+              stuck={props.stuck}
+            />
+          )
+        }),
+        createRoute({ getParentRoute: () => root, path: '/sessions/$id', component: () => null })
+      ]),
+      history: createMemoryHistory({ initialEntries: ['/'] })
+    });
+    return render(<RouterProvider router={router} />);
+  }
+
+  it('turns the working spinner while the session is active and the task is not stuck', async () => {
+    const { container } = renderRow({});
+    await screen.findByRole('link', { name: /Work/ });
+    expect(container.querySelector('.animate-spin')).not.toBeNull();
+    expect(screen.getByText('ACTIVE')).toBeInTheDocument();
+  });
+
+  it('shows stalled and no spinner, though the session still reads active', async () => {
+    const { container } = renderRow({ stuck });
+    await screen.findByRole('link', { name: /Work/ });
+    expect(container.querySelector('.animate-spin')).toBeNull();
+    expect(screen.getByText('STALLED')).toBeInTheDocument();
+    expect(screen.queryByText('ACTIVE')).toBeNull();
+  });
+});
