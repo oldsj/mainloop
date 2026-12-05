@@ -1,0 +1,47 @@
+# TEMPORARY (remove before merging): reruns the "everything else" Go tests and turns failures
+# into annotations, because the task workspace cannot run Go.
+name: Temporary test diagnosis
+
+on:
+  push:
+    branches: [remove-live-view-steer-v3]
+
+permissions:
+  contents: read
+
+jobs:
+  rest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: mainloop
+          POSTGRES_PASSWORD: mainloop-ci-test
+          POSTGRES_DB: postgres
+          POSTGRES_INITDB_ARGS: --no-sync
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U mainloop -d postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      MAINLOOP_TEST_DATABASE_URL: postgresql://mainloop:mainloop-ci-test@localhost:5432/postgres
+      MAINLOOP_TEST_CHROME: google-chrome
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: server/go.mod
+          cache: false
+      - uses: ./.github/actions/go-cache
+      - name: Tests with failures as annotations
+        run: |
+          pkgs=$(go list ./... | grep -vE '/internal/(tasks|sessions|workspaces)$')
+          go test -count=1 $pkgs > /tmp/out.txt 2>&1 || true
+          grep -E -- '--- FAIL|^FAIL|panic:|_test\.go:[0-9]+:|\.go:[0-9]+:[0-9]+:' /tmp/out.txt | head -60 | while IFS= read -r l; do echo "::error::${l//%/%25}"; done
+          ! grep -qE '^(FAIL|--- FAIL)' /tmp/out.txt
