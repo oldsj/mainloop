@@ -7,7 +7,6 @@ import (
 	"net/http/httptest"
 	"sync"
 	"testing"
-	"time"
 
 	"github.com/oldsj/mainloop/server/internal/agentauth"
 	"github.com/oldsj/mainloop/server/internal/agentauth/authtest"
@@ -52,15 +51,6 @@ func (e *env) putCode(provider string, restart bool) string {
 	return codeOf(e.t, err)
 }
 
-func (e *env) liveCredentialCount(id string) (n int) {
-	for _, c := range e.credentialRows(id) {
-		if c.State == dbstate.CredentialPublished {
-			n++
-		}
-	}
-	return n
-}
-
 func (e *env) liveSessionsOn(name string) (n int) {
 	e.t.Helper()
 	all, err := e.other().ListSessions(context.Background())
@@ -84,10 +74,8 @@ func TestAMissingOrUnpreparedTargetAgentIsRefusedBeforeAnythingChanges(t *testin
 	} {
 		t.Run(name, func(t *testing.T) {
 			e := providerEnv(t)
-			e.withCredentials()
 			stop, ksid := e.warm()
 			stop()
-			main := e.mainID()
 			before := e.bindingRow()
 			breakAgent(e)
 			if code := e.putCode("codex", false); code != "agent_unavailable" {
@@ -101,8 +89,9 @@ func TestAMissingOrUnpreparedTargetAgentIsRefusedBeforeAnythingChanges(t *testin
 			if e.ksState(ksid) != kagentapi.RuntimeState_RUNTIME_STATE_READY {
 				t.Fatalf("the old Session is %s", e.ksState(ksid))
 			}
-			if e.liveCredentialCount(main) != 1 {
-				t.Fatalf("credentials = %+v: the old one must stay valid", e.credentialRows(main))
+			auth := &agentauth.Authenticator{Q: dbq.New(e.pool), Tokens: authtest.Verifier()}
+			if _, err := auth.Authenticate(context.Background(), authtest.ActorToken(ksid)); err != nil {
+				t.Fatalf("the old Session's Actor: %v; it must stay valid", err)
 			}
 			// The main still works.
 			e.run()
@@ -323,70 +312,6 @@ func TestConcurrentPUTsOfDifferentProvidersLeaveOneConsistentMain(t *testing.T) 
 	}
 	if got := len(e.historyRows()); got != len(st.History) {
 		t.Fatalf("history rows %d vs state %d", got, len(st.History))
-	}
-}
-
-// ---- credentials per native identity ------------------------------------------------------------
-
-func TestEachNativeIdentityHasItsOwnSecretAndTheSwitchDoesNotWaitForCleanup(t *testing.T) {
-	e := providerEnv(t)
-	a := e.withCredentials()
-	stop, _ := e.warm()
-	stop()
-	main := e.mainID()
-	old := e.credentialRows(main)
-	if len(old) != 1 || old[0].State != dbstate.CredentialPublished {
-		t.Fatalf("credentials before = %+v", old)
-	}
-	// No cleanup loop runs: the old Secret is still owed a delete when the target is created.
-	start := time.Now()
-	st := e.mustSelect("codex", false)
-	if st.Status != "ready" || time.Since(start) > 5*time.Second {
-		t.Fatalf("state = %+v after %s", st, time.Since(start))
-	}
-	var oldRow, newRow dbq.Credential
-	for _, c := range e.credentialRows(main) {
-		if c.State == dbstate.CredentialPublished {
-			newRow = c
-		} else {
-			oldRow = c
-		}
-	}
-	if oldRow.ID != old[0].ID || oldRow.State != dbstate.CredentialRevoked || newRow.ID == "" {
-		t.Fatalf("credentials after = %+v", e.credentialRows(main))
-	}
-	if oldRow.SecretName == newRow.SecretName {
-		t.Fatalf("both identities use the Secret %q", oldRow.SecretName)
-	}
-	// The Codex create references the new Secret, and the retired identity's token fails.
-	reqs := e.srv.CreateRequests()
-	last := reqs[len(reqs)-1]
-	if got := last.GetCredentials()[0].GetSecretRef().GetName(); got != newRow.SecretName {
-		t.Fatalf("create references %q, want %q", got, newRow.SecretName)
-	}
-	auth := &agentauth.Authenticator{Q: dbq.New(e.pool)}
-	if _, err := auth.Authenticate(context.Background(), agentauth.Token(authtest.Key, oldRow.ID)); !errors.Is(err, agentauth.ErrUnauthorized) {
-		t.Fatalf("the retired token: %v, want ErrUnauthorized", err)
-	}
-	if _, err := auth.Authenticate(context.Background(), agentauth.Token(authtest.Key, newRow.ID)); err != nil {
-		t.Fatalf("the new token: %v", err)
-	}
-	// Cleaning up the old identity later does not touch the new Secret.
-	runCredentialCleanup(t, e, a)
-	e.waitFor("the old Secret is deleted", func() bool {
-		for _, c := range e.credentialRows(main) {
-			if c.ID == oldRow.ID {
-				return c.State == dbstate.CredentialDeleted
-			}
-		}
-		return true
-	})
-	if a.Cluster.UID(authtest.Namespace, newRow.SecretName) == "" || a.Cluster.UID(authtest.Namespace, oldRow.SecretName) != "" {
-		t.Fatalf("new Secret present = %v, old Secret present = %v",
-			a.Cluster.UID(authtest.Namespace, newRow.SecretName) != "", a.Cluster.UID(authtest.Namespace, oldRow.SecretName) != "")
-	}
-	if e.liveCredentialCount(main) != 1 {
-		t.Fatalf("credentials = %+v", e.credentialRows(main))
 	}
 }
 

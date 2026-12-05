@@ -214,14 +214,14 @@ func TestCredentialsLifecycle(t *testing.T) {
 	hash := strings.Repeat("ab", 32)
 
 	c, err := q.CreateCredential(ctx, dbq.CreateCredentialParams{
-		ID: "c1", Kind: dbstate.CredentialMCP, BindingID: "s1", TokenHash: hash, SecretName: "mainloop-mcp-s1",
+		ID: "c1", Kind: dbstate.CredentialGitRead, BindingID: "s1", TokenHash: hash, SecretName: "mainloop-git-read-s1",
 	})
 	if err != nil || c.State != dbstate.CredentialPlanned || c.SecretUID != nil {
 		t.Fatalf("create = %+v, %v", c, err)
 	}
 	// One live credential per binding and kind.
 	_, err = q.CreateCredential(ctx, dbq.CreateCredentialParams{
-		ID: "c2", Kind: dbstate.CredentialMCP, BindingID: "s1", TokenHash: strings.Repeat("cd", 32), SecretName: "other",
+		ID: "c2", Kind: dbstate.CredentialGitRead, BindingID: "s1", TokenHash: strings.Repeat("cd", 32), SecretName: "other",
 	})
 	if pgCode(err) != pgUniqueViolation {
 		t.Errorf("second live credential: err = %v", err)
@@ -242,7 +242,7 @@ func TestCredentialsLifecycle(t *testing.T) {
 	}
 	// While the Secret delete is owed, its name stays taken.
 	_, err = q.CreateCredential(ctx, dbq.CreateCredentialParams{
-		ID: "c3", Kind: dbstate.CredentialGitRead, BindingID: "s1", TokenHash: strings.Repeat("ef", 32), SecretName: "mainloop-mcp-s1",
+		ID: "c3", Kind: dbstate.CredentialGitRead, BindingID: "s1", TokenHash: strings.Repeat("ef", 32), SecretName: "mainloop-git-read-s1",
 	})
 	if pgCode(err) != pgUniqueViolation {
 		t.Errorf("reused Secret name before delete: err = %v", err)
@@ -252,7 +252,7 @@ func TestCredentialsLifecycle(t *testing.T) {
 	}
 	// A new credential can now take the name and the binding slot.
 	if _, err := q.CreateCredential(ctx, dbq.CreateCredentialParams{
-		ID: "c4", Kind: dbstate.CredentialMCP, BindingID: "s1", TokenHash: strings.Repeat("12", 32), SecretName: "mainloop-mcp-s1",
+		ID: "c4", Kind: dbstate.CredentialGitRead, BindingID: "s1", TokenHash: strings.Repeat("12", 32), SecretName: "mainloop-git-read-s1",
 	}); err != nil {
 		t.Errorf("reissue after delete: %v", err)
 	}
@@ -367,7 +367,7 @@ func TestStateChecks(t *testing.T) {
 	})
 	t.Run("credential kind, state and hash", func(t *testing.T) {
 		good := strings.Repeat("0a", 32)
-		for i, k := range []dbstate.CredentialKind{dbstate.CredentialMCP, dbstate.CredentialGitRead, dbstate.CredentialGitPush} {
+		for i, k := range []dbstate.CredentialKind{dbstate.CredentialGitRead, dbstate.CredentialGitPush} {
 			_, err := q.CreateCredential(ctx, dbq.CreateCredentialParams{
 				ID: string(k), Kind: k, BindingID: "x", TokenHash: strings.Repeat(string(rune('a'+i)), 64), SecretName: string(k),
 			})
@@ -377,9 +377,9 @@ func TestStateChecks(t *testing.T) {
 		}
 		for name, p := range map[string]dbq.CreateCredentialParams{
 			"kind":           {ID: "k", Kind: "ssh", BindingID: "x", TokenHash: good, SecretName: "k"},
-			"short hash":     {ID: "h1", Kind: dbstate.CredentialMCP, BindingID: "y", TokenHash: "abc", SecretName: "h1"},
-			"plaintext hash": {ID: "h2", Kind: dbstate.CredentialMCP, BindingID: "y", TokenHash: "ml_" + strings.Repeat("a", 61), SecretName: "h2"},
-			"upper-case hex": {ID: "h3", Kind: dbstate.CredentialMCP, BindingID: "y", TokenHash: strings.Repeat("AB", 32), SecretName: "h3"},
+			"short hash":     {ID: "h1", Kind: dbstate.CredentialGitRead, BindingID: "y", TokenHash: "abc", SecretName: "h1"},
+			"plaintext hash": {ID: "h2", Kind: dbstate.CredentialGitRead, BindingID: "y", TokenHash: "ml_" + strings.Repeat("a", 61), SecretName: "h2"},
+			"upper-case hex": {ID: "h3", Kind: dbstate.CredentialGitRead, BindingID: "y", TokenHash: strings.Repeat("AB", 32), SecretName: "h3"},
 		} {
 			if _, err := q.CreateCredential(ctx, p); pgCode(err) != pgCheckViolation {
 				t.Errorf("%s: accepted: %v", name, err)
@@ -388,7 +388,7 @@ func TestStateChecks(t *testing.T) {
 	})
 	// A create whose reply was lost publishes with the name alone (00560).
 	t.Run("credential can be published without a Secret UID", func(t *testing.T) {
-		if _, err := q.MarkCredentialPublished(ctx, dbq.MarkCredentialPublishedParams{ID: string(dbstate.CredentialMCP)}); err != nil {
+		if _, err := q.MarkCredentialPublished(ctx, dbq.MarkCredentialPublishedParams{ID: string(dbstate.CredentialGitRead)}); err != nil {
 			t.Errorf("published without a UID: %v", err)
 		}
 	})

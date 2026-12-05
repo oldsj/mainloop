@@ -105,7 +105,7 @@ flowchart TB
 
   cli -->|"ml_ read bearer"| read
   cli -->|"ml_ push bearer"| push
-  cli -->|"ml_ MCP bearer"| mcp
+  cli -->|"kagent Actor JWT"| mcp
   read -->|"App token, contents:read"| gh
   push -->|"App token, contents:write"| gh
   mcp --> policy
@@ -117,7 +117,7 @@ flowchart TB
 - kagent's managed Claude profile runs the SDK with `permissionMode: "bypassPermissions"`
   (`go/harness/claude/internal/driver/sdk.go` in the kagent fork). Codex runs with native approvals
   off.
-- The actor holds no GitHub credential. It holds three `ml_` bearers, one each for MCP, Git read and
+- The actor holds no GitHub credential. It reaches MCP with the Substrate Actor JWT and holds two `ml_` bearers, one each for Git read and
   Git push. kagent injects them by origin from Secrets Mainloop publishes; Mainloop stores only
   their hashes. See [credentials](../specs/credentials.md).
 - The push gate accepts exactly one update to the task's own branch per push. See

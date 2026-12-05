@@ -18,7 +18,7 @@ func (r *rig) mcpProcess() *tasks.Service {
 	r.t.Helper()
 	cfg := mustConfig(r.t)
 	reg := r.svc.Providers.(*providers.Registry) //nolint:forcetypeassert // newEnv always builds one
-	sess := sessions.NewService(cfg, r.pool, nil, reg, nil, nil, nil, nil, slog.Default())
+	sess := sessions.NewService(cfg, r.pool, nil, reg, nil, nil, nil, slog.Default())
 	sess.OwnerID = owner
 	svc := tasks.NewService(cfg, r.pool, reg, slog.Default(), tasks.WithSender(sess),
 		tasks.WithLivenessObserver(&tasks.KagentLiveness{Pool: r.pool, OwnerID: owner, Sessions: sess, Kagent: r.live}))

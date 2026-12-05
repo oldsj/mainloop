@@ -63,9 +63,7 @@ func (s *Server) webFetch(ctx context.Context, a agentauth.Actor, raw json.RawMe
 	if s.WebFetch == nil || s.Pool == nil {
 		return Result{}, failure("unavailable", "web fetch is not available")
 	}
-	// The audit row goes in before the network call, in a transaction that re-checks the caller's
-	// credential (agentauth.Guarded): a revoked agent fetches nothing, and a fetch that dies
-	// midway is still on record.
+	// The audit row goes in before the network call, so a fetch that dies midway is still on record.
 	id := uuid.NewString()
 	err := db.InTx(ctx, s.Pool, func(tx pgx.Tx) error {
 		_, err := dbq.New(tx).StartWebFetch(ctx, dbq.StartWebFetchParams{

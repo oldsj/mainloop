@@ -58,8 +58,8 @@ tool picks, never join tokens, config patches or a machine's kernel command line
 
 The tool server authenticates the ops Agent's Sessions with a bearer that kagent's egress gateway
 injects from a Secret. The native agent sees only a placeholder. Mainloop names no credential for
-it: Mainloop's own MCP credential is the only Session credential it sends, as for any
-coordination task (see [Credentials](credentials.md)).
+it and sends no Session credential for a coordination task; the agent reaches Mainloop's MCP with
+the kagent Actor JWT (see [Credentials](credentials.md)).
 
 Permission mode: the ops Harness starts Sessions in Claude's `auto` mode
 (`KAGENT_CLAUDE_PERMISSION_MODE=auto`). An action the classifier holds surfaces as an approval

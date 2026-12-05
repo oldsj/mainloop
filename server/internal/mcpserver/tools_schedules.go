@@ -8,12 +8,9 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/jackc/pgx/v5"
-
 	"github.com/oldsj/mainloop/server/internal/agentauth"
 	"github.com/oldsj/mainloop/server/internal/api"
 	"github.com/oldsj/mainloop/server/internal/apierr"
-	"github.com/oldsj/mainloop/server/internal/db"
 )
 
 // ScheduleAPI is the schedules domain the schedule_* tools call: the same handlers that serve the
@@ -106,13 +103,6 @@ func (s *Server) schedulesReady() error {
 		return failure("unavailable", "scheduled runs are not available")
 	}
 	return nil
-}
-
-// scheduleWriteGuard re-checks the caller's credential under a lock before a write reaches kagent
-// or the registry: neither runs inside a guarded transaction (the registry writes go straight to the
-// pool and the calls to kagent are network I/O), so the check is its own transaction.
-func (s *Server) scheduleWriteGuard(ctx context.Context) error {
-	return db.InTx(ctx, s.Pool, func(pgx.Tx) error { return nil })
 }
 
 // scheduleFailure turns a schedules refusal into the tool's "[code] message" failure.
@@ -287,9 +277,6 @@ func (s *Server) scheduleCreate(ctx context.Context, a agentauth.Actor, raw json
 	if err := s.schedulesReady(); err != nil {
 		return Result{}, err
 	}
-	if err := s.scheduleWriteGuard(ctx); err != nil {
-		return Result{}, err
-	}
 	resp, err := s.Schedules.CreateSchedule(ctx, api.CreateScheduleRequestObject{Body: &api.ScheduledRunCreate{
 		RequestId: in.RequestID,
 		Agent:     api.ScheduledRunAgentRef{Namespace: ns, Name: name},
@@ -328,9 +315,6 @@ func (s *Server) scheduleUpdate(ctx context.Context, _ agentauth.Actor, raw json
 		return Result{}, errValidation
 	}
 	if err := s.schedulesReady(); err != nil {
-		return Result{}, err
-	}
-	if err := s.scheduleWriteGuard(ctx); err != nil {
 		return Result{}, err
 	}
 	// The update replaces the whole config, so it is built on the schedule as it stands. kagent
@@ -397,9 +381,6 @@ func (s *Server) scheduleDelete(ctx context.Context, _ agentauth.Actor, raw json
 		return Result{}, err
 	}
 	if err := s.schedulesReady(); err != nil {
-		return Result{}, err
-	}
-	if err := s.scheduleWriteGuard(ctx); err != nil {
 		return Result{}, err
 	}
 	if _, err := s.Schedules.DeleteSchedule(ctx, api.DeleteScheduleRequestObject{ScheduleId: in.ScheduleID}); err != nil {

@@ -41,6 +41,12 @@ config:
   # would refuse, and refuses nothing. serve-api will not start outside development without a mode.
   # A deployment sets enforce once it has MAINLOOP_AUTH_OIDC_* and its machine callers carry tokens.
   MAINLOOP_AUTH_MODE: observe
+  # Agents reach MCP with the Actor JWT Substrate's egress gateway injects (docs/specs/credentials.md).
+  # serve-mcp checks it against this issuer and key set; the defaults are Substrate's issuer when it
+  # is installed in ate-system. The chart refuses to render without both. MCP_ACTOR_JWT_AUDIENCE
+  # (default mainloop-mcp) is optional; mcpActorJwt below supplies the issuer's TLS trust.
+  MCP_ACTOR_JWT_ISSUER: https://idp.ate-system.svc
+  MCP_ACTOR_JWT_JWKS_URL: https://idp.ate-system.svc/openid/v1/jwks
 
 database:
   # DB_HOST when neither database below is enabled.
@@ -210,6 +216,12 @@ kagentControlAuth:
 # spiffe://cluster.local/ns/<release namespace>/sa/mainloop-backend must be listed there.
 substrateRouterAuth:
   enabled: false
+
+mcpActorJwt:
+  # Mounts Substrate's servicedns ClusterTrustBundle into serve-mcp and points
+  # MCP_ACTOR_JWT_CA_FILE at it, so serve-mcp trusts the issuer's TLS (idp.ate-system.svc serves a
+  # servicedns.podcert.ate.dev certificate). Turn off where no such bundle exists (kind).
+  substrateTrustBundle: true
 
 # A CronJob that runs one cheap synthetic turn (smallest model, one-word prompt) through this
 # instance's API and posts to ntfy when a step fails or the reply is slow. See docs/specs/canary.md.

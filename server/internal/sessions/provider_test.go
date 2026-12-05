@@ -11,6 +11,7 @@ import (
 	"connectrpc.com/connect"
 	"github.com/google/uuid"
 
+	"github.com/oldsj/mainloop/server/internal/agentauth"
 	"github.com/oldsj/mainloop/server/internal/agentauth/authtest"
 	"github.com/oldsj/mainloop/server/internal/api"
 	"github.com/oldsj/mainloop/server/internal/config"
@@ -240,17 +241,14 @@ func TestASwitchIsRefusedUnlessTheMainIsIdle(t *testing.T) {
 
 // ---- a successful switch ------------------------------------------------------------------------
 
-func TestASwitchLeavesTheOldSessionRevokesItsCredentialAndKeepsTheConversation(t *testing.T) {
+func TestASwitchLeavesTheOldSessionMovesTheActorAndKeepsTheConversation(t *testing.T) {
 	e := providerEnv(t)
-	a := e.withCredentials()
-	cleanup := runCredentialCleanup(t, e, a)
-	defer cleanup()
 	stop, claudeKsid := e.warm()
 	main := e.mainID()
 	messagesBefore := len(e.messages())
-	oldCreds := e.credentialRows(main)
-	if len(oldCreds) != 1 || oldCreds[0].State != dbstate.CredentialPublished {
-		t.Fatalf("credentials before = %+v", oldCreds)
+	auth := &agentauth.Authenticator{Q: dbq.New(e.pool), Tokens: authtest.Verifier()}
+	if _, err := auth.Authenticate(context.Background(), authtest.ActorToken(claudeKsid)); err != nil {
+		t.Fatalf("Claude's Actor before the switch: %v", err)
 	}
 	oldRequest := deref(e.bindingRow().KagentRequestID)
 
@@ -272,22 +270,16 @@ func TestASwitchLeavesTheOldSessionRevokesItsCredentialAndKeepsTheConversation(t
 	if len(rows) != 1 || rows[0].Abandoned || deref(rows[0].RequestID) != oldRequest || rows[0].Turns != 1 {
 		t.Fatalf("history rows = %+v", rows)
 	}
-	// The old credential is revoked, the new Session carries a new one.
-	var revoked, live int
-	for _, c := range e.credentialRows(main) {
-		switch c.State {
-		case dbstate.CredentialPublished:
-			live++
-		case dbstate.CredentialRevoked, dbstate.CredentialDeleted:
-			revoked++
-		}
+	// MCP answers to the new Session's Actor now, and no longer to the retired one's.
+	if _, err := auth.Authenticate(context.Background(), authtest.ActorToken(claudeKsid)); !errors.Is(err, agentauth.ErrUnauthorized) {
+		t.Fatalf("the retired Actor: %v, want ErrUnauthorized", err)
 	}
-	if revoked != 1 || live != 1 {
-		t.Fatalf("credentials: %d revoked, %d live: %+v", revoked, live, e.credentialRows(main))
+	if a, err := auth.Authenticate(context.Background(), authtest.ActorToken(codexKsid)); err != nil || a.BindingID != main {
+		t.Fatalf("the new Actor = %+v, %v", a, err)
 	}
 	reqs := e.srv.CreateRequests()
 	last := reqs[len(reqs)-1]
-	if last.GetAgent().GetName() != codexAgentName || len(last.GetCredentials()) != 1 || last.GetRequestId() == oldRequest {
+	if last.GetAgent().GetName() != codexAgentName || len(last.GetCredentials()) != 0 || last.GetRequestId() == oldRequest {
 		t.Fatalf("Codex create = %v", last)
 	}
 	// The product session and its conversation are the same; nothing was replayed.
@@ -700,7 +692,7 @@ func TestAMainThatLostCoordinationAuthorityIsReplacedOnceAndItsCredentialRevoked
 	a := e.withCredentials()
 	ctx := context.Background()
 	old := e.mainID()
-	if _, err := a.Creds.Issue(ctx, old, dbstate.CredentialMCP); err != nil {
+	if _, err := a.Creds.Issue(ctx, old, dbstate.CredentialGitRead); err != nil {
 		t.Fatal(err)
 	}
 	// Reuse while the binding has active coordination authority.

@@ -597,6 +597,54 @@ func TestFeatureFlagsDefaultOff(t *testing.T) {
 	}
 }
 
+// serve-mcp verifies the Substrate Actor JWT agents' requests carry and will not start without an
+// issuer and a key set, so every install sets both, and none sets a different audience. Outside
+// kind it trusts Substrate's servicedns bundle for the issuer's TLS, and only serve-mcp mounts it.
+func TestServeMCPHasTheActorJWTSettings(t *testing.T) {
+	for _, path := range installNames {
+		t.Run(path, func(t *testing.T) {
+			r := render(t, path)
+			data := r.configMaps["mainloop-config"].Data
+			if data["MCP_ACTOR_JWT_ISSUER"] == "" || data["MCP_ACTOR_JWT_JWKS_URL"] == "" {
+				t.Errorf("issuer %q, JWKS URL %q", data["MCP_ACTOR_JWT_ISSUER"], data["MCP_ACTOR_JWT_JWKS_URL"])
+			}
+			if aud, ok := data["MCP_ACTOR_JWT_AUDIENCE"]; ok && aud != "mainloop-mcp" {
+				t.Errorf("audience %q", aud)
+			}
+			pod := r.backend(t)
+			mounted := map[string]bool{}
+			for name, c := range containers(pod) {
+				for _, m := range c.VolumeMounts {
+					if m.Name == "substrate-idp-ca" {
+						mounted[name] = true
+					}
+				}
+			}
+			caFile := ""
+			for _, e := range containers(pod)["mcp"].Env {
+				if e.Name == "MCP_ACTOR_JWT_CA_FILE" {
+					caFile = e.Value
+				}
+			}
+			if path == "kind" {
+				if len(mounted) != 0 || caFile != "" {
+					t.Errorf("kind mounts the Substrate bundle: %v, CA file %q", mounted, caFile)
+				}
+				return
+			}
+			if !mounted["mcp"] || len(mounted) != 1 {
+				t.Errorf("Substrate bundle mounted into %v, want serve-mcp only", mounted)
+			}
+			if caFile != "/run/substrate-idp-ca/trust-bundle.pem" {
+				t.Errorf("MCP_ACTOR_JWT_CA_FILE = %q", caFile)
+			}
+			if path == "production" && data["MCP_ACTOR_JWT_ISSUER"] != "https://idp.ate-system.svc" {
+				t.Errorf("production issuer %q, want Substrate's", data["MCP_ACTOR_JWT_ISSUER"])
+			}
+		})
+	}
+}
+
 func TestProdIsNotTheLiveDevInstance(t *testing.T) {
 	data := render(t, "production").configMaps["mainloop-config"].Data
 	if data["MAINLOOP_ALLOW_RESET"] != "" {

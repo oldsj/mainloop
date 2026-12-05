@@ -194,8 +194,7 @@ func (s *Server) previewScreenshot(ctx context.Context, a agentauth.Actor, raw j
 		return Result{}, err
 	}
 	// Every attempt counts against the limit, stored or not, so failed and hung captures count too.
-	// The workspace's lock orders concurrent calls (another serve-mcp replica's included); the
-	// transaction re-checks the caller's credential, so a revoked agent captures nothing.
+	// The workspace's lock orders concurrent calls (another serve-mcp replica's included).
 	limit := s.screenshotsPerMinute()
 	err = db.InTx(ctx, s.Pool, func(tx pgx.Tx) error {
 		if err := db.XactLock(ctx, tx, "mainloop:preview-screenshot:"+workspaceID); err != nil {
