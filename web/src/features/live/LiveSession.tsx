@@ -53,6 +53,7 @@ const short = (id: string) => (id || '…').replace(/^claude-/, '');
  */
 export function LiveSession({
   sessionId,
+  stuck,
   onFallback,
   requests,
   pending = [],
@@ -65,6 +66,11 @@ export function LiveSession({
   deps
 }: {
   sessionId: string;
+  /**
+   * The task this session belongs to is stuck: no agent is working, whatever the runner last said.
+   * The bar says so instead of "working", and the transcript stops showing a turn in flight.
+   */
+  stuck?: boolean;
   /**
    * Text to put in the composer, unsent: "Ask Mainloop" from the explorer, a task page or the
    * command palette. The composer takes it once and calls `onPrefillUsed`, so the caller clears it.
@@ -153,6 +159,7 @@ export function LiveSession({
       provider={provider}
       sections={sections}
       notes={notes}
+      stuck={stuck}
       prefill={prefill}
       onPrefillUsed={onPrefillUsed}
     />
@@ -184,6 +191,8 @@ export interface LiveSessionViewProps {
   notes?: LiveNotes;
   /** Text for the composer, taken once; see `LiveSession`. */
   prefill?: string;
+  /** See `LiveSession`. */
+  stuck?: boolean;
   onPrefillUsed?: () => void;
 }
 
@@ -288,6 +297,7 @@ export function LiveSessionView({
   provider,
   sections,
   notes,
+  stuck = false,
   prefill,
   onPrefillUsed
 }: LiveSessionViewProps) {
@@ -299,7 +309,10 @@ export function LiveSessionView({
     send({ k: 'mode', mode: MODE_IDS[(i + 1) % MODE_IDS.length] });
   };
   // A resting session wakes on the next message without saying so; there is no control for it.
-  const bar: LiveBar = { status: liveStatus(state, conn, waiting), controls: null };
+  const bar: LiveBar = {
+    status: stuck ? 'stalled' : liveStatus(state, conn, waiting),
+    controls: null
+  };
 
   return (
     <section
@@ -349,7 +362,12 @@ export function LiveSessionView({
         </div>
       ) : null}
 
-      <Log state={state} answer={answer} paired={paired} requests={requests} />
+      <Log
+        state={stuck ? { ...state, activity: null } : state}
+        answer={answer}
+        paired={paired}
+        requests={requests}
+      />
 
       <Composer
         state={state}

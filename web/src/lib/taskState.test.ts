@@ -1,4 +1,5 @@
 import { expect, test } from 'vitest';
+import type { TaskReason } from './contract';
 import {
   CLAUDE_PROFILE,
   NOW,
@@ -27,6 +28,8 @@ import {
   reasonLabel,
   reportLabel,
   statusLabel,
+  stuckSessionsOf,
+  stuckState,
   switchBlockers,
   taskForApproval,
   taskForSession,
@@ -428,4 +431,54 @@ test('cancelled top-level tasks fold away with what is under them, unless someth
   // And a list with nothing but cancelled tasks is left as it is.
   const only = buildTree([view({ id: 'a', status: 'cancelled' })]);
   expect(foldCancelled(only)).toEqual({ shown: only, folded: [], count: 0 });
+});
+
+const retryOffered = { retry: { available: true, reason: null } };
+
+test('a stalled task reads stalled, with when it was marked, and offers retry only when the server does', () => {
+  // Given a blocked task that Mainloop marked stalled five minutes ago.
+  const stalled = view({ status: 'blocked', reason: 'stalled' }, { actions: retryOffered });
+
+  // Then it is stuck, in plain words, and Retry follows the server.
+  expect(stuckState(stalled, NOW)).toEqual({
+    label: 'Stalled',
+    text: 'Stalled: its session showed no activity (marked 5m ago)',
+    retry: true
+  });
+  expect(stuckState(view({ status: 'blocked', reason: 'stalled' }), NOW)?.retry).toBe(false);
+});
+
+test('the other blocked reasons nobody is working on read stuck too', () => {
+  const words = (reason: TaskReason) => stuckState(view({ status: 'blocked', reason }), NOW)?.text;
+  expect(words('runtime_limit')).toBe(
+    'Stopped: it ran longer than its runtime limit (marked 5m ago)'
+  );
+  expect(words('provisioning_unavailable')).toBe(
+    'Stuck: its workspace could not be provisioned (marked 5m ago)'
+  );
+  expect(words('session_lost')).toBe('Stuck: its session is gone (marked 5m ago)');
+});
+
+test('a task that is working, or that waits on the owner, is not stuck', () => {
+  expect(stuckState(view({ status: 'running' }), NOW)).toBeNull();
+  expect(stuckState(view({ status: 'blocked', reason: 'owner_decision' }), NOW)).toBeNull();
+  expect(stuckState(view({ status: 'blocked', reason: 'approval' }), NOW)).toBeNull();
+  expect(stuckState(view({ status: 'waiting', reason: 'ci' }), NOW)).toBeNull();
+  expect(stuckState(view({ status: 'failed', reason: null }), NOW)).toBeNull();
+});
+
+test('stuck sessions are those of stuck tasks, by their current attempt', () => {
+  const stalled = view(
+    { id: 'a', status: 'blocked', reason: 'stalled' },
+    {
+      attempts: [attempt({ id: 'attempt-1', task_id: 'a', session_id: 'session-a' })]
+    }
+  );
+  const running = view(
+    { id: 'b', status: 'running' },
+    {
+      attempts: [attempt({ id: 'attempt-1', task_id: 'b', session_id: 'session-b' })]
+    }
+  );
+  expect([...stuckSessionsOf([stalled, running], NOW).keys()]).toEqual(['session-a']);
 });

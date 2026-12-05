@@ -95,6 +95,8 @@ as Deny, and answer other cards.
 
 ## The approval key
 
+Superseded (2026-12-05): the approval key signs privileged-action approvals for the executor, which the re-scope removes. Device sign-in and the APNs parent stay. See [re-scope decisions](../../ROADMAP.md#decisions).
+
 A phone also registers a second P-256 key in its Secure Enclave, which signs approvals of
 [privileged actions](privileged-actions.md#signed-approvals). Every signature asks for Touch ID
 (or Face ID) with the fingers enrolled when the key was made, so enrolling another one makes the

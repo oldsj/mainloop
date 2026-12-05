@@ -1,6 +1,8 @@
 # Privileged actions
 
-Status: **design; the spec is current.** This is the design and its rationale; the behaviour that exists
+Status: **superseded** (2026-12-05), with its [spec](../specs/privileged-actions.md): no privileged executor; ops writes become `requireApproval` tools on the ops-tools MCP server. See [re-scope decisions](../../ROADMAP.md#decisions).
+
+Earlier status: **design; the spec is current.** This is the design and its rationale; the behaviour that exists
 is in [privileged actions](../specs/privileged-actions.md), which is current wherever the two
 differ. Parts below that the spec does not describe were not built. The owner's answers are in
 [Decisions](#decisions). It builds on implemented pieces: merge proposals and receipts

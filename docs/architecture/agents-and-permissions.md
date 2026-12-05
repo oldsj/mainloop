@@ -85,6 +85,8 @@ There are two models, chosen by what the agent can reach.
 
 ### Coding agents: the sandbox is the boundary (implemented)
 
+Superseded (2026-12-05): the Git read proxy, push gate and `ml_` bearers below are replaced by a gateway-injected GitHub App token, a ruleset on each default branch and the kagent Actor JWT; the sandbox stays the boundary, per the [safety baseline](../../ROADMAP.md#safety-baseline). See [re-scope decisions](../../ROADMAP.md#decisions).
+
 ```mermaid
 flowchart TB
   subgraph actor["Workspace actor (microVM)"]

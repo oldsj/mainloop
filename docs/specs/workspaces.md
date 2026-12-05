@@ -790,6 +790,8 @@ to be enabled. Static validation is metadata evidence, not a live composition pr
 
 ## Git publication contract (default off)
 
+Superseded (2026-12-05): agents clone and push with a gateway-injected GitHub App token under a branch ruleset; the push gate and Git proxies go away. See [re-scope decisions](../../ROADMAP.md#decisions).
+
 Runtime readiness and workspace preparation are separate observations. The owner native
 GET exposes bounded optional preparation evidence from the GetSession response it already
 reads; see [session detail](sessions.md#session-detail). A missing association means that

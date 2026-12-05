@@ -239,8 +239,10 @@ func (s *Service) prepareFollowUp(ctx context.Context, q *dbq.Queries, p Princip
 		return t, false, nil
 	}
 	if t.Status == dbstate.TaskBlocked && t.Reason != nil && *t.Reason == dbstate.ReasonRuntimeLimit {
-		// The runtime bound is the owner's to lift: their follow-up starts it again.
-		if p.Role != "" {
+		// The runtime bound is the owner's to lift: their follow-up starts it again. A standing
+		// supervisor must always be reachable, so anyone's follow-up lifts it (the sweep no longer
+		// blocks one on it; this is a task blocked before that).
+		if p.Role != "" && !t.Standing {
 			return t, false, refusal(409, ReasonRuntimeLimitOwner)
 		}
 		if err := q.RestartAttemptRuntime(ctx, a.ID); err != nil {
