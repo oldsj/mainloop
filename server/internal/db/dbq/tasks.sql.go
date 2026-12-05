@@ -96,21 +96,19 @@ func (q *Queries) AppendAttemptEvidence(ctx context.Context, arg AppendAttemptEv
 
 const attachAttemptSession = `-- name: AttachAttemptSession :one
 UPDATE task_attempts
-SET session_id = $2, binding_id = $2, workspace_id = $2,
-    environment = coalesce(environment, $3::jsonb), updated_at = now()
+SET session_id = $2, binding_id = $2, workspace_id = $2, updated_at = now()
 WHERE id = $1 AND state = 'creating' AND (session_id IS NULL OR session_id = $2)
-RETURNING id, task_id, number, profile_id, native_provider, configuration_revision, agent_namespace, agent_name, role, depth, state, capacity_held, session_id, binding_id, workspace_id, workspace_request_id, workspace_creates_inflight, workspace_cleanup_confirmed, workspace_cleanup_attempts, workspace_cleanup_after, writer_generation, brief_delivery_id, predecessor_id, successor_id, evidence_refs, result_ref, environment, initial_ref, checkpoint_ref, manifest_ref, superseded_at, archived_at, native_deleted_at, retention_hold, stop_state, resolve_attempts, resolve_after, created_at, updated_at, progress_marker, progress_at, stop_requested_at, liveness_failing_since, model, effort, instructions_version, memory_seq, reopened_at, owner_memory_seq
+RETURNING id, task_id, number, profile_id, native_provider, configuration_revision, agent_namespace, agent_name, role, depth, state, capacity_held, session_id, binding_id, workspace_id, workspace_request_id, workspace_creates_inflight, workspace_cleanup_confirmed, workspace_cleanup_attempts, workspace_cleanup_after, writer_generation, brief_delivery_id, predecessor_id, successor_id, evidence_refs, result_ref, initial_ref, checkpoint_ref, manifest_ref, superseded_at, archived_at, native_deleted_at, retention_hold, stop_state, resolve_attempts, resolve_after, created_at, updated_at, progress_marker, progress_at, stop_requested_at, liveness_failing_since, model, effort, instructions_version, memory_seq, reopened_at, owner_memory_seq
 `
 
 type AttachAttemptSessionParams struct {
-	ID          string
-	SessionID   *string
-	Environment json.RawMessage
+	ID        string
+	SessionID *string
 }
 
-// The native session of a code attempt, once the workspace exists. The environment is filled once.
+// The native session of a code attempt, once the workspace exists.
 func (q *Queries) AttachAttemptSession(ctx context.Context, arg AttachAttemptSessionParams) (TaskAttempt, error) {
-	row := q.db.QueryRow(ctx, attachAttemptSession, arg.ID, arg.SessionID, arg.Environment)
+	row := q.db.QueryRow(ctx, attachAttemptSession, arg.ID, arg.SessionID)
 	var i TaskAttempt
 	err := row.Scan(
 		&i.ID,
@@ -139,7 +137,6 @@ func (q *Queries) AttachAttemptSession(ctx context.Context, arg AttachAttemptSes
 		&i.SuccessorID,
 		&i.EvidenceRefs,
 		&i.ResultRef,
-		&i.Environment,
 		&i.InitialRef,
 		&i.CheckpointRef,
 		&i.ManifestRef,
@@ -247,7 +244,7 @@ func (q *Queries) ClearAttemptLivenessFailure(ctx context.Context, id string) er
 const clearTaskRuntimeWait = `-- name: ClearTaskRuntimeWait :one
 UPDATE tasks SET runtime_wait_since = NULL, updated_at = now()
 WHERE id = $1 AND runtime_wait_since = $2
-RETURNING id, owner_id, project_id, topic_id, parent_task_id, root_task_id, creator_binding_id, title, brief, mode, assigned_profile_id, selection_source, provider_constraint, accepted_environment, status, reason, decision_attempt_id, decision_report_id, decision_action, current_attempt_id, version, checkout_branch, checkout_ref, checkout_depth, pr_number, pr_url, pr_head_sha, pr_repository, pr_description, pr_state, ci_state, ci_head_sha, projected_at, created_at, updated_at, merge_proposal_id, model, effort, held_until, held_reason, capacity_tier, runtime_wait_since, standing, web_fetch
+RETURNING id, owner_id, project_id, topic_id, parent_task_id, root_task_id, creator_binding_id, title, brief, mode, assigned_profile_id, selection_source, provider_constraint, status, reason, decision_attempt_id, decision_report_id, decision_action, current_attempt_id, version, checkout_branch, checkout_ref, checkout_depth, pr_number, pr_url, pr_head_sha, pr_repository, pr_description, pr_state, ci_state, ci_head_sha, projected_at, created_at, updated_at, merge_proposal_id, model, effort, held_until, held_reason, capacity_tier, runtime_wait_since, standing, web_fetch
 `
 
 type ClearTaskRuntimeWaitParams struct {
@@ -273,7 +270,6 @@ func (q *Queries) ClearTaskRuntimeWait(ctx context.Context, arg ClearTaskRuntime
 		&i.AssignedProfileID,
 		&i.SelectionSource,
 		&i.ProviderConstraint,
-		&i.AcceptedEnvironment,
 		&i.Status,
 		&i.Reason,
 		&i.DecisionAttemptID,
@@ -313,7 +309,7 @@ UPDATE tasks
 SET status = 'completed', reason = NULL, decision_attempt_id = NULL, decision_report_id = NULL,
     decision_action = NULL, merge_proposal_id = $3, version = version + 1, updated_at = now()
 WHERE id = $1 AND version = $2
-RETURNING id, owner_id, project_id, topic_id, parent_task_id, root_task_id, creator_binding_id, title, brief, mode, assigned_profile_id, selection_source, provider_constraint, accepted_environment, status, reason, decision_attempt_id, decision_report_id, decision_action, current_attempt_id, version, checkout_branch, checkout_ref, checkout_depth, pr_number, pr_url, pr_head_sha, pr_repository, pr_description, pr_state, ci_state, ci_head_sha, projected_at, created_at, updated_at, merge_proposal_id, model, effort, held_until, held_reason, capacity_tier, runtime_wait_since, standing, web_fetch
+RETURNING id, owner_id, project_id, topic_id, parent_task_id, root_task_id, creator_binding_id, title, brief, mode, assigned_profile_id, selection_source, provider_constraint, status, reason, decision_attempt_id, decision_report_id, decision_action, current_attempt_id, version, checkout_branch, checkout_ref, checkout_depth, pr_number, pr_url, pr_head_sha, pr_repository, pr_description, pr_state, ci_state, ci_head_sha, projected_at, created_at, updated_at, merge_proposal_id, model, effort, held_until, held_reason, capacity_tier, runtime_wait_since, standing, web_fetch
 `
 
 type CompleteTaskMergedParams struct {
@@ -340,7 +336,6 @@ func (q *Queries) CompleteTaskMerged(ctx context.Context, arg CompleteTaskMerged
 		&i.AssignedProfileID,
 		&i.SelectionSource,
 		&i.ProviderConstraint,
-		&i.AcceptedEnvironment,
 		&i.Status,
 		&i.Reason,
 		&i.DecisionAttemptID,
@@ -386,7 +381,7 @@ WHERE task_attempts.id = $1 AND task_attempts.state = 'draining'
   )
   AND (SELECT coalesce(sum(d.outcome_version), 0)::bigint FROM deliveries d
        WHERE d.session_id = task_attempts.session_id) = $2::bigint
-RETURNING id, task_id, number, profile_id, native_provider, configuration_revision, agent_namespace, agent_name, role, depth, state, capacity_held, session_id, binding_id, workspace_id, workspace_request_id, workspace_creates_inflight, workspace_cleanup_confirmed, workspace_cleanup_attempts, workspace_cleanup_after, writer_generation, brief_delivery_id, predecessor_id, successor_id, evidence_refs, result_ref, environment, initial_ref, checkpoint_ref, manifest_ref, superseded_at, archived_at, native_deleted_at, retention_hold, stop_state, resolve_attempts, resolve_after, created_at, updated_at, progress_marker, progress_at, stop_requested_at, liveness_failing_since, model, effort, instructions_version, memory_seq, reopened_at, owner_memory_seq
+RETURNING id, task_id, number, profile_id, native_provider, configuration_revision, agent_namespace, agent_name, role, depth, state, capacity_held, session_id, binding_id, workspace_id, workspace_request_id, workspace_creates_inflight, workspace_cleanup_confirmed, workspace_cleanup_attempts, workspace_cleanup_after, writer_generation, brief_delivery_id, predecessor_id, successor_id, evidence_refs, result_ref, initial_ref, checkpoint_ref, manifest_ref, superseded_at, archived_at, native_deleted_at, retention_hold, stop_state, resolve_attempts, resolve_after, created_at, updated_at, progress_marker, progress_at, stop_requested_at, liveness_failing_since, model, effort, instructions_version, memory_seq, reopened_at, owner_memory_seq
 `
 
 type ConfirmAttemptStopParams struct {
@@ -431,7 +426,6 @@ func (q *Queries) ConfirmAttemptStop(ctx context.Context, arg ConfirmAttemptStop
 		&i.SuccessorID,
 		&i.EvidenceRefs,
 		&i.ResultRef,
-		&i.Environment,
 		&i.InitialRef,
 		&i.CheckpointRef,
 		&i.ManifestRef,
@@ -969,7 +963,7 @@ func (q *Queries) GetProjectSupervisorSettings(ctx context.Context, arg GetProje
 }
 
 const getStandingTask = `-- name: GetStandingTask :one
-SELECT id, owner_id, project_id, topic_id, parent_task_id, root_task_id, creator_binding_id, title, brief, mode, assigned_profile_id, selection_source, provider_constraint, accepted_environment, status, reason, decision_attempt_id, decision_report_id, decision_action, current_attempt_id, version, checkout_branch, checkout_ref, checkout_depth, pr_number, pr_url, pr_head_sha, pr_repository, pr_description, pr_state, ci_state, ci_head_sha, projected_at, created_at, updated_at, merge_proposal_id, model, effort, held_until, held_reason, capacity_tier, runtime_wait_since, standing, web_fetch FROM tasks
+SELECT id, owner_id, project_id, topic_id, parent_task_id, root_task_id, creator_binding_id, title, brief, mode, assigned_profile_id, selection_source, provider_constraint, status, reason, decision_attempt_id, decision_report_id, decision_action, current_attempt_id, version, checkout_branch, checkout_ref, checkout_depth, pr_number, pr_url, pr_head_sha, pr_repository, pr_description, pr_state, ci_state, ci_head_sha, projected_at, created_at, updated_at, merge_proposal_id, model, effort, held_until, held_reason, capacity_tier, runtime_wait_since, standing, web_fetch FROM tasks
 WHERE project_id = $1 AND standing AND status NOT IN ('completed', 'cancelled', 'failed')
 `
 
@@ -991,7 +985,6 @@ func (q *Queries) GetStandingTask(ctx context.Context, projectID *string) (Task,
 		&i.AssignedProfileID,
 		&i.SelectionSource,
 		&i.ProviderConstraint,
-		&i.AcceptedEnvironment,
 		&i.Status,
 		&i.Reason,
 		&i.DecisionAttemptID,
@@ -1027,7 +1020,7 @@ func (q *Queries) GetStandingTask(ctx context.Context, projectID *string) (Task,
 }
 
 const getTask = `-- name: GetTask :one
-SELECT id, owner_id, project_id, topic_id, parent_task_id, root_task_id, creator_binding_id, title, brief, mode, assigned_profile_id, selection_source, provider_constraint, accepted_environment, status, reason, decision_attempt_id, decision_report_id, decision_action, current_attempt_id, version, checkout_branch, checkout_ref, checkout_depth, pr_number, pr_url, pr_head_sha, pr_repository, pr_description, pr_state, ci_state, ci_head_sha, projected_at, created_at, updated_at, merge_proposal_id, model, effort, held_until, held_reason, capacity_tier, runtime_wait_since, standing, web_fetch FROM tasks WHERE id = $1 AND owner_id = $2
+SELECT id, owner_id, project_id, topic_id, parent_task_id, root_task_id, creator_binding_id, title, brief, mode, assigned_profile_id, selection_source, provider_constraint, status, reason, decision_attempt_id, decision_report_id, decision_action, current_attempt_id, version, checkout_branch, checkout_ref, checkout_depth, pr_number, pr_url, pr_head_sha, pr_repository, pr_description, pr_state, ci_state, ci_head_sha, projected_at, created_at, updated_at, merge_proposal_id, model, effort, held_until, held_reason, capacity_tier, runtime_wait_since, standing, web_fetch FROM tasks WHERE id = $1 AND owner_id = $2
 `
 
 type GetTaskParams struct {
@@ -1052,7 +1045,6 @@ func (q *Queries) GetTask(ctx context.Context, arg GetTaskParams) (Task, error) 
 		&i.AssignedProfileID,
 		&i.SelectionSource,
 		&i.ProviderConstraint,
-		&i.AcceptedEnvironment,
 		&i.Status,
 		&i.Reason,
 		&i.DecisionAttemptID,
@@ -1089,7 +1081,7 @@ func (q *Queries) GetTask(ctx context.Context, arg GetTaskParams) (Task, error) 
 
 const getTaskAttempt = `-- name: GetTaskAttempt :one
 
-SELECT id, task_id, number, profile_id, native_provider, configuration_revision, agent_namespace, agent_name, role, depth, state, capacity_held, session_id, binding_id, workspace_id, workspace_request_id, workspace_creates_inflight, workspace_cleanup_confirmed, workspace_cleanup_attempts, workspace_cleanup_after, writer_generation, brief_delivery_id, predecessor_id, successor_id, evidence_refs, result_ref, environment, initial_ref, checkpoint_ref, manifest_ref, superseded_at, archived_at, native_deleted_at, retention_hold, stop_state, resolve_attempts, resolve_after, created_at, updated_at, progress_marker, progress_at, stop_requested_at, liveness_failing_since, model, effort, instructions_version, memory_seq, reopened_at, owner_memory_seq FROM task_attempts WHERE id = $1
+SELECT id, task_id, number, profile_id, native_provider, configuration_revision, agent_namespace, agent_name, role, depth, state, capacity_held, session_id, binding_id, workspace_id, workspace_request_id, workspace_creates_inflight, workspace_cleanup_confirmed, workspace_cleanup_attempts, workspace_cleanup_after, writer_generation, brief_delivery_id, predecessor_id, successor_id, evidence_refs, result_ref, initial_ref, checkpoint_ref, manifest_ref, superseded_at, archived_at, native_deleted_at, retention_hold, stop_state, resolve_attempts, resolve_after, created_at, updated_at, progress_marker, progress_at, stop_requested_at, liveness_failing_since, model, effort, instructions_version, memory_seq, reopened_at, owner_memory_seq FROM task_attempts WHERE id = $1
 `
 
 // Attempts
@@ -1123,7 +1115,6 @@ func (q *Queries) GetTaskAttempt(ctx context.Context, id string) (TaskAttempt, e
 		&i.SuccessorID,
 		&i.EvidenceRefs,
 		&i.ResultRef,
-		&i.Environment,
 		&i.InitialRef,
 		&i.CheckpointRef,
 		&i.ManifestRef,
@@ -1152,7 +1143,7 @@ func (q *Queries) GetTaskAttempt(ctx context.Context, id string) (TaskAttempt, e
 
 const getTaskByID = `-- name: GetTaskByID :one
 
-SELECT id, owner_id, project_id, topic_id, parent_task_id, root_task_id, creator_binding_id, title, brief, mode, assigned_profile_id, selection_source, provider_constraint, accepted_environment, status, reason, decision_attempt_id, decision_report_id, decision_action, current_attempt_id, version, checkout_branch, checkout_ref, checkout_depth, pr_number, pr_url, pr_head_sha, pr_repository, pr_description, pr_state, ci_state, ci_head_sha, projected_at, created_at, updated_at, merge_proposal_id, model, effort, held_until, held_reason, capacity_tier, runtime_wait_since, standing, web_fetch FROM tasks WHERE id = $1
+SELECT id, owner_id, project_id, topic_id, parent_task_id, root_task_id, creator_binding_id, title, brief, mode, assigned_profile_id, selection_source, provider_constraint, status, reason, decision_attempt_id, decision_report_id, decision_action, current_attempt_id, version, checkout_branch, checkout_ref, checkout_depth, pr_number, pr_url, pr_head_sha, pr_repository, pr_description, pr_state, ci_state, ci_head_sha, projected_at, created_at, updated_at, merge_proposal_id, model, effort, held_until, held_reason, capacity_tier, runtime_wait_since, standing, web_fetch FROM tasks WHERE id = $1
 `
 
 // Internal lookups for the reconcile handlers, which know a row id and not the caller.
@@ -1173,7 +1164,6 @@ func (q *Queries) GetTaskByID(ctx context.Context, id string) (Task, error) {
 		&i.AssignedProfileID,
 		&i.SelectionSource,
 		&i.ProviderConstraint,
-		&i.AcceptedEnvironment,
 		&i.Status,
 		&i.Reason,
 		&i.DecisionAttemptID,
@@ -1209,7 +1199,7 @@ func (q *Queries) GetTaskByID(ctx context.Context, id string) (Task, error) {
 }
 
 const getTaskByIDForUpdate = `-- name: GetTaskByIDForUpdate :one
-SELECT id, owner_id, project_id, topic_id, parent_task_id, root_task_id, creator_binding_id, title, brief, mode, assigned_profile_id, selection_source, provider_constraint, accepted_environment, status, reason, decision_attempt_id, decision_report_id, decision_action, current_attempt_id, version, checkout_branch, checkout_ref, checkout_depth, pr_number, pr_url, pr_head_sha, pr_repository, pr_description, pr_state, ci_state, ci_head_sha, projected_at, created_at, updated_at, merge_proposal_id, model, effort, held_until, held_reason, capacity_tier, runtime_wait_since, standing, web_fetch FROM tasks WHERE id = $1 FOR UPDATE
+SELECT id, owner_id, project_id, topic_id, parent_task_id, root_task_id, creator_binding_id, title, brief, mode, assigned_profile_id, selection_source, provider_constraint, status, reason, decision_attempt_id, decision_report_id, decision_action, current_attempt_id, version, checkout_branch, checkout_ref, checkout_depth, pr_number, pr_url, pr_head_sha, pr_repository, pr_description, pr_state, ci_state, ci_head_sha, projected_at, created_at, updated_at, merge_proposal_id, model, effort, held_until, held_reason, capacity_tier, runtime_wait_since, standing, web_fetch FROM tasks WHERE id = $1 FOR UPDATE
 `
 
 func (q *Queries) GetTaskByIDForUpdate(ctx context.Context, id string) (Task, error) {
@@ -1229,7 +1219,6 @@ func (q *Queries) GetTaskByIDForUpdate(ctx context.Context, id string) (Task, er
 		&i.AssignedProfileID,
 		&i.SelectionSource,
 		&i.ProviderConstraint,
-		&i.AcceptedEnvironment,
 		&i.Status,
 		&i.Reason,
 		&i.DecisionAttemptID,
@@ -1305,7 +1294,7 @@ func (q *Queries) GetTaskEventDelivery(ctx context.Context, id string) (TaskEven
 }
 
 const getTaskForUpdate = `-- name: GetTaskForUpdate :one
-SELECT id, owner_id, project_id, topic_id, parent_task_id, root_task_id, creator_binding_id, title, brief, mode, assigned_profile_id, selection_source, provider_constraint, accepted_environment, status, reason, decision_attempt_id, decision_report_id, decision_action, current_attempt_id, version, checkout_branch, checkout_ref, checkout_depth, pr_number, pr_url, pr_head_sha, pr_repository, pr_description, pr_state, ci_state, ci_head_sha, projected_at, created_at, updated_at, merge_proposal_id, model, effort, held_until, held_reason, capacity_tier, runtime_wait_since, standing, web_fetch FROM tasks WHERE id = $1 AND owner_id = $2 FOR UPDATE
+SELECT id, owner_id, project_id, topic_id, parent_task_id, root_task_id, creator_binding_id, title, brief, mode, assigned_profile_id, selection_source, provider_constraint, status, reason, decision_attempt_id, decision_report_id, decision_action, current_attempt_id, version, checkout_branch, checkout_ref, checkout_depth, pr_number, pr_url, pr_head_sha, pr_repository, pr_description, pr_state, ci_state, ci_head_sha, projected_at, created_at, updated_at, merge_proposal_id, model, effort, held_until, held_reason, capacity_tier, runtime_wait_since, standing, web_fetch FROM tasks WHERE id = $1 AND owner_id = $2 FOR UPDATE
 `
 
 type GetTaskForUpdateParams struct {
@@ -1330,7 +1319,6 @@ func (q *Queries) GetTaskForUpdate(ctx context.Context, arg GetTaskForUpdatePara
 		&i.AssignedProfileID,
 		&i.SelectionSource,
 		&i.ProviderConstraint,
-		&i.AcceptedEnvironment,
 		&i.Status,
 		&i.Reason,
 		&i.DecisionAttemptID,
@@ -1554,17 +1542,6 @@ func (q *Queries) GetTaskWriterClaim(ctx context.Context, attemptID *string) (Wo
 	return i, err
 }
 
-const getWorkspaceEnvironment = `-- name: GetWorkspaceEnvironment :one
-SELECT environment FROM workspaces WHERE id = $1
-`
-
-func (q *Queries) GetWorkspaceEnvironment(ctx context.Context, id string) (json.RawMessage, error) {
-	row := q.db.QueryRow(ctx, getWorkspaceEnvironment, id)
-	var environment json.RawMessage
-	err := row.Scan(&environment)
-	return environment, err
-}
-
 const hasCompletedReport = `-- name: HasCompletedReport :one
 SELECT EXISTS (SELECT 1 FROM task_reports WHERE task_id = $1 AND outcome = 'completed')
 `
@@ -1679,7 +1656,7 @@ INSERT INTO tasks (
 ) VALUES (
     $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20
 )
-RETURNING id, owner_id, project_id, topic_id, parent_task_id, root_task_id, creator_binding_id, title, brief, mode, assigned_profile_id, selection_source, provider_constraint, accepted_environment, status, reason, decision_attempt_id, decision_report_id, decision_action, current_attempt_id, version, checkout_branch, checkout_ref, checkout_depth, pr_number, pr_url, pr_head_sha, pr_repository, pr_description, pr_state, ci_state, ci_head_sha, projected_at, created_at, updated_at, merge_proposal_id, model, effort, held_until, held_reason, capacity_tier, runtime_wait_since, standing, web_fetch
+RETURNING id, owner_id, project_id, topic_id, parent_task_id, root_task_id, creator_binding_id, title, brief, mode, assigned_profile_id, selection_source, provider_constraint, status, reason, decision_attempt_id, decision_report_id, decision_action, current_attempt_id, version, checkout_branch, checkout_ref, checkout_depth, pr_number, pr_url, pr_head_sha, pr_repository, pr_description, pr_state, ci_state, ci_head_sha, projected_at, created_at, updated_at, merge_proposal_id, model, effort, held_until, held_reason, capacity_tier, runtime_wait_since, standing, web_fetch
 `
 
 type InsertTaskParams struct {
@@ -1747,7 +1724,6 @@ func (q *Queries) InsertTask(ctx context.Context, arg InsertTaskParams) (Task, e
 		&i.AssignedProfileID,
 		&i.SelectionSource,
 		&i.ProviderConstraint,
-		&i.AcceptedEnvironment,
 		&i.Status,
 		&i.Reason,
 		&i.DecisionAttemptID,
@@ -1791,7 +1767,7 @@ INSERT INTO task_attempts (
 ) VALUES (
     $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19
 )
-RETURNING id, task_id, number, profile_id, native_provider, configuration_revision, agent_namespace, agent_name, role, depth, state, capacity_held, session_id, binding_id, workspace_id, workspace_request_id, workspace_creates_inflight, workspace_cleanup_confirmed, workspace_cleanup_attempts, workspace_cleanup_after, writer_generation, brief_delivery_id, predecessor_id, successor_id, evidence_refs, result_ref, environment, initial_ref, checkpoint_ref, manifest_ref, superseded_at, archived_at, native_deleted_at, retention_hold, stop_state, resolve_attempts, resolve_after, created_at, updated_at, progress_marker, progress_at, stop_requested_at, liveness_failing_since, model, effort, instructions_version, memory_seq, reopened_at, owner_memory_seq
+RETURNING id, task_id, number, profile_id, native_provider, configuration_revision, agent_namespace, agent_name, role, depth, state, capacity_held, session_id, binding_id, workspace_id, workspace_request_id, workspace_creates_inflight, workspace_cleanup_confirmed, workspace_cleanup_attempts, workspace_cleanup_after, writer_generation, brief_delivery_id, predecessor_id, successor_id, evidence_refs, result_ref, initial_ref, checkpoint_ref, manifest_ref, superseded_at, archived_at, native_deleted_at, retention_hold, stop_state, resolve_attempts, resolve_after, created_at, updated_at, progress_marker, progress_at, stop_requested_at, liveness_failing_since, model, effort, instructions_version, memory_seq, reopened_at, owner_memory_seq
 `
 
 type InsertTaskAttemptParams struct {
@@ -1870,7 +1846,6 @@ func (q *Queries) InsertTaskAttempt(ctx context.Context, arg InsertTaskAttemptPa
 		&i.SuccessorID,
 		&i.EvidenceRefs,
 		&i.ResultRef,
-		&i.Environment,
 		&i.InitialRef,
 		&i.CheckpointRef,
 		&i.ManifestRef,
@@ -2205,7 +2180,7 @@ func (q *Queries) LatestTaskReport(ctx context.Context, taskID string) (TaskRepo
 }
 
 const listActiveAttemptsForLiveness = `-- name: ListActiveAttemptsForLiveness :many
-SELECT a.id, a.task_id, a.number, a.profile_id, a.native_provider, a.configuration_revision, a.agent_namespace, a.agent_name, a.role, a.depth, a.state, a.capacity_held, a.session_id, a.binding_id, a.workspace_id, a.workspace_request_id, a.workspace_creates_inflight, a.workspace_cleanup_confirmed, a.workspace_cleanup_attempts, a.workspace_cleanup_after, a.writer_generation, a.brief_delivery_id, a.predecessor_id, a.successor_id, a.evidence_refs, a.result_ref, a.environment, a.initial_ref, a.checkpoint_ref, a.manifest_ref, a.superseded_at, a.archived_at, a.native_deleted_at, a.retention_hold, a.stop_state, a.resolve_attempts, a.resolve_after, a.created_at, a.updated_at, a.progress_marker, a.progress_at, a.stop_requested_at, a.liveness_failing_since, a.model, a.effort, a.instructions_version, a.memory_seq, a.reopened_at, a.owner_memory_seq, t.standing FROM task_attempts a
+SELECT a.id, a.task_id, a.number, a.profile_id, a.native_provider, a.configuration_revision, a.agent_namespace, a.agent_name, a.role, a.depth, a.state, a.capacity_held, a.session_id, a.binding_id, a.workspace_id, a.workspace_request_id, a.workspace_creates_inflight, a.workspace_cleanup_confirmed, a.workspace_cleanup_attempts, a.workspace_cleanup_after, a.writer_generation, a.brief_delivery_id, a.predecessor_id, a.successor_id, a.evidence_refs, a.result_ref, a.initial_ref, a.checkpoint_ref, a.manifest_ref, a.superseded_at, a.archived_at, a.native_deleted_at, a.retention_hold, a.stop_state, a.resolve_attempts, a.resolve_after, a.created_at, a.updated_at, a.progress_marker, a.progress_at, a.stop_requested_at, a.liveness_failing_since, a.model, a.effort, a.instructions_version, a.memory_seq, a.reopened_at, a.owner_memory_seq, t.standing FROM task_attempts a
 JOIN tasks t ON t.id = a.task_id
 WHERE a.state = 'active' AND t.current_attempt_id = a.id
   AND (t.status = 'running' OR (t.standing AND t.status = 'waiting' AND t.reason = 'idle'))
@@ -2258,7 +2233,6 @@ func (q *Queries) ListActiveAttemptsForLiveness(ctx context.Context, limit int32
 			&i.TaskAttempt.SuccessorID,
 			&i.TaskAttempt.EvidenceRefs,
 			&i.TaskAttempt.ResultRef,
-			&i.TaskAttempt.Environment,
 			&i.TaskAttempt.InitialRef,
 			&i.TaskAttempt.CheckpointRef,
 			&i.TaskAttempt.ManifestRef,
@@ -2294,7 +2268,7 @@ func (q *Queries) ListActiveAttemptsForLiveness(ctx context.Context, limit int32
 }
 
 const listAttemptWorkspaceCleanups = `-- name: ListAttemptWorkspaceCleanups :many
-SELECT id, task_id, number, profile_id, native_provider, configuration_revision, agent_namespace, agent_name, role, depth, state, capacity_held, session_id, binding_id, workspace_id, workspace_request_id, workspace_creates_inflight, workspace_cleanup_confirmed, workspace_cleanup_attempts, workspace_cleanup_after, writer_generation, brief_delivery_id, predecessor_id, successor_id, evidence_refs, result_ref, environment, initial_ref, checkpoint_ref, manifest_ref, superseded_at, archived_at, native_deleted_at, retention_hold, stop_state, resolve_attempts, resolve_after, created_at, updated_at, progress_marker, progress_at, stop_requested_at, liveness_failing_since, model, effort, instructions_version, memory_seq, reopened_at, owner_memory_seq FROM task_attempts
+SELECT id, task_id, number, profile_id, native_provider, configuration_revision, agent_namespace, agent_name, role, depth, state, capacity_held, session_id, binding_id, workspace_id, workspace_request_id, workspace_creates_inflight, workspace_cleanup_confirmed, workspace_cleanup_attempts, workspace_cleanup_after, writer_generation, brief_delivery_id, predecessor_id, successor_id, evidence_refs, result_ref, initial_ref, checkpoint_ref, manifest_ref, superseded_at, archived_at, native_deleted_at, retention_hold, stop_state, resolve_attempts, resolve_after, created_at, updated_at, progress_marker, progress_at, stop_requested_at, liveness_failing_since, model, effort, instructions_version, memory_seq, reopened_at, owner_memory_seq FROM task_attempts
 WHERE state IN ('superseded', 'failed', 'cancelled', 'completed')
   AND workspace_request_id IS NOT NULL AND brief_delivery_id IS NULL AND NOT workspace_cleanup_confirmed
   AND updated_at < now() - make_interval(secs => $2::float8)
@@ -2346,7 +2320,6 @@ func (q *Queries) ListAttemptWorkspaceCleanups(ctx context.Context, arg ListAtte
 			&i.SuccessorID,
 			&i.EvidenceRefs,
 			&i.ResultRef,
-			&i.Environment,
 			&i.InitialRef,
 			&i.CheckpointRef,
 			&i.ManifestRef,
@@ -2405,7 +2378,7 @@ func (q *Queries) ListCapacityRefusals(ctx context.Context) ([]TaskCapacityRefus
 }
 
 const listChildTasks = `-- name: ListChildTasks :many
-SELECT id, owner_id, project_id, topic_id, parent_task_id, root_task_id, creator_binding_id, title, brief, mode, assigned_profile_id, selection_source, provider_constraint, accepted_environment, status, reason, decision_attempt_id, decision_report_id, decision_action, current_attempt_id, version, checkout_branch, checkout_ref, checkout_depth, pr_number, pr_url, pr_head_sha, pr_repository, pr_description, pr_state, ci_state, ci_head_sha, projected_at, created_at, updated_at, merge_proposal_id, model, effort, held_until, held_reason, capacity_tier, runtime_wait_since, standing, web_fetch FROM tasks WHERE owner_id = $1 AND parent_task_id = $2 ORDER BY created_at, id
+SELECT id, owner_id, project_id, topic_id, parent_task_id, root_task_id, creator_binding_id, title, brief, mode, assigned_profile_id, selection_source, provider_constraint, status, reason, decision_attempt_id, decision_report_id, decision_action, current_attempt_id, version, checkout_branch, checkout_ref, checkout_depth, pr_number, pr_url, pr_head_sha, pr_repository, pr_description, pr_state, ci_state, ci_head_sha, projected_at, created_at, updated_at, merge_proposal_id, model, effort, held_until, held_reason, capacity_tier, runtime_wait_since, standing, web_fetch FROM tasks WHERE owner_id = $1 AND parent_task_id = $2 ORDER BY created_at, id
 `
 
 type ListChildTasksParams struct {
@@ -2436,7 +2409,6 @@ func (q *Queries) ListChildTasks(ctx context.Context, arg ListChildTasksParams) 
 			&i.AssignedProfileID,
 			&i.SelectionSource,
 			&i.ProviderConstraint,
-			&i.AcceptedEnvironment,
 			&i.Status,
 			&i.Reason,
 			&i.DecisionAttemptID,
@@ -2479,7 +2451,7 @@ func (q *Queries) ListChildTasks(ctx context.Context, arg ListChildTasksParams) 
 }
 
 const listChildTasksForUpdate = `-- name: ListChildTasksForUpdate :many
-SELECT id, owner_id, project_id, topic_id, parent_task_id, root_task_id, creator_binding_id, title, brief, mode, assigned_profile_id, selection_source, provider_constraint, accepted_environment, status, reason, decision_attempt_id, decision_report_id, decision_action, current_attempt_id, version, checkout_branch, checkout_ref, checkout_depth, pr_number, pr_url, pr_head_sha, pr_repository, pr_description, pr_state, ci_state, ci_head_sha, projected_at, created_at, updated_at, merge_proposal_id, model, effort, held_until, held_reason, capacity_tier, runtime_wait_since, standing, web_fetch FROM tasks WHERE parent_task_id = $1 ORDER BY id FOR UPDATE
+SELECT id, owner_id, project_id, topic_id, parent_task_id, root_task_id, creator_binding_id, title, brief, mode, assigned_profile_id, selection_source, provider_constraint, status, reason, decision_attempt_id, decision_report_id, decision_action, current_attempt_id, version, checkout_branch, checkout_ref, checkout_depth, pr_number, pr_url, pr_head_sha, pr_repository, pr_description, pr_state, ci_state, ci_head_sha, projected_at, created_at, updated_at, merge_proposal_id, model, effort, held_until, held_reason, capacity_tier, runtime_wait_since, standing, web_fetch FROM tasks WHERE parent_task_id = $1 ORDER BY id FOR UPDATE
 `
 
 // Child tasks in id order, locked. Settling a supervisor takes its task, then these, then its
@@ -2507,7 +2479,6 @@ func (q *Queries) ListChildTasksForUpdate(ctx context.Context, parentTaskID *str
 			&i.AssignedProfileID,
 			&i.SelectionSource,
 			&i.ProviderConstraint,
-			&i.AcceptedEnvironment,
 			&i.Status,
 			&i.Reason,
 			&i.DecisionAttemptID,
@@ -2580,7 +2551,7 @@ func (q *Queries) ListClosedPublicationTasks(ctx context.Context, limit int32) (
 }
 
 const listExpiredHolds = `-- name: ListExpiredHolds :many
-SELECT id, owner_id, project_id, topic_id, parent_task_id, root_task_id, creator_binding_id, title, brief, mode, assigned_profile_id, selection_source, provider_constraint, accepted_environment, status, reason, decision_attempt_id, decision_report_id, decision_action, current_attempt_id, version, checkout_branch, checkout_ref, checkout_depth, pr_number, pr_url, pr_head_sha, pr_repository, pr_description, pr_state, ci_state, ci_head_sha, projected_at, created_at, updated_at, merge_proposal_id, model, effort, held_until, held_reason, capacity_tier, runtime_wait_since, standing, web_fetch FROM tasks
+SELECT id, owner_id, project_id, topic_id, parent_task_id, root_task_id, creator_binding_id, title, brief, mode, assigned_profile_id, selection_source, provider_constraint, status, reason, decision_attempt_id, decision_report_id, decision_action, current_attempt_id, version, checkout_branch, checkout_ref, checkout_depth, pr_number, pr_url, pr_head_sha, pr_repository, pr_description, pr_state, ci_state, ci_head_sha, projected_at, created_at, updated_at, merge_proposal_id, model, effort, held_until, held_reason, capacity_tier, runtime_wait_since, standing, web_fetch FROM tasks
 WHERE held_until IS NOT NULL AND held_until <= $1
 ORDER BY held_until, id
 LIMIT $2
@@ -2614,7 +2585,6 @@ func (q *Queries) ListExpiredHolds(ctx context.Context, arg ListExpiredHoldsPara
 			&i.AssignedProfileID,
 			&i.SelectionSource,
 			&i.ProviderConstraint,
-			&i.AcceptedEnvironment,
 			&i.Status,
 			&i.Reason,
 			&i.DecisionAttemptID,
@@ -2657,7 +2627,7 @@ func (q *Queries) ListExpiredHolds(ctx context.Context, arg ListExpiredHoldsPara
 }
 
 const listFailedBriefAttempts = `-- name: ListFailedBriefAttempts :many
-SELECT a.id, a.task_id, a.number, a.profile_id, a.native_provider, a.configuration_revision, a.agent_namespace, a.agent_name, a.role, a.depth, a.state, a.capacity_held, a.session_id, a.binding_id, a.workspace_id, a.workspace_request_id, a.workspace_creates_inflight, a.workspace_cleanup_confirmed, a.workspace_cleanup_attempts, a.workspace_cleanup_after, a.writer_generation, a.brief_delivery_id, a.predecessor_id, a.successor_id, a.evidence_refs, a.result_ref, a.environment, a.initial_ref, a.checkpoint_ref, a.manifest_ref, a.superseded_at, a.archived_at, a.native_deleted_at, a.retention_hold, a.stop_state, a.resolve_attempts, a.resolve_after, a.created_at, a.updated_at, a.progress_marker, a.progress_at, a.stop_requested_at, a.liveness_failing_since, a.model, a.effort, a.instructions_version, a.memory_seq, a.reopened_at, a.owner_memory_seq FROM task_attempts a
+SELECT a.id, a.task_id, a.number, a.profile_id, a.native_provider, a.configuration_revision, a.agent_namespace, a.agent_name, a.role, a.depth, a.state, a.capacity_held, a.session_id, a.binding_id, a.workspace_id, a.workspace_request_id, a.workspace_creates_inflight, a.workspace_cleanup_confirmed, a.workspace_cleanup_attempts, a.workspace_cleanup_after, a.writer_generation, a.brief_delivery_id, a.predecessor_id, a.successor_id, a.evidence_refs, a.result_ref, a.initial_ref, a.checkpoint_ref, a.manifest_ref, a.superseded_at, a.archived_at, a.native_deleted_at, a.retention_hold, a.stop_state, a.resolve_attempts, a.resolve_after, a.created_at, a.updated_at, a.progress_marker, a.progress_at, a.stop_requested_at, a.liveness_failing_since, a.model, a.effort, a.instructions_version, a.memory_seq, a.reopened_at, a.owner_memory_seq FROM task_attempts a
 JOIN tasks t ON t.id = a.task_id
 JOIN deliveries d ON d.id = a.brief_delivery_id
 WHERE a.state = 'active' AND t.status NOT IN ('completed', 'failed', 'cancelled')
@@ -2705,7 +2675,6 @@ func (q *Queries) ListFailedBriefAttempts(ctx context.Context, limit int32) ([]T
 			&i.SuccessorID,
 			&i.EvidenceRefs,
 			&i.ResultRef,
-			&i.Environment,
 			&i.InitialRef,
 			&i.CheckpointRef,
 			&i.ManifestRef,
@@ -2837,7 +2806,7 @@ func (q *Queries) ListOpenOperationsForSource(ctx context.Context, sourceAttempt
 
 const listProjectionCandidates = `-- name: ListProjectionCandidates :many
 
-SELECT t.id, t.owner_id, t.project_id, t.topic_id, t.parent_task_id, t.root_task_id, t.creator_binding_id, t.title, t.brief, t.mode, t.assigned_profile_id, t.selection_source, t.provider_constraint, t.accepted_environment, t.status, t.reason, t.decision_attempt_id, t.decision_report_id, t.decision_action, t.current_attempt_id, t.version, t.checkout_branch, t.checkout_ref, t.checkout_depth, t.pr_number, t.pr_url, t.pr_head_sha, t.pr_repository, t.pr_description, t.pr_state, t.ci_state, t.ci_head_sha, t.projected_at, t.created_at, t.updated_at, t.merge_proposal_id, t.model, t.effort, t.held_until, t.held_reason, t.capacity_tier, t.runtime_wait_since, t.standing, t.web_fetch, p.full_name AS project_full_name
+SELECT t.id, t.owner_id, t.project_id, t.topic_id, t.parent_task_id, t.root_task_id, t.creator_binding_id, t.title, t.brief, t.mode, t.assigned_profile_id, t.selection_source, t.provider_constraint, t.status, t.reason, t.decision_attempt_id, t.decision_report_id, t.decision_action, t.current_attempt_id, t.version, t.checkout_branch, t.checkout_ref, t.checkout_depth, t.pr_number, t.pr_url, t.pr_head_sha, t.pr_repository, t.pr_description, t.pr_state, t.ci_state, t.ci_head_sha, t.projected_at, t.created_at, t.updated_at, t.merge_proposal_id, t.model, t.effort, t.held_until, t.held_reason, t.capacity_tier, t.runtime_wait_since, t.standing, t.web_fetch, p.full_name AS project_full_name
 FROM tasks t
 JOIN projects p ON p.id = t.project_id
 WHERE t.mode = 'code' AND t.status NOT IN ('completed', 'failed', 'cancelled')
@@ -2853,51 +2822,50 @@ type ListProjectionCandidatesParams struct {
 }
 
 type ListProjectionCandidatesRow struct {
-	ID                  string
-	OwnerID             string
-	ProjectID           *string
-	TopicID             *string
-	ParentTaskID        *string
-	RootTaskID          string
-	CreatorBindingID    *string
-	Title               string
-	Brief               string
-	Mode                dbstate.TaskMode
-	AssignedProfileID   string
-	SelectionSource     dbstate.TaskSelection
-	ProviderConstraint  *string
-	AcceptedEnvironment json.RawMessage
-	Status              dbstate.TaskStatus
-	Reason              *dbstate.TaskReason
-	DecisionAttemptID   *string
-	DecisionReportID    *string
-	DecisionAction      *string
-	CurrentAttemptID    *string
-	Version             int32
-	CheckoutBranch      *string
-	CheckoutRef         *string
-	CheckoutDepth       *int32
-	PrNumber            *int32
-	PrUrl               *string
-	PrHeadSha           *string
-	PrRepository        *string
-	PrDescription       json.RawMessage
-	PrState             string
-	CiState             string
-	CiHeadSha           *string
-	ProjectedAt         *time.Time
-	CreatedAt           time.Time
-	UpdatedAt           time.Time
-	MergeProposalID     *string
-	Model               *string
-	Effort              *string
-	HeldUntil           *time.Time
-	HeldReason          *string
-	CapacityTier        string
-	RuntimeWaitSince    *time.Time
-	Standing            bool
-	WebFetch            bool
-	ProjectFullName     string
+	ID                 string
+	OwnerID            string
+	ProjectID          *string
+	TopicID            *string
+	ParentTaskID       *string
+	RootTaskID         string
+	CreatorBindingID   *string
+	Title              string
+	Brief              string
+	Mode               dbstate.TaskMode
+	AssignedProfileID  string
+	SelectionSource    dbstate.TaskSelection
+	ProviderConstraint *string
+	Status             dbstate.TaskStatus
+	Reason             *dbstate.TaskReason
+	DecisionAttemptID  *string
+	DecisionReportID   *string
+	DecisionAction     *string
+	CurrentAttemptID   *string
+	Version            int32
+	CheckoutBranch     *string
+	CheckoutRef        *string
+	CheckoutDepth      *int32
+	PrNumber           *int32
+	PrUrl              *string
+	PrHeadSha          *string
+	PrRepository       *string
+	PrDescription      json.RawMessage
+	PrState            string
+	CiState            string
+	CiHeadSha          *string
+	ProjectedAt        *time.Time
+	CreatedAt          time.Time
+	UpdatedAt          time.Time
+	MergeProposalID    *string
+	Model              *string
+	Effort             *string
+	HeldUntil          *time.Time
+	HeldReason         *string
+	CapacityTier       string
+	RuntimeWaitSince   *time.Time
+	Standing           bool
+	WebFetch           bool
+	ProjectFullName    string
 }
 
 // Projection (GitHub observation of the task's pull request).
@@ -2925,7 +2893,6 @@ func (q *Queries) ListProjectionCandidates(ctx context.Context, arg ListProjecti
 			&i.AssignedProfileID,
 			&i.SelectionSource,
 			&i.ProviderConstraint,
-			&i.AcceptedEnvironment,
 			&i.Status,
 			&i.Reason,
 			&i.DecisionAttemptID,
@@ -3342,7 +3309,7 @@ func (q *Queries) ListTaskAttemptSessions(ctx context.Context, taskIds []string)
 }
 
 const listTaskAttempts = `-- name: ListTaskAttempts :many
-SELECT id, task_id, number, profile_id, native_provider, configuration_revision, agent_namespace, agent_name, role, depth, state, capacity_held, session_id, binding_id, workspace_id, workspace_request_id, workspace_creates_inflight, workspace_cleanup_confirmed, workspace_cleanup_attempts, workspace_cleanup_after, writer_generation, brief_delivery_id, predecessor_id, successor_id, evidence_refs, result_ref, environment, initial_ref, checkpoint_ref, manifest_ref, superseded_at, archived_at, native_deleted_at, retention_hold, stop_state, resolve_attempts, resolve_after, created_at, updated_at, progress_marker, progress_at, stop_requested_at, liveness_failing_since, model, effort, instructions_version, memory_seq, reopened_at, owner_memory_seq FROM task_attempts WHERE task_id = ANY($1::text[]) ORDER BY task_id, number
+SELECT id, task_id, number, profile_id, native_provider, configuration_revision, agent_namespace, agent_name, role, depth, state, capacity_held, session_id, binding_id, workspace_id, workspace_request_id, workspace_creates_inflight, workspace_cleanup_confirmed, workspace_cleanup_attempts, workspace_cleanup_after, writer_generation, brief_delivery_id, predecessor_id, successor_id, evidence_refs, result_ref, initial_ref, checkpoint_ref, manifest_ref, superseded_at, archived_at, native_deleted_at, retention_hold, stop_state, resolve_attempts, resolve_after, created_at, updated_at, progress_marker, progress_at, stop_requested_at, liveness_failing_since, model, effort, instructions_version, memory_seq, reopened_at, owner_memory_seq FROM task_attempts WHERE task_id = ANY($1::text[]) ORDER BY task_id, number
 `
 
 func (q *Queries) ListTaskAttempts(ctx context.Context, taskIds []string) ([]TaskAttempt, error) {
@@ -3381,7 +3348,6 @@ func (q *Queries) ListTaskAttempts(ctx context.Context, taskIds []string) ([]Tas
 			&i.SuccessorID,
 			&i.EvidenceRefs,
 			&i.ResultRef,
-			&i.Environment,
 			&i.InitialRef,
 			&i.CheckpointRef,
 			&i.ManifestRef,
@@ -3587,7 +3553,7 @@ func (q *Queries) ListTaskReports(ctx context.Context, taskIds []string) ([]Task
 }
 
 const listTasks = `-- name: ListTasks :many
-SELECT id, owner_id, project_id, topic_id, parent_task_id, root_task_id, creator_binding_id, title, brief, mode, assigned_profile_id, selection_source, provider_constraint, accepted_environment, status, reason, decision_attempt_id, decision_report_id, decision_action, current_attempt_id, version, checkout_branch, checkout_ref, checkout_depth, pr_number, pr_url, pr_head_sha, pr_repository, pr_description, pr_state, ci_state, ci_head_sha, projected_at, created_at, updated_at, merge_proposal_id, model, effort, held_until, held_reason, capacity_tier, runtime_wait_since, standing, web_fetch FROM tasks
+SELECT id, owner_id, project_id, topic_id, parent_task_id, root_task_id, creator_binding_id, title, brief, mode, assigned_profile_id, selection_source, provider_constraint, status, reason, decision_attempt_id, decision_report_id, decision_action, current_attempt_id, version, checkout_branch, checkout_ref, checkout_depth, pr_number, pr_url, pr_head_sha, pr_repository, pr_description, pr_state, ci_state, ci_head_sha, projected_at, created_at, updated_at, merge_proposal_id, model, effort, held_until, held_reason, capacity_tier, runtime_wait_since, standing, web_fetch FROM tasks
 WHERE owner_id = $1
   AND ($2::text IS NULL OR project_id = $2)
   AND ($3::text IS NULL OR parent_task_id = $3)
@@ -3623,7 +3589,6 @@ func (q *Queries) ListTasks(ctx context.Context, arg ListTasksParams) ([]Task, e
 			&i.AssignedProfileID,
 			&i.SelectionSource,
 			&i.ProviderConstraint,
-			&i.AcceptedEnvironment,
 			&i.Status,
 			&i.Reason,
 			&i.DecisionAttemptID,
@@ -3719,7 +3684,7 @@ func (q *Queries) ListUnresolvedStops(ctx context.Context, ownerID string) ([]Li
 }
 
 const listUnsettledAttempts = `-- name: ListUnsettledAttempts :many
-SELECT a.id, a.task_id, a.number, a.profile_id, a.native_provider, a.configuration_revision, a.agent_namespace, a.agent_name, a.role, a.depth, a.state, a.capacity_held, a.session_id, a.binding_id, a.workspace_id, a.workspace_request_id, a.workspace_creates_inflight, a.workspace_cleanup_confirmed, a.workspace_cleanup_attempts, a.workspace_cleanup_after, a.writer_generation, a.brief_delivery_id, a.predecessor_id, a.successor_id, a.evidence_refs, a.result_ref, a.environment, a.initial_ref, a.checkpoint_ref, a.manifest_ref, a.superseded_at, a.archived_at, a.native_deleted_at, a.retention_hold, a.stop_state, a.resolve_attempts, a.resolve_after, a.created_at, a.updated_at, a.progress_marker, a.progress_at, a.stop_requested_at, a.liveness_failing_since, a.model, a.effort, a.instructions_version, a.memory_seq, a.reopened_at, a.owner_memory_seq FROM task_attempts a
+SELECT a.id, a.task_id, a.number, a.profile_id, a.native_provider, a.configuration_revision, a.agent_namespace, a.agent_name, a.role, a.depth, a.state, a.capacity_held, a.session_id, a.binding_id, a.workspace_id, a.workspace_request_id, a.workspace_creates_inflight, a.workspace_cleanup_confirmed, a.workspace_cleanup_attempts, a.workspace_cleanup_after, a.writer_generation, a.brief_delivery_id, a.predecessor_id, a.successor_id, a.evidence_refs, a.result_ref, a.initial_ref, a.checkpoint_ref, a.manifest_ref, a.superseded_at, a.archived_at, a.native_deleted_at, a.retention_hold, a.stop_state, a.resolve_attempts, a.resolve_after, a.created_at, a.updated_at, a.progress_marker, a.progress_at, a.stop_requested_at, a.liveness_failing_since, a.model, a.effort, a.instructions_version, a.memory_seq, a.reopened_at, a.owner_memory_seq FROM task_attempts a
 JOIN tasks t ON t.id = a.task_id
 WHERE (a.state IN ('draining', 'fenced')
        OR (a.state IN ('creating', 'active') AND t.status IN ('completed', 'failed', 'cancelled')))
@@ -3773,7 +3738,6 @@ func (q *Queries) ListUnsettledAttempts(ctx context.Context, arg ListUnsettledAt
 			&i.SuccessorID,
 			&i.EvidenceRefs,
 			&i.ResultRef,
-			&i.Environment,
 			&i.InitialRef,
 			&i.CheckpointRef,
 			&i.ManifestRef,
@@ -3879,7 +3843,7 @@ func (q *Queries) LockProjectSupervisorSettings(ctx context.Context, arg LockPro
 }
 
 const lockTaskAttemptShared = `-- name: LockTaskAttemptShared :one
-SELECT id, task_id, number, profile_id, native_provider, configuration_revision, agent_namespace, agent_name, role, depth, state, capacity_held, session_id, binding_id, workspace_id, workspace_request_id, workspace_creates_inflight, workspace_cleanup_confirmed, workspace_cleanup_attempts, workspace_cleanup_after, writer_generation, brief_delivery_id, predecessor_id, successor_id, evidence_refs, result_ref, environment, initial_ref, checkpoint_ref, manifest_ref, superseded_at, archived_at, native_deleted_at, retention_hold, stop_state, resolve_attempts, resolve_after, created_at, updated_at, progress_marker, progress_at, stop_requested_at, liveness_failing_since, model, effort, instructions_version, memory_seq, reopened_at, owner_memory_seq FROM task_attempts WHERE id = $1 FOR SHARE
+SELECT id, task_id, number, profile_id, native_provider, configuration_revision, agent_namespace, agent_name, role, depth, state, capacity_held, session_id, binding_id, workspace_id, workspace_request_id, workspace_creates_inflight, workspace_cleanup_confirmed, workspace_cleanup_attempts, workspace_cleanup_after, writer_generation, brief_delivery_id, predecessor_id, successor_id, evidence_refs, result_ref, initial_ref, checkpoint_ref, manifest_ref, superseded_at, archived_at, native_deleted_at, retention_hold, stop_state, resolve_attempts, resolve_after, created_at, updated_at, progress_marker, progress_at, stop_requested_at, liveness_failing_since, model, effort, instructions_version, memory_seq, reopened_at, owner_memory_seq FROM task_attempts WHERE id = $1 FOR SHARE
 `
 
 // Locks an attempt against being moved while the caller's write commits, and reads its state.
@@ -3913,7 +3877,6 @@ func (q *Queries) LockTaskAttemptShared(ctx context.Context, id string) (TaskAtt
 		&i.SuccessorID,
 		&i.EvidenceRefs,
 		&i.ResultRef,
-		&i.Environment,
 		&i.InitialRef,
 		&i.CheckpointRef,
 		&i.ManifestRef,
@@ -3983,7 +3946,7 @@ const markAttemptStopUnresolved = `-- name: MarkAttemptStopUnresolved :one
 UPDATE task_attempts
 SET stop_state = 'unresolved', updated_at = now()
 WHERE id = $1 AND state = 'draining' AND stop_state = 'requested'
-RETURNING id, task_id, number, profile_id, native_provider, configuration_revision, agent_namespace, agent_name, role, depth, state, capacity_held, session_id, binding_id, workspace_id, workspace_request_id, workspace_creates_inflight, workspace_cleanup_confirmed, workspace_cleanup_attempts, workspace_cleanup_after, writer_generation, brief_delivery_id, predecessor_id, successor_id, evidence_refs, result_ref, environment, initial_ref, checkpoint_ref, manifest_ref, superseded_at, archived_at, native_deleted_at, retention_hold, stop_state, resolve_attempts, resolve_after, created_at, updated_at, progress_marker, progress_at, stop_requested_at, liveness_failing_since, model, effort, instructions_version, memory_seq, reopened_at, owner_memory_seq
+RETURNING id, task_id, number, profile_id, native_provider, configuration_revision, agent_namespace, agent_name, role, depth, state, capacity_held, session_id, binding_id, workspace_id, workspace_request_id, workspace_creates_inflight, workspace_cleanup_confirmed, workspace_cleanup_attempts, workspace_cleanup_after, writer_generation, brief_delivery_id, predecessor_id, successor_id, evidence_refs, result_ref, initial_ref, checkpoint_ref, manifest_ref, superseded_at, archived_at, native_deleted_at, retention_hold, stop_state, resolve_attempts, resolve_after, created_at, updated_at, progress_marker, progress_at, stop_requested_at, liveness_failing_since, model, effort, instructions_version, memory_seq, reopened_at, owner_memory_seq
 `
 
 // The resolver has looked the bound number of times. Returns no row when it was already marked, so
@@ -4018,7 +3981,6 @@ func (q *Queries) MarkAttemptStopUnresolved(ctx context.Context, id string) (Tas
 		&i.SuccessorID,
 		&i.EvidenceRefs,
 		&i.ResultRef,
-		&i.Environment,
 		&i.InitialRef,
 		&i.CheckpointRef,
 		&i.ManifestRef,
@@ -4054,7 +4016,7 @@ SET state = $1, capacity_held = $2, updated_at = now(),
     evidence_refs = CASE WHEN $3::text IS NULL THEN evidence_refs
                          ELSE array_append(evidence_refs, $3::text) END
 WHERE id = $4 AND state = $5
-RETURNING id, task_id, number, profile_id, native_provider, configuration_revision, agent_namespace, agent_name, role, depth, state, capacity_held, session_id, binding_id, workspace_id, workspace_request_id, workspace_creates_inflight, workspace_cleanup_confirmed, workspace_cleanup_attempts, workspace_cleanup_after, writer_generation, brief_delivery_id, predecessor_id, successor_id, evidence_refs, result_ref, environment, initial_ref, checkpoint_ref, manifest_ref, superseded_at, archived_at, native_deleted_at, retention_hold, stop_state, resolve_attempts, resolve_after, created_at, updated_at, progress_marker, progress_at, stop_requested_at, liveness_failing_since, model, effort, instructions_version, memory_seq, reopened_at, owner_memory_seq
+RETURNING id, task_id, number, profile_id, native_provider, configuration_revision, agent_namespace, agent_name, role, depth, state, capacity_held, session_id, binding_id, workspace_id, workspace_request_id, workspace_creates_inflight, workspace_cleanup_confirmed, workspace_cleanup_attempts, workspace_cleanup_after, writer_generation, brief_delivery_id, predecessor_id, successor_id, evidence_refs, result_ref, initial_ref, checkpoint_ref, manifest_ref, superseded_at, archived_at, native_deleted_at, retention_hold, stop_state, resolve_attempts, resolve_after, created_at, updated_at, progress_marker, progress_at, stop_requested_at, liveness_failing_since, model, effort, instructions_version, memory_seq, reopened_at, owner_memory_seq
 `
 
 type MoveAttemptParams struct {
@@ -4103,7 +4065,6 @@ func (q *Queries) MoveAttempt(ctx context.Context, arg MoveAttemptParams) (TaskA
 		&i.SuccessorID,
 		&i.EvidenceRefs,
 		&i.ResultRef,
-		&i.Environment,
 		&i.InitialRef,
 		&i.CheckpointRef,
 		&i.ManifestRef,
@@ -4330,7 +4291,7 @@ SET state = 'active', capacity_held = true, stop_state = 'none', stop_requested_
                          ELSE evidence_refs END
 WHERE id = $2 AND state = 'completed' AND stop_state = 'confirmed'
   AND superseded_at IS NULL AND archived_at IS NULL AND native_deleted_at IS NULL
-RETURNING id, task_id, number, profile_id, native_provider, configuration_revision, agent_namespace, agent_name, role, depth, state, capacity_held, session_id, binding_id, workspace_id, workspace_request_id, workspace_creates_inflight, workspace_cleanup_confirmed, workspace_cleanup_attempts, workspace_cleanup_after, writer_generation, brief_delivery_id, predecessor_id, successor_id, evidence_refs, result_ref, environment, initial_ref, checkpoint_ref, manifest_ref, superseded_at, archived_at, native_deleted_at, retention_hold, stop_state, resolve_attempts, resolve_after, created_at, updated_at, progress_marker, progress_at, stop_requested_at, liveness_failing_since, model, effort, instructions_version, memory_seq, reopened_at, owner_memory_seq
+RETURNING id, task_id, number, profile_id, native_provider, configuration_revision, agent_namespace, agent_name, role, depth, state, capacity_held, session_id, binding_id, workspace_id, workspace_request_id, workspace_creates_inflight, workspace_cleanup_confirmed, workspace_cleanup_attempts, workspace_cleanup_after, writer_generation, brief_delivery_id, predecessor_id, successor_id, evidence_refs, result_ref, initial_ref, checkpoint_ref, manifest_ref, superseded_at, archived_at, native_deleted_at, retention_hold, stop_state, resolve_attempts, resolve_after, created_at, updated_at, progress_marker, progress_at, stop_requested_at, liveness_failing_since, model, effort, instructions_version, memory_seq, reopened_at, owner_memory_seq
 `
 
 type ReopenAttemptParams struct {
@@ -4371,7 +4332,6 @@ func (q *Queries) ReopenAttempt(ctx context.Context, arg ReopenAttemptParams) (T
 		&i.SuccessorID,
 		&i.EvidenceRefs,
 		&i.ResultRef,
-		&i.Environment,
 		&i.InitialRef,
 		&i.CheckpointRef,
 		&i.ManifestRef,
@@ -4403,7 +4363,7 @@ UPDATE tasks
 SET status = 'waiting', reason = 'handoff', decision_attempt_id = NULL, decision_report_id = NULL,
     decision_action = NULL, version = version + 1, updated_at = now()
 WHERE id = $1 AND version = $2 AND status = 'failed'
-RETURNING id, owner_id, project_id, topic_id, parent_task_id, root_task_id, creator_binding_id, title, brief, mode, assigned_profile_id, selection_source, provider_constraint, accepted_environment, status, reason, decision_attempt_id, decision_report_id, decision_action, current_attempt_id, version, checkout_branch, checkout_ref, checkout_depth, pr_number, pr_url, pr_head_sha, pr_repository, pr_description, pr_state, ci_state, ci_head_sha, projected_at, created_at, updated_at, merge_proposal_id, model, effort, held_until, held_reason, capacity_tier, runtime_wait_since, standing, web_fetch
+RETURNING id, owner_id, project_id, topic_id, parent_task_id, root_task_id, creator_binding_id, title, brief, mode, assigned_profile_id, selection_source, provider_constraint, status, reason, decision_attempt_id, decision_report_id, decision_action, current_attempt_id, version, checkout_branch, checkout_ref, checkout_depth, pr_number, pr_url, pr_head_sha, pr_repository, pr_description, pr_state, ci_state, ci_head_sha, projected_at, created_at, updated_at, merge_proposal_id, model, effort, held_until, held_reason, capacity_tier, runtime_wait_since, standing, web_fetch
 `
 
 type ReopenFailedTaskParams struct {
@@ -4430,7 +4390,6 @@ func (q *Queries) ReopenFailedTask(ctx context.Context, arg ReopenFailedTaskPara
 		&i.AssignedProfileID,
 		&i.SelectionSource,
 		&i.ProviderConstraint,
-		&i.AcceptedEnvironment,
 		&i.Status,
 		&i.Reason,
 		&i.DecisionAttemptID,
@@ -4470,7 +4429,7 @@ UPDATE tasks
 SET status = 'running', reason = NULL, decision_attempt_id = NULL, decision_report_id = NULL,
     decision_action = NULL, version = version + 1, updated_at = now()
 WHERE id = $1 AND version = $2 AND status = 'completed'
-RETURNING id, owner_id, project_id, topic_id, parent_task_id, root_task_id, creator_binding_id, title, brief, mode, assigned_profile_id, selection_source, provider_constraint, accepted_environment, status, reason, decision_attempt_id, decision_report_id, decision_action, current_attempt_id, version, checkout_branch, checkout_ref, checkout_depth, pr_number, pr_url, pr_head_sha, pr_repository, pr_description, pr_state, ci_state, ci_head_sha, projected_at, created_at, updated_at, merge_proposal_id, model, effort, held_until, held_reason, capacity_tier, runtime_wait_since, standing, web_fetch
+RETURNING id, owner_id, project_id, topic_id, parent_task_id, root_task_id, creator_binding_id, title, brief, mode, assigned_profile_id, selection_source, provider_constraint, status, reason, decision_attempt_id, decision_report_id, decision_action, current_attempt_id, version, checkout_branch, checkout_ref, checkout_depth, pr_number, pr_url, pr_head_sha, pr_repository, pr_description, pr_state, ci_state, ci_head_sha, projected_at, created_at, updated_at, merge_proposal_id, model, effort, held_until, held_reason, capacity_tier, runtime_wait_since, standing, web_fetch
 `
 
 type ReopenTaskParams struct {
@@ -4497,7 +4456,6 @@ func (q *Queries) ReopenTask(ctx context.Context, arg ReopenTaskParams) (Task, e
 		&i.AssignedProfileID,
 		&i.SelectionSource,
 		&i.ProviderConstraint,
-		&i.AcceptedEnvironment,
 		&i.Status,
 		&i.Reason,
 		&i.DecisionAttemptID,
@@ -4598,7 +4556,7 @@ WHERE a.id = $1 AND a.state = 'creating' AND a.workspace_request_id IS NOT NULL
   AND EXISTS (SELECT 1 FROM task_operations o WHERE o.id = $2
               AND o.target_attempt_id = a.id AND o.state = 'target_creating'
               AND o.lease_owner = $3 AND o.attempts = $4)
-RETURNING a.id, a.task_id, a.number, a.profile_id, a.native_provider, a.configuration_revision, a.agent_namespace, a.agent_name, a.role, a.depth, a.state, a.capacity_held, a.session_id, a.binding_id, a.workspace_id, a.workspace_request_id, a.workspace_creates_inflight, a.workspace_cleanup_confirmed, a.workspace_cleanup_attempts, a.workspace_cleanup_after, a.writer_generation, a.brief_delivery_id, a.predecessor_id, a.successor_id, a.evidence_refs, a.result_ref, a.environment, a.initial_ref, a.checkpoint_ref, a.manifest_ref, a.superseded_at, a.archived_at, a.native_deleted_at, a.retention_hold, a.stop_state, a.resolve_attempts, a.resolve_after, a.created_at, a.updated_at, a.progress_marker, a.progress_at, a.stop_requested_at, a.liveness_failing_since, a.model, a.effort, a.instructions_version, a.memory_seq, a.reopened_at, a.owner_memory_seq
+RETURNING a.id, a.task_id, a.number, a.profile_id, a.native_provider, a.configuration_revision, a.agent_namespace, a.agent_name, a.role, a.depth, a.state, a.capacity_held, a.session_id, a.binding_id, a.workspace_id, a.workspace_request_id, a.workspace_creates_inflight, a.workspace_cleanup_confirmed, a.workspace_cleanup_attempts, a.workspace_cleanup_after, a.writer_generation, a.brief_delivery_id, a.predecessor_id, a.successor_id, a.evidence_refs, a.result_ref, a.initial_ref, a.checkpoint_ref, a.manifest_ref, a.superseded_at, a.archived_at, a.native_deleted_at, a.retention_hold, a.stop_state, a.resolve_attempts, a.resolve_after, a.created_at, a.updated_at, a.progress_marker, a.progress_at, a.stop_requested_at, a.liveness_failing_since, a.model, a.effort, a.instructions_version, a.memory_seq, a.reopened_at, a.owner_memory_seq
 `
 
 type ReserveAttemptWorkspaceCreateParams struct {
@@ -4645,7 +4603,6 @@ func (q *Queries) ReserveAttemptWorkspaceCreate(ctx context.Context, arg Reserve
 		&i.SuccessorID,
 		&i.EvidenceRefs,
 		&i.ResultRef,
-		&i.Environment,
 		&i.InitialRef,
 		&i.CheckpointRef,
 		&i.ManifestRef,
@@ -4912,21 +4869,19 @@ func (q *Queries) SetProjectSupervisorSettings(ctx context.Context, arg SetProje
 const setTaskAttempt = `-- name: SetTaskAttempt :one
 UPDATE tasks
 SET current_attempt_id = $1, status = $2, reason = $3,
-    accepted_environment = coalesce(accepted_environment, $4::jsonb),
     decision_attempt_id = CASE WHEN $2 = 'blocked' THEN decision_attempt_id END,
     decision_report_id = CASE WHEN $2 = 'blocked' THEN decision_report_id END,
     decision_action = CASE WHEN $2 = 'blocked' THEN decision_action END,
     version = version + 1, updated_at = now()
-WHERE id = $5
-RETURNING id, owner_id, project_id, topic_id, parent_task_id, root_task_id, creator_binding_id, title, brief, mode, assigned_profile_id, selection_source, provider_constraint, accepted_environment, status, reason, decision_attempt_id, decision_report_id, decision_action, current_attempt_id, version, checkout_branch, checkout_ref, checkout_depth, pr_number, pr_url, pr_head_sha, pr_repository, pr_description, pr_state, ci_state, ci_head_sha, projected_at, created_at, updated_at, merge_proposal_id, model, effort, held_until, held_reason, capacity_tier, runtime_wait_since, standing, web_fetch
+WHERE id = $4
+RETURNING id, owner_id, project_id, topic_id, parent_task_id, root_task_id, creator_binding_id, title, brief, mode, assigned_profile_id, selection_source, provider_constraint, status, reason, decision_attempt_id, decision_report_id, decision_action, current_attempt_id, version, checkout_branch, checkout_ref, checkout_depth, pr_number, pr_url, pr_head_sha, pr_repository, pr_description, pr_state, ci_state, ci_head_sha, projected_at, created_at, updated_at, merge_proposal_id, model, effort, held_until, held_reason, capacity_tier, runtime_wait_since, standing, web_fetch
 `
 
 type SetTaskAttemptParams struct {
-	CurrentAttemptID    *string
-	Status              dbstate.TaskStatus
-	Reason              *dbstate.TaskReason
-	AcceptedEnvironment json.RawMessage
-	ID                  string
+	CurrentAttemptID *string
+	Status           dbstate.TaskStatus
+	Reason           *dbstate.TaskReason
+	ID               string
 }
 
 func (q *Queries) SetTaskAttempt(ctx context.Context, arg SetTaskAttemptParams) (Task, error) {
@@ -4934,7 +4889,6 @@ func (q *Queries) SetTaskAttempt(ctx context.Context, arg SetTaskAttemptParams) 
 		arg.CurrentAttemptID,
 		arg.Status,
 		arg.Reason,
-		arg.AcceptedEnvironment,
 		arg.ID,
 	)
 	var i Task
@@ -4952,7 +4906,6 @@ func (q *Queries) SetTaskAttempt(ctx context.Context, arg SetTaskAttemptParams) 
 		&i.AssignedProfileID,
 		&i.SelectionSource,
 		&i.ProviderConstraint,
-		&i.AcceptedEnvironment,
 		&i.Status,
 		&i.Reason,
 		&i.DecisionAttemptID,
@@ -5051,7 +5004,7 @@ func (q *Queries) SetTaskEventDeliveryState(ctx context.Context, arg SetTaskEven
 const setTaskHold = `-- name: SetTaskHold :one
 UPDATE tasks SET held_until = $2, held_reason = $3, updated_at = now()
 WHERE id = $1
-RETURNING id, owner_id, project_id, topic_id, parent_task_id, root_task_id, creator_binding_id, title, brief, mode, assigned_profile_id, selection_source, provider_constraint, accepted_environment, status, reason, decision_attempt_id, decision_report_id, decision_action, current_attempt_id, version, checkout_branch, checkout_ref, checkout_depth, pr_number, pr_url, pr_head_sha, pr_repository, pr_description, pr_state, ci_state, ci_head_sha, projected_at, created_at, updated_at, merge_proposal_id, model, effort, held_until, held_reason, capacity_tier, runtime_wait_since, standing, web_fetch
+RETURNING id, owner_id, project_id, topic_id, parent_task_id, root_task_id, creator_binding_id, title, brief, mode, assigned_profile_id, selection_source, provider_constraint, status, reason, decision_attempt_id, decision_report_id, decision_action, current_attempt_id, version, checkout_branch, checkout_ref, checkout_depth, pr_number, pr_url, pr_head_sha, pr_repository, pr_description, pr_state, ci_state, ci_head_sha, projected_at, created_at, updated_at, merge_proposal_id, model, effort, held_until, held_reason, capacity_tier, runtime_wait_since, standing, web_fetch
 `
 
 type SetTaskHoldParams struct {
@@ -5077,7 +5030,6 @@ func (q *Queries) SetTaskHold(ctx context.Context, arg SetTaskHoldParams) (Task,
 		&i.AssignedProfileID,
 		&i.SelectionSource,
 		&i.ProviderConstraint,
-		&i.AcceptedEnvironment,
 		&i.Status,
 		&i.Reason,
 		&i.DecisionAttemptID,
@@ -5115,7 +5067,7 @@ func (q *Queries) SetTaskHold(ctx context.Context, arg SetTaskHoldParams) (Task,
 const setTaskModelEffort = `-- name: SetTaskModelEffort :one
 UPDATE tasks SET model = $1, effort = $2, updated_at = now()
 WHERE id = $3
-RETURNING id, owner_id, project_id, topic_id, parent_task_id, root_task_id, creator_binding_id, title, brief, mode, assigned_profile_id, selection_source, provider_constraint, accepted_environment, status, reason, decision_attempt_id, decision_report_id, decision_action, current_attempt_id, version, checkout_branch, checkout_ref, checkout_depth, pr_number, pr_url, pr_head_sha, pr_repository, pr_description, pr_state, ci_state, ci_head_sha, projected_at, created_at, updated_at, merge_proposal_id, model, effort, held_until, held_reason, capacity_tier, runtime_wait_since, standing, web_fetch
+RETURNING id, owner_id, project_id, topic_id, parent_task_id, root_task_id, creator_binding_id, title, brief, mode, assigned_profile_id, selection_source, provider_constraint, status, reason, decision_attempt_id, decision_report_id, decision_action, current_attempt_id, version, checkout_branch, checkout_ref, checkout_depth, pr_number, pr_url, pr_head_sha, pr_repository, pr_description, pr_state, ci_state, ci_head_sha, projected_at, created_at, updated_at, merge_proposal_id, model, effort, held_until, held_reason, capacity_tier, runtime_wait_since, standing, web_fetch
 `
 
 type SetTaskModelEffortParams struct {
@@ -5143,7 +5095,6 @@ func (q *Queries) SetTaskModelEffort(ctx context.Context, arg SetTaskModelEffort
 		&i.AssignedProfileID,
 		&i.SelectionSource,
 		&i.ProviderConstraint,
-		&i.AcceptedEnvironment,
 		&i.Status,
 		&i.Reason,
 		&i.DecisionAttemptID,
@@ -5284,7 +5235,7 @@ const setTaskProfile = `-- name: SetTaskProfile :one
 UPDATE tasks
 SET assigned_profile_id = $2, selection_source = 'explicit', model = NULL, effort = NULL, updated_at = now()
 WHERE id = $1
-RETURNING id, owner_id, project_id, topic_id, parent_task_id, root_task_id, creator_binding_id, title, brief, mode, assigned_profile_id, selection_source, provider_constraint, accepted_environment, status, reason, decision_attempt_id, decision_report_id, decision_action, current_attempt_id, version, checkout_branch, checkout_ref, checkout_depth, pr_number, pr_url, pr_head_sha, pr_repository, pr_description, pr_state, ci_state, ci_head_sha, projected_at, created_at, updated_at, merge_proposal_id, model, effort, held_until, held_reason, capacity_tier, runtime_wait_since, standing, web_fetch
+RETURNING id, owner_id, project_id, topic_id, parent_task_id, root_task_id, creator_binding_id, title, brief, mode, assigned_profile_id, selection_source, provider_constraint, status, reason, decision_attempt_id, decision_report_id, decision_action, current_attempt_id, version, checkout_branch, checkout_ref, checkout_depth, pr_number, pr_url, pr_head_sha, pr_repository, pr_description, pr_state, ci_state, ci_head_sha, projected_at, created_at, updated_at, merge_proposal_id, model, effort, held_until, held_reason, capacity_tier, runtime_wait_since, standing, web_fetch
 `
 
 type SetTaskProfileParams struct {
@@ -5312,7 +5263,6 @@ func (q *Queries) SetTaskProfile(ctx context.Context, arg SetTaskProfileParams) 
 		&i.AssignedProfileID,
 		&i.SelectionSource,
 		&i.ProviderConstraint,
-		&i.AcceptedEnvironment,
 		&i.Status,
 		&i.Reason,
 		&i.DecisionAttemptID,
@@ -5353,7 +5303,7 @@ SET pr_number = $2, pr_url = $3, pr_head_sha = $4, pr_state = $5, ci_state = $6,
     pr_repository = $8, pr_description = $9,
     projected_at = $10, version = version + 1, updated_at = now()
 WHERE id = $1
-RETURNING id, owner_id, project_id, topic_id, parent_task_id, root_task_id, creator_binding_id, title, brief, mode, assigned_profile_id, selection_source, provider_constraint, accepted_environment, status, reason, decision_attempt_id, decision_report_id, decision_action, current_attempt_id, version, checkout_branch, checkout_ref, checkout_depth, pr_number, pr_url, pr_head_sha, pr_repository, pr_description, pr_state, ci_state, ci_head_sha, projected_at, created_at, updated_at, merge_proposal_id, model, effort, held_until, held_reason, capacity_tier, runtime_wait_since, standing, web_fetch
+RETURNING id, owner_id, project_id, topic_id, parent_task_id, root_task_id, creator_binding_id, title, brief, mode, assigned_profile_id, selection_source, provider_constraint, status, reason, decision_attempt_id, decision_report_id, decision_action, current_attempt_id, version, checkout_branch, checkout_ref, checkout_depth, pr_number, pr_url, pr_head_sha, pr_repository, pr_description, pr_state, ci_state, ci_head_sha, projected_at, created_at, updated_at, merge_proposal_id, model, effort, held_until, held_reason, capacity_tier, runtime_wait_since, standing, web_fetch
 `
 
 type SetTaskProjectionParams struct {
@@ -5397,7 +5347,6 @@ func (q *Queries) SetTaskProjection(ctx context.Context, arg SetTaskProjectionPa
 		&i.AssignedProfileID,
 		&i.SelectionSource,
 		&i.ProviderConstraint,
-		&i.AcceptedEnvironment,
 		&i.Status,
 		&i.Reason,
 		&i.DecisionAttemptID,
@@ -5438,7 +5387,7 @@ SET successor_id = $1, superseded_at = now(), updated_at = now(),
     state = CASE WHEN state = 'fenced' THEN 'superseded' ELSE state END
 WHERE id = $2 AND successor_id IS NULL
   AND state IN ('fenced', 'failed', 'cancelled', 'completed')
-RETURNING id, task_id, number, profile_id, native_provider, configuration_revision, agent_namespace, agent_name, role, depth, state, capacity_held, session_id, binding_id, workspace_id, workspace_request_id, workspace_creates_inflight, workspace_cleanup_confirmed, workspace_cleanup_attempts, workspace_cleanup_after, writer_generation, brief_delivery_id, predecessor_id, successor_id, evidence_refs, result_ref, environment, initial_ref, checkpoint_ref, manifest_ref, superseded_at, archived_at, native_deleted_at, retention_hold, stop_state, resolve_attempts, resolve_after, created_at, updated_at, progress_marker, progress_at, stop_requested_at, liveness_failing_since, model, effort, instructions_version, memory_seq, reopened_at, owner_memory_seq
+RETURNING id, task_id, number, profile_id, native_provider, configuration_revision, agent_namespace, agent_name, role, depth, state, capacity_held, session_id, binding_id, workspace_id, workspace_request_id, workspace_creates_inflight, workspace_cleanup_confirmed, workspace_cleanup_attempts, workspace_cleanup_after, writer_generation, brief_delivery_id, predecessor_id, successor_id, evidence_refs, result_ref, initial_ref, checkpoint_ref, manifest_ref, superseded_at, archived_at, native_deleted_at, retention_hold, stop_state, resolve_attempts, resolve_after, created_at, updated_at, progress_marker, progress_at, stop_requested_at, liveness_failing_since, model, effort, instructions_version, memory_seq, reopened_at, owner_memory_seq
 `
 
 type SupersedeAttemptParams struct {
@@ -5479,7 +5428,6 @@ func (q *Queries) SupersedeAttempt(ctx context.Context, arg SupersedeAttemptPara
 		&i.SuccessorID,
 		&i.EvidenceRefs,
 		&i.ResultRef,
-		&i.Environment,
 		&i.InitialRef,
 		&i.CheckpointRef,
 		&i.ManifestRef,
@@ -5518,7 +5466,7 @@ func (q *Queries) TouchAttemptLiveness(ctx context.Context, id string) error {
 }
 
 const touchTask = `-- name: TouchTask :one
-UPDATE tasks SET version = version + 1, updated_at = now() WHERE id = $1 AND version = $2 RETURNING id, owner_id, project_id, topic_id, parent_task_id, root_task_id, creator_binding_id, title, brief, mode, assigned_profile_id, selection_source, provider_constraint, accepted_environment, status, reason, decision_attempt_id, decision_report_id, decision_action, current_attempt_id, version, checkout_branch, checkout_ref, checkout_depth, pr_number, pr_url, pr_head_sha, pr_repository, pr_description, pr_state, ci_state, ci_head_sha, projected_at, created_at, updated_at, merge_proposal_id, model, effort, held_until, held_reason, capacity_tier, runtime_wait_since, standing, web_fetch
+UPDATE tasks SET version = version + 1, updated_at = now() WHERE id = $1 AND version = $2 RETURNING id, owner_id, project_id, topic_id, parent_task_id, root_task_id, creator_binding_id, title, brief, mode, assigned_profile_id, selection_source, provider_constraint, status, reason, decision_attempt_id, decision_report_id, decision_action, current_attempt_id, version, checkout_branch, checkout_ref, checkout_depth, pr_number, pr_url, pr_head_sha, pr_repository, pr_description, pr_state, ci_state, ci_head_sha, projected_at, created_at, updated_at, merge_proposal_id, model, effort, held_until, held_reason, capacity_tier, runtime_wait_since, standing, web_fetch
 `
 
 type TouchTaskParams struct {
@@ -5544,7 +5492,6 @@ func (q *Queries) TouchTask(ctx context.Context, arg TouchTaskParams) (Task, err
 		&i.AssignedProfileID,
 		&i.SelectionSource,
 		&i.ProviderConstraint,
-		&i.AcceptedEnvironment,
 		&i.Status,
 		&i.Reason,
 		&i.DecisionAttemptID,
@@ -5605,7 +5552,7 @@ SET status = $3,
     version = version + 1,
     updated_at = now()
 WHERE id = $1 AND version = $2
-RETURNING id, owner_id, project_id, topic_id, parent_task_id, root_task_id, creator_binding_id, title, brief, mode, assigned_profile_id, selection_source, provider_constraint, accepted_environment, status, reason, decision_attempt_id, decision_report_id, decision_action, current_attempt_id, version, checkout_branch, checkout_ref, checkout_depth, pr_number, pr_url, pr_head_sha, pr_repository, pr_description, pr_state, ci_state, ci_head_sha, projected_at, created_at, updated_at, merge_proposal_id, model, effort, held_until, held_reason, capacity_tier, runtime_wait_since, standing, web_fetch
+RETURNING id, owner_id, project_id, topic_id, parent_task_id, root_task_id, creator_binding_id, title, brief, mode, assigned_profile_id, selection_source, provider_constraint, status, reason, decision_attempt_id, decision_report_id, decision_action, current_attempt_id, version, checkout_branch, checkout_ref, checkout_depth, pr_number, pr_url, pr_head_sha, pr_repository, pr_description, pr_state, ci_state, ci_head_sha, projected_at, created_at, updated_at, merge_proposal_id, model, effort, held_until, held_reason, capacity_tier, runtime_wait_since, standing, web_fetch
 `
 
 type UpdateTaskStateParams struct {
@@ -5645,7 +5592,6 @@ func (q *Queries) UpdateTaskState(ctx context.Context, arg UpdateTaskStateParams
 		&i.AssignedProfileID,
 		&i.SelectionSource,
 		&i.ProviderConstraint,
-		&i.AcceptedEnvironment,
 		&i.Status,
 		&i.Reason,
 		&i.DecisionAttemptID,

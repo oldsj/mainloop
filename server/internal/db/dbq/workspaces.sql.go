@@ -57,7 +57,7 @@ func (q *Queries) BindWorkspaceSession(ctx context.Context, arg BindWorkspaceSes
 }
 
 const bumpWorkspace = `-- name: BumpWorkspace :one
-UPDATE workspaces SET updated_at = now() WHERE id = $1 RETURNING id, user_id, project_id, repo_url, ref, branch, depth, agent_kind, agent_namespace, agent_name, ports, idle_timeout_minutes, environment, git_read_decided, git_read_credential, git_push_decided, git_push_credential, request_id, last_active_at, idle_suspended_at, created_at, updated_at, service_command
+UPDATE workspaces SET updated_at = now() WHERE id = $1 RETURNING id, user_id, project_id, repo_url, ref, branch, depth, agent_kind, agent_namespace, agent_name, ports, idle_timeout_minutes, git_read_decided, git_read_credential, git_push_decided, git_push_credential, request_id, last_active_at, idle_suspended_at, created_at, updated_at, service_command
 `
 
 func (q *Queries) BumpWorkspace(ctx context.Context, id string) (Workspace, error) {
@@ -76,7 +76,6 @@ func (q *Queries) BumpWorkspace(ctx context.Context, id string) (Workspace, erro
 		&i.AgentName,
 		&i.Ports,
 		&i.IdleTimeoutMinutes,
-		&i.Environment,
 		&i.GitReadDecided,
 		&i.GitReadCredential,
 		&i.GitPushDecided,
@@ -317,7 +316,7 @@ func (q *Queries) GetWorkspaceAttemptRole(ctx context.Context, workspaceRequestI
 }
 
 const getWorkspaceByRequestID = `-- name: GetWorkspaceByRequestID :one
-SELECT w.id, w.user_id, w.project_id, w.repo_url, w.ref, w.branch, w.depth, w.agent_kind, w.agent_namespace, w.agent_name, w.ports, w.idle_timeout_minutes, w.environment, w.git_read_decided, w.git_read_credential, w.git_push_decided, w.git_push_credential, w.request_id, w.last_active_at, w.idle_suspended_at, w.created_at, w.updated_at, w.service_command, b.kagent_session_id, b.kagent_deleted_at
+SELECT w.id, w.user_id, w.project_id, w.repo_url, w.ref, w.branch, w.depth, w.agent_kind, w.agent_namespace, w.agent_name, w.ports, w.idle_timeout_minutes, w.git_read_decided, w.git_read_credential, w.git_push_decided, w.git_push_credential, w.request_id, w.last_active_at, w.idle_suspended_at, w.created_at, w.updated_at, w.service_command, b.kagent_session_id, b.kagent_deleted_at
 FROM workspaces w
 JOIN agent_bindings b ON b.session_id = w.id
 WHERE w.request_id = $1 AND w.user_id = $2
@@ -341,7 +340,6 @@ type GetWorkspaceByRequestIDRow struct {
 	AgentName          string
 	Ports              json.RawMessage
 	IdleTimeoutMinutes int32
-	Environment        json.RawMessage
 	GitReadDecided     bool
 	GitReadCredential  json.RawMessage
 	GitPushDecided     bool
@@ -373,7 +371,6 @@ func (q *Queries) GetWorkspaceByRequestID(ctx context.Context, arg GetWorkspaceB
 		&i.AgentName,
 		&i.Ports,
 		&i.IdleTimeoutMinutes,
-		&i.Environment,
 		&i.GitReadDecided,
 		&i.GitReadCredential,
 		&i.GitPushDecided,
@@ -390,44 +387,8 @@ func (q *Queries) GetWorkspaceByRequestID(ctx context.Context, arg GetWorkspaceB
 	return i, err
 }
 
-const getWorkspaceEnvironmentVersion = `-- name: GetWorkspaceEnvironmentVersion :one
-SELECT sel.environment_id, v.id AS version_id, v.registry, v.repository,
-       v.platform_manifest_digest, v.architecture, v.validator_version
-FROM project_environment_selections sel
-JOIN dev_environments e ON e.id = sel.environment_id
-JOIN environment_versions v
-  ON v.environment_id = sel.environment_id AND v.id = coalesce(sel.version_id, e.default_version_id)
-WHERE sel.project_id = $1 AND v.validation_status = 'static_validated'
-`
-
-type GetWorkspaceEnvironmentVersionRow struct {
-	EnvironmentID          string
-	VersionID              string
-	Registry               *string
-	Repository             *string
-	PlatformManifestDigest *string
-	Architecture           *string
-	ValidatorVersion       string
-}
-
-// The environment version a project's selection resolves to, when it is validated.
-func (q *Queries) GetWorkspaceEnvironmentVersion(ctx context.Context, projectID string) (GetWorkspaceEnvironmentVersionRow, error) {
-	row := q.db.QueryRow(ctx, getWorkspaceEnvironmentVersion, projectID)
-	var i GetWorkspaceEnvironmentVersionRow
-	err := row.Scan(
-		&i.EnvironmentID,
-		&i.VersionID,
-		&i.Registry,
-		&i.Repository,
-		&i.PlatformManifestDigest,
-		&i.Architecture,
-		&i.ValidatorVersion,
-	)
-	return i, err
-}
-
 const getWorkspaceForOp = `-- name: GetWorkspaceForOp :one
-SELECT w.id, w.user_id, w.project_id, w.repo_url, w.ref, w.branch, w.depth, w.agent_kind, w.agent_namespace, w.agent_name, w.ports, w.idle_timeout_minutes, w.environment, w.git_read_decided, w.git_read_credential, w.git_push_decided, w.git_push_credential, w.request_id, w.last_active_at, w.idle_suspended_at, w.created_at, w.updated_at, w.service_command, b.kagent_session_id, b.kagent_deleted_at
+SELECT w.id, w.user_id, w.project_id, w.repo_url, w.ref, w.branch, w.depth, w.agent_kind, w.agent_namespace, w.agent_name, w.ports, w.idle_timeout_minutes, w.git_read_decided, w.git_read_credential, w.git_push_decided, w.git_push_credential, w.request_id, w.last_active_at, w.idle_suspended_at, w.created_at, w.updated_at, w.service_command, b.kagent_session_id, b.kagent_deleted_at
 FROM workspaces w
 JOIN agent_bindings b ON b.session_id = w.id
 WHERE w.id = $1
@@ -446,7 +407,6 @@ type GetWorkspaceForOpRow struct {
 	AgentName          string
 	Ports              json.RawMessage
 	IdleTimeoutMinutes int32
-	Environment        json.RawMessage
 	GitReadDecided     bool
 	GitReadCredential  json.RawMessage
 	GitPushDecided     bool
@@ -478,7 +438,6 @@ func (q *Queries) GetWorkspaceForOp(ctx context.Context, id string) (GetWorkspac
 		&i.AgentName,
 		&i.Ports,
 		&i.IdleTimeoutMinutes,
-		&i.Environment,
 		&i.GitReadDecided,
 		&i.GitReadCredential,
 		&i.GitPushDecided,
@@ -608,7 +567,7 @@ func (q *Queries) GetWorkspacePushReservation(ctx context.Context, workspaceID s
 }
 
 const getWorkspaceRow = `-- name: GetWorkspaceRow :one
-SELECT w.id, w.user_id, w.project_id, w.repo_url, w.ref, w.branch, w.depth, w.agent_kind, w.agent_namespace, w.agent_name, w.ports, w.idle_timeout_minutes, w.environment, w.git_read_decided, w.git_read_credential, w.git_push_decided, w.git_push_credential, w.request_id, w.last_active_at, w.idle_suspended_at, w.created_at, w.updated_at, w.service_command, b.kagent_session_id, b.kagent_deleted_at
+SELECT w.id, w.user_id, w.project_id, w.repo_url, w.ref, w.branch, w.depth, w.agent_kind, w.agent_namespace, w.agent_name, w.ports, w.idle_timeout_minutes, w.git_read_decided, w.git_read_credential, w.git_push_decided, w.git_push_credential, w.request_id, w.last_active_at, w.idle_suspended_at, w.created_at, w.updated_at, w.service_command, b.kagent_session_id, b.kagent_deleted_at
 FROM workspaces w
 JOIN sessions s ON s.id = w.id
 JOIN agent_bindings b ON b.session_id = w.id
@@ -633,7 +592,6 @@ type GetWorkspaceRowRow struct {
 	AgentName          string
 	Ports              json.RawMessage
 	IdleTimeoutMinutes int32
-	Environment        json.RawMessage
 	GitReadDecided     bool
 	GitReadCredential  json.RawMessage
 	GitPushDecided     bool
@@ -665,7 +623,6 @@ func (q *Queries) GetWorkspaceRow(ctx context.Context, arg GetWorkspaceRowParams
 		&i.AgentName,
 		&i.Ports,
 		&i.IdleTimeoutMinutes,
-		&i.Environment,
 		&i.GitReadDecided,
 		&i.GitReadCredential,
 		&i.GitPushDecided,
@@ -686,9 +643,9 @@ const insertWorkspace = `-- name: InsertWorkspace :one
 
 INSERT INTO workspaces (
     id, user_id, project_id, repo_url, ref, branch, depth, agent_kind, agent_namespace, agent_name,
-    ports, idle_timeout_minutes, environment, request_id, service_command
-) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
-RETURNING id, user_id, project_id, repo_url, ref, branch, depth, agent_kind, agent_namespace, agent_name, ports, idle_timeout_minutes, environment, git_read_decided, git_read_credential, git_push_decided, git_push_credential, request_id, last_active_at, idle_suspended_at, created_at, updated_at, service_command
+    ports, idle_timeout_minutes, request_id, service_command
+) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+RETURNING id, user_id, project_id, repo_url, ref, branch, depth, agent_kind, agent_namespace, agent_name, ports, idle_timeout_minutes, git_read_decided, git_read_credential, git_push_decided, git_push_credential, request_id, last_active_at, idle_suspended_at, created_at, updated_at, service_command
 `
 
 type InsertWorkspaceParams struct {
@@ -704,7 +661,6 @@ type InsertWorkspaceParams struct {
 	AgentName          string
 	Ports              json.RawMessage
 	IdleTimeoutMinutes int32
-	Environment        json.RawMessage
 	RequestID          string
 	ServiceCommand     []string
 }
@@ -724,7 +680,6 @@ func (q *Queries) InsertWorkspace(ctx context.Context, arg InsertWorkspaceParams
 		arg.AgentName,
 		arg.Ports,
 		arg.IdleTimeoutMinutes,
-		arg.Environment,
 		arg.RequestID,
 		arg.ServiceCommand,
 	)
@@ -742,7 +697,6 @@ func (q *Queries) InsertWorkspace(ctx context.Context, arg InsertWorkspaceParams
 		&i.AgentName,
 		&i.Ports,
 		&i.IdleTimeoutMinutes,
-		&i.Environment,
 		&i.GitReadDecided,
 		&i.GitReadCredential,
 		&i.GitPushDecided,
@@ -1099,7 +1053,7 @@ func (q *Queries) ListUnsettledWorkspacePushReservations(ctx context.Context, li
 }
 
 const listWorkspaceRows = `-- name: ListWorkspaceRows :many
-SELECT w.id, w.user_id, w.project_id, w.repo_url, w.ref, w.branch, w.depth, w.agent_kind, w.agent_namespace, w.agent_name, w.ports, w.idle_timeout_minutes, w.environment, w.git_read_decided, w.git_read_credential, w.git_push_decided, w.git_push_credential, w.request_id, w.last_active_at, w.idle_suspended_at, w.created_at, w.updated_at, w.service_command, b.kagent_session_id, b.kagent_deleted_at
+SELECT w.id, w.user_id, w.project_id, w.repo_url, w.ref, w.branch, w.depth, w.agent_kind, w.agent_namespace, w.agent_name, w.ports, w.idle_timeout_minutes, w.git_read_decided, w.git_read_credential, w.git_push_decided, w.git_push_credential, w.request_id, w.last_active_at, w.idle_suspended_at, w.created_at, w.updated_at, w.service_command, b.kagent_session_id, b.kagent_deleted_at
 FROM workspaces w
 JOIN sessions s ON s.id = w.id
 JOIN agent_bindings b ON b.session_id = w.id
@@ -1120,7 +1074,6 @@ type ListWorkspaceRowsRow struct {
 	AgentName          string
 	Ports              json.RawMessage
 	IdleTimeoutMinutes int32
-	Environment        json.RawMessage
 	GitReadDecided     bool
 	GitReadCredential  json.RawMessage
 	GitPushDecided     bool
@@ -1157,7 +1110,6 @@ func (q *Queries) ListWorkspaceRows(ctx context.Context, userID string) ([]ListW
 			&i.AgentName,
 			&i.Ports,
 			&i.IdleTimeoutMinutes,
-			&i.Environment,
 			&i.GitReadDecided,
 			&i.GitReadCredential,
 			&i.GitPushDecided,

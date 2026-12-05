@@ -44,12 +44,6 @@ sql:
                 import: github.com/oldsj/mainloop/server/internal/db/dbstate,
                 type: TopicRecordStatus
               }
-          - column: environment_versions.validation_status
-            go_type:
-              {
-                import: github.com/oldsj/mainloop/server/internal/db/dbstate,
-                type: ValidationStatus
-              }
           - column: deliveries.state
             go_type:
               { import: github.com/oldsj/mainloop/server/internal/db/dbstate, type: DeliveryState }
@@ -119,24 +113,6 @@ sql:
           - column: attention_items.state
             go_type:
               { import: github.com/oldsj/mainloop/server/internal/db/dbstate, type: AttentionState }
-          - column: environment_versions.provenance_kind
-            go_type:
-              { import: github.com/oldsj/mainloop/server/internal/db/dbstate, type: ProvenanceKind }
-          - column: environment_versions.base_provenance
-            go_type:
-              { import: github.com/oldsj/mainloop/server/internal/db/dbstate, type: BaseProvenance }
-          - column: dev_environments.source_kind
-            go_type:
-              {
-                import: github.com/oldsj/mainloop/server/internal/db/dbstate,
-                type: EnvironmentSourceKind
-              }
-          - column: environment_grants.permission
-            go_type:
-              {
-                import: github.com/oldsj/mainloop/server/internal/db/dbstate,
-                type: GrantPermission
-              }
           - column: workspace_ops.kind
             go_type:
               {

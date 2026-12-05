@@ -61,15 +61,6 @@ func TestStateConstantsMatchChecks(t *testing.T) {
 		{"topic_records", "kind", strs(
 			string(dbstate.RecordNote), string(dbstate.RecordDecision), string(dbstate.RecordPending), string(dbstate.RecordReport))},
 		{"topic_records", "status", strs(string(dbstate.RecordOpen), string(dbstate.RecordDone))},
-		{"environment_versions", "validation_status", strs(
-			string(dbstate.ValidationPendingBuild), string(dbstate.ValidationStaticValidated))},
-		{"environment_versions", "provenance_kind", strs(
-			string(dbstate.ProvenanceUserPushed), string(dbstate.ProvenanceMainloopBuilt), string(dbstate.ProvenanceOperator))},
-		{"environment_versions", "base_provenance", strs(
-			string(dbstate.BaseSupplied), string(dbstate.BaseVerified), string(dbstate.BaseUnknown))},
-		{"dev_environments", "source_kind", strs(
-			string(dbstate.SourcePrebuiltImage), string(dbstate.SourceDefinitionRepo), string(dbstate.SourceOperatorDefault))},
-		{"environment_grants", "permission", strs(string(dbstate.PermissionUse), string(dbstate.PermissionDerive))},
 		{"workspace_ops", "kind", strs(
 			string(dbstate.OpCreate), string(dbstate.OpSuspend), string(dbstate.OpResume), string(dbstate.OpDelete))},
 		{"workspace_ops", "state", strs(
