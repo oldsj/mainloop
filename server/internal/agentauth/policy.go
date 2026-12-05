@@ -95,7 +95,6 @@ const (
 
 // Actor is the authenticated agent behind a request.
 type Actor struct {
-	CredentialID string
 	// BindingID is the agent's session id.
 	BindingID string
 	UserID    string

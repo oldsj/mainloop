@@ -1,5 +1,5 @@
-// Package authtest seeds agents and their credentials for tests of the MCP server and its
-// callers. It uses the real credential code with a fake Kubernetes cluster.
+// Package authtest seeds agents for tests of the MCP server and its callers, with Actor JWTs signed
+// by a test key, and runs the real git credential code with a fake Kubernetes cluster.
 package authtest
 
 import (
@@ -50,17 +50,24 @@ type Agent struct {
 	Parent string
 	// AgentNamespace and AgentName pin the binding's kagent Agent.
 	AgentNamespace, AgentName string
+	// GitRead issues the binding's git read credential while its session is live, for tests of the
+	// credential lifecycle.
+	GitRead bool
 }
 
 // Seeded is a seeded agent with its bearer.
 type Seeded struct {
-	SessionID    string
-	UserID       string
+	SessionID string
+	UserID    string
+	// KagentSessionID is the binding's kagent Session, the one Token's Actor runs.
+	KagentSessionID string
+	// CredentialID is the git read credential issued with Agent.GitRead.
 	CredentialID string
-	Token        string
+	// Token is a valid Actor JWT for the binding's kagent Session.
+	Token string
 }
 
-// Seed creates a session and binding and, when the pair is valid, publishes the MCP credential.
+// Seed creates a session and a binding with a kagent Session, and signs an Actor JWT for it.
 func (e *Env) Seed(t testing.TB, a Agent) Seeded {
 	t.Helper()
 	ctx := context.Background()
@@ -86,22 +93,25 @@ func (e *Env) Seed(t testing.TB, a Agent) Seeded {
 	}); err != nil {
 		t.Fatalf("seed binding: %v", err)
 	}
+	ksid := uuid.NewString()
+	if _, err := e.Pool.Exec(ctx, `UPDATE agent_bindings SET kagent_session_id = $2 WHERE session_id = $1`, id, ksid); err != nil {
+		t.Fatalf("seed kagent session: %v", err)
+	}
 	if a.AgentName != "" {
 		if _, err := e.Pool.Exec(ctx, `UPDATE agent_bindings SET kagent_agent_namespace = $2, kagent_agent_name = $3 WHERE session_id = $1`,
 			id, a.AgentNamespace, a.AgentName); err != nil {
 			t.Fatalf("seed agent: %v", err)
 		}
 	}
-	out := Seeded{SessionID: id, UserID: a.User}
+	out := Seeded{SessionID: id, UserID: a.User, KagentSessionID: ksid, Token: ActorToken(ksid)}
 	// The credential is issued while the session is live, as in production; a session that ends
 	// afterwards keeps its row until something revokes it.
-	if agentauth.ValidPair(a.Role, a.Grant) {
-		issued, err := e.Creds.Issue(ctx, id, dbstate.CredentialMCP)
+	if a.GitRead {
+		issued, err := e.Creds.Issue(ctx, id, dbstate.CredentialGitRead)
 		if err != nil {
 			t.Fatalf("seed credential: %v", err)
 		}
 		out.CredentialID = issued.CredentialID
-		out.Token = agentauth.Token(Key, issued.CredentialID)
 	}
 	if _, err := e.Pool.Exec(ctx, `UPDATE sessions SET status = $2 WHERE id = $1`, id, string(a.Status)); err != nil {
 		t.Fatalf("seed status: %v", err)

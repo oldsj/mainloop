@@ -1,6 +1,7 @@
-// Package agentauth identifies the agents that call Mainloop's MCP server: bearer tokens, the
-// credential rows behind them, the per-actor tool table and the lifecycle of the Kubernetes
-// Secrets that carry the bearers into the agent's egress.
+// Package agentauth identifies the agents that call Mainloop's MCP server, by the kagent Actor
+// JWT, and holds the per-actor tool table. It also keeps the git capability bearers: the
+// credential rows behind them and the lifecycle of the Kubernetes Secrets that carry them into the
+// agent's egress.
 package agentauth
 
 import (
@@ -33,15 +34,27 @@ func HashToken(token string) string {
 // ErrNoBearer means the Authorization header carries no usable bearer token.
 var ErrNoBearer = errors.New("agentauth: no bearer token")
 
-// BearerToken extracts the token from an Authorization header value. The scheme is matched
-// case-insensitively; a blank token or a token without the Mainloop prefix is refused so a
-// foreign credential never reaches the database.
-func BearerToken(header string) (string, error) {
+// AuthorizationBearer extracts the token from an Authorization header value. The scheme is
+// matched case-insensitively; a blank token is refused.
+func AuthorizationBearer(header string) (string, error) {
 	scheme, token, ok := strings.Cut(strings.TrimSpace(header), " ")
 	if !ok || !strings.EqualFold(scheme, "Bearer") {
 		return "", ErrNoBearer
 	}
 	token = strings.TrimSpace(token)
+	if token == "" {
+		return "", ErrNoBearer
+	}
+	return token, nil
+}
+
+// BearerToken is [AuthorizationBearer] for a git capability: a token without the Mainloop prefix
+// is refused so a foreign credential never reaches the database.
+func BearerToken(header string) (string, error) {
+	token, err := AuthorizationBearer(header)
+	if err != nil {
+		return "", err
+	}
 	if !strings.HasPrefix(token, TokenPrefix) || len(token) <= len(TokenPrefix) {
 		return "", ErrNoBearer
 	}

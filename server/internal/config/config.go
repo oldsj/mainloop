@@ -33,6 +33,7 @@ type Config struct {
 	Ntfy        Ntfy
 	APNs        APNs
 	Auth        Auth
+	MCPActorJWT MCPActorJWT
 
 	// EnvironmentRegistryAllowlist limits OCI registries for development environments.
 	EnvironmentRegistryAllowlist RegistryAllowlist `env:"ENVIRONMENT_REGISTRY_ALLOWLIST" envDefault:"[\"ghcr.io\"]"`
@@ -93,6 +94,19 @@ type Identity struct {
 	DevMode bool `env:"DEV_MODE"`
 	// IsTestEnv has the same effect on those checks as DevMode.
 	IsTestEnv bool `env:"IS_TEST_ENV"`
+}
+
+// MCPActorJWT is how the MCP listener verifies the kagent Actor JWT an agent presents as its
+// bearer (docs/specs/agent-auth.md). serve-mcp refuses to start without an issuer and a JWKS URL.
+type MCPActorJWT struct {
+	// Issuer is the iss every token must carry.
+	Issuer string `env:"MCP_ACTOR_JWT_ISSUER"`
+	// JWKSURL is kagent's key set; RSA, ECDSA and Ed25519 keys are accepted.
+	JWKSURL string `env:"MCP_ACTOR_JWT_JWKS_URL"`
+	// Audience must be among the token's aud.
+	Audience string `env:"MCP_ACTOR_JWT_AUDIENCE" envDefault:"mainloop-mcp"`
+	// Claim names the Actor, "session-<kagent Session id>".
+	Claim string `env:"MCP_ACTOR_JWT_CLAIM" envDefault:"sub"`
 }
 
 // GitHub App credentials. The private key is a single-line base64 PEM; the GitHub client

@@ -499,7 +499,7 @@ func newRig(t *testing.T) *rig {
 	// The same registry the task service resolves profiles from, so a session's /model and
 	// /effort (and an attempt's initial override) see the same models and effort_levels.
 	reg := e.svc.Providers.(*providers.Registry) //nolint:forcetypeassert // newEnv always builds one
-	r.ses = &fakeSessions{Service: sessions.NewService(mustConfig(t), e.pool, nil, reg, nil, nil, nil, nil, slog.Default())}
+	r.ses = &fakeSessions{Service: sessions.NewService(mustConfig(t), e.pool, nil, reg, nil, nil, nil, slog.Default())}
 	r.ses.OwnerID = owner
 	r.obs = &fakeObserver{}
 	r.stops = &fakeStops{}

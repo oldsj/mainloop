@@ -45,13 +45,13 @@ func TestIssueRefusesABindingWhoseSessionHasEnded(t *testing.T) {
 		"failed":    {Status: dbstate.SessionFailed},
 		"cancelled": {Status: dbstate.SessionCancelled},
 	} {
-		a.Role, a.Grant = dbstate.RoleAgent, dbstate.GrantWorkspace
+		a.Role, a.Grant, a.GitRead = dbstate.RoleAgent, dbstate.GrantWorkspace, true
 		s := env.Seed(t, a)
 		freeName(t, env, s)
-		if _, err := env.Creds.Issue(ctx, s.SessionID, dbstate.CredentialMCP); !errors.Is(err, agentauth.ErrBindingEnded) {
+		if _, err := env.Creds.Issue(ctx, s.SessionID, dbstate.CredentialGitRead); !errors.Is(err, agentauth.ErrBindingEnded) {
 			t.Errorf("%s: Issue err = %v, want ErrBindingEnded", name, err)
 		}
-		if env.Cluster.UID(authtest.Namespace, "mainloop-mcp-"+s.SessionID) != "" {
+		if env.Cluster.UID(authtest.Namespace, "mainloop-git-read-"+s.SessionID) != "" {
 			t.Errorf("%s: a Secret was created for an ended session", name)
 		}
 		if live, _ := dbq.New(d.Pool).ListCredentialsByBinding(ctx, s.SessionID); len(live) != 1 {
@@ -60,9 +60,9 @@ func TestIssueRefusesABindingWhoseSessionHasEnded(t *testing.T) {
 	}
 	// Superseded, idle and waiting sessions can still reach MCP, so they can still be issued one.
 	for _, st := range []dbstate.SessionStatus{dbstate.SessionSuperseded, dbstate.SessionIdle, dbstate.SessionWaitingOnUser} {
-		s := env.Seed(t, authtest.Agent{Role: dbstate.RoleAgent, Grant: dbstate.GrantWorkspace, Status: st})
+		s := env.Seed(t, authtest.Agent{Role: dbstate.RoleAgent, Grant: dbstate.GrantWorkspace, GitRead: true, Status: st})
 		freeName(t, env, s)
-		if _, err := env.Creds.Issue(ctx, s.SessionID, dbstate.CredentialMCP); err != nil {
+		if _, err := env.Creds.Issue(ctx, s.SessionID, dbstate.CredentialGitRead); err != nil {
 			t.Errorf("%s: Issue = %v", st, err)
 		}
 	}
@@ -74,7 +74,7 @@ func TestIssueWaitsForAnArchiveInFlightAndRefuses(t *testing.T) {
 	d := testdb.New(t)
 	env := authtest.NewEnv(d.Pool)
 	ctx := context.Background()
-	s := env.Seed(t, authtest.Agent{Role: dbstate.RoleAgent, Grant: dbstate.GrantWorkspace})
+	s := env.Seed(t, authtest.Agent{Role: dbstate.RoleAgent, Grant: dbstate.GrantWorkspace, GitRead: true})
 	freeName(t, env, s)
 
 	tx, err := d.Pool.Begin(ctx)
@@ -90,7 +90,7 @@ func TestIssueWaitsForAnArchiveInFlightAndRefuses(t *testing.T) {
 		t.Fatal(err)
 	}
 	done := make(chan error, 1)
-	go func() { _, err := env.Creds.Issue(ctx, s.SessionID, dbstate.CredentialMCP); done <- err }()
+	go func() { _, err := env.Creds.Issue(ctx, s.SessionID, dbstate.CredentialGitRead); done <- err }()
 	select {
 	case err := <-done:
 		t.Fatalf("Issue returned %v before the archive committed", err)
@@ -111,14 +111,14 @@ func TestArchiveAfterPlanRevokesThePlannedCredential(t *testing.T) {
 	env := authtest.NewEnv(d.Pool)
 	ctx := context.Background()
 	q := dbq.New(d.Pool)
-	s := env.Seed(t, authtest.Agent{Role: dbstate.RoleAgent, Grant: dbstate.GrantWorkspace})
+	s := env.Seed(t, authtest.Agent{Role: dbstate.RoleAgent, Grant: dbstate.GrantWorkspace, GitRead: true})
 	freeName(t, env, s)
 
 	gate := &gatedStore{SecretStore: env.Creds.Secrets, created: make(chan struct{}), release: make(chan struct{})}
 	gated := *env.Creds
 	gated.Secrets = gate
 	done := make(chan error, 1)
-	go func() { _, err := gated.Issue(ctx, s.SessionID, dbstate.CredentialMCP); done <- err }()
+	go func() { _, err := gated.Issue(ctx, s.SessionID, dbstate.CredentialGitRead); done <- err }()
 	<-gate.created // planned, Secret created, publish not recorded
 
 	if err := db.InTx(ctx, d.Pool, func(tx pgx.Tx) error {
@@ -143,7 +143,7 @@ func TestArchiveAfterPlanRevokesThePlannedCredential(t *testing.T) {
 	if err := <-done; !errors.Is(err, agentauth.ErrRevoked) {
 		t.Fatalf("Issue err = %v, want ErrRevoked", err)
 	}
-	if env.Cluster.UID(authtest.Namespace, "mainloop-mcp-"+s.SessionID) != "" {
+	if env.Cluster.UID(authtest.Namespace, "mainloop-git-read-"+s.SessionID) != "" {
 		t.Error("the Secret of the revoked credential leaked")
 	}
 }
@@ -154,7 +154,7 @@ func TestRevokeStraysTakesTheCredentialsOfEndedSessions(t *testing.T) {
 	ctx := context.Background()
 	q := dbq.New(d.Pool)
 	agent := func(a authtest.Agent) authtest.Seeded {
-		a.Role, a.Grant = dbstate.RoleAgent, dbstate.GrantWorkspace
+		a.Role, a.Grant, a.GitRead = dbstate.RoleAgent, dbstate.GrantWorkspace, true
 		return env.Seed(t, a)
 	}
 	ended := map[string]authtest.Seeded{
@@ -191,8 +191,8 @@ func TestCleanupKeepsLookingForASecretWithinTheCreateDeadline(t *testing.T) {
 	env := authtest.NewEnv(d.Pool)
 	ctx := context.Background()
 	q := dbq.New(d.Pool)
-	s := env.Seed(t, authtest.Agent{Role: dbstate.RoleAgent, Grant: dbstate.GrantWorkspace})
-	name := "mainloop-mcp-" + s.SessionID
+	s := env.Seed(t, authtest.Agent{Role: dbstate.RoleAgent, Grant: dbstate.GrantWorkspace, GitRead: true})
+	name := "mainloop-git-read-" + s.SessionID
 	// The row is old but its create has only just started: the grace counts from the start.
 	if _, err := d.Pool.Exec(ctx, `UPDATE credentials SET state='planned', secret_uid=NULL, created_at = now() - interval '1 hour', create_started_at = now() WHERE id=$1`, s.CredentialID); err != nil {
 		t.Fatal(err)
@@ -238,11 +238,11 @@ func TestCleanupDoesNotWaitForACreateThatNeverStarted(t *testing.T) {
 	env := authtest.NewEnv(d.Pool)
 	ctx := context.Background()
 	q := dbq.New(d.Pool)
-	s := env.Seed(t, authtest.Agent{Role: dbstate.RoleAgent, Grant: dbstate.GrantWorkspace})
+	s := env.Seed(t, authtest.Agent{Role: dbstate.RoleAgent, Grant: dbstate.GrantWorkspace, GitRead: true})
 	if _, err := d.Pool.Exec(ctx, `UPDATE credentials SET state='planned', secret_uid=NULL, create_started_at=NULL WHERE id=$1`, s.CredentialID); err != nil {
 		t.Fatal(err)
 	}
-	if err := env.Cluster.CoreV1().Secrets(authtest.Namespace).Delete(ctx, "mainloop-mcp-"+s.SessionID, metav1.DeleteOptions{}); err != nil {
+	if err := env.Cluster.CoreV1().Secrets(authtest.Namespace).Delete(ctx, "mainloop-git-read-"+s.SessionID, metav1.DeleteOptions{}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := env.Creds.Revoke(ctx, s.SessionID); err != nil {
@@ -272,9 +272,9 @@ func TestIssueRecordsTheCreateStart(t *testing.T) {
 	env := authtest.NewEnv(d.Pool)
 	ctx := context.Background()
 	q := dbq.New(d.Pool)
-	s := env.Seed(t, authtest.Agent{Role: dbstate.RoleAgent, Grant: dbstate.GrantWorkspace})
+	s := env.Seed(t, authtest.Agent{Role: dbstate.RoleAgent, Grant: dbstate.GrantWorkspace, GitRead: true})
 	freeName(t, env, s)
-	if _, err := env.Creds.Issue(ctx, s.SessionID, dbstate.CredentialMCP); err != nil {
+	if _, err := env.Creds.Issue(ctx, s.SessionID, dbstate.CredentialGitRead); err != nil {
 		t.Fatal(err)
 	}
 	rows, err := q.ListCredentialsByBinding(ctx, s.SessionID)
@@ -298,14 +298,14 @@ func TestPublishMissOnALiveRowLeavesTheSecret(t *testing.T) {
 	d := testdb.New(t)
 	env := authtest.NewEnv(d.Pool)
 	ctx := context.Background()
-	s := env.Seed(t, authtest.Agent{Role: dbstate.RoleAgent, Grant: dbstate.GrantWorkspace})
+	s := env.Seed(t, authtest.Agent{Role: dbstate.RoleAgent, Grant: dbstate.GrantWorkspace, GitRead: true})
 	freeName(t, env, s)
 
 	gate := &gatedStore{SecretStore: env.Creds.Secrets, created: make(chan struct{}), release: make(chan struct{})}
 	gated := *env.Creds
 	gated.Secrets = gate
 	done := make(chan error, 1)
-	go func() { _, err := gated.Issue(ctx, s.SessionID, dbstate.CredentialMCP); done <- err }()
+	go func() { _, err := gated.Issue(ctx, s.SessionID, dbstate.CredentialGitRead); done <- err }()
 	<-gate.created
 	// Another publisher recorded a different Secret UID for the row.
 	if _, err := d.Pool.Exec(ctx, `UPDATE credentials SET state='published', secret_uid='someone-else' WHERE binding_id=$1 AND state='planned'`, s.SessionID); err != nil {
@@ -316,7 +316,7 @@ func TestPublishMissOnALiveRowLeavesTheSecret(t *testing.T) {
 	if err == nil || errors.Is(err, agentauth.ErrRevoked) {
 		t.Fatalf("Issue err = %v, want a plain error", err)
 	}
-	if env.Cluster.UID(authtest.Namespace, "mainloop-mcp-"+s.SessionID) == "" {
+	if env.Cluster.UID(authtest.Namespace, "mainloop-git-read-"+s.SessionID) == "" {
 		t.Error("the Secret was deleted although the row is live")
 	}
 }
@@ -337,51 +337,16 @@ func TestIssueBoundsTheSecretCreate(t *testing.T) {
 	d := testdb.New(t)
 	env := authtest.NewEnv(d.Pool)
 	ctx := context.Background()
-	s := env.Seed(t, authtest.Agent{Role: dbstate.RoleAgent, Grant: dbstate.GrantWorkspace})
+	s := env.Seed(t, authtest.Agent{Role: dbstate.RoleAgent, Grant: dbstate.GrantWorkspace, GitRead: true})
 	freeName(t, env, s)
 	rec := &deadlineStore{SecretStore: env.Creds.Secrets}
 	c := *env.Creds
 	c.Secrets = rec
-	if _, err := c.Issue(ctx, s.SessionID, dbstate.CredentialMCP); err != nil {
+	if _, err := c.Issue(ctx, s.SessionID, dbstate.CredentialGitRead); err != nil {
 		t.Fatal(err)
 	}
 	if !rec.has || time.Until(rec.deadline) > time.Minute {
 		t.Fatalf("create deadline = %v (set %v), want one under a minute", rec.deadline, rec.has)
-	}
-}
-
-// An Issue for the old native identity that straddles a main-provider switch waits for the switch
-// and is refused, instead of planning a credential for an identity the binding already left.
-func TestIssueForAnIdentityWaitsForASwitchInFlightAndIsRefused(t *testing.T) {
-	d := testdb.New(t)
-	env := authtest.NewEnv(d.Pool)
-	ctx := context.Background()
-	s := env.Seed(t, authtest.Agent{Role: dbstate.RoleMain, Grant: dbstate.GrantCoordination})
-	freeName(t, env, s)
-
-	tx, err := d.Pool.Begin(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = tx.Rollback(ctx) }()
-	if _, err := tx.Exec(ctx, `UPDATE agent_bindings SET credential_identity = 'next' WHERE session_id = $1`, s.SessionID); err != nil {
-		t.Fatal(err)
-	}
-	done := make(chan error, 1)
-	go func() { _, err := env.Creds.IssueFor(ctx, s.SessionID, dbstate.CredentialMCP, ""); done <- err }()
-	select {
-	case err := <-done:
-		t.Fatalf("IssueFor returned %v before the switch committed", err)
-	case <-time.After(300 * time.Millisecond):
-	}
-	if err := tx.Commit(ctx); err != nil {
-		t.Fatal(err)
-	}
-	if err := <-done; !errors.Is(err, agentauth.ErrRevoked) {
-		t.Fatalf("IssueFor err = %v, want ErrRevoked", err)
-	}
-	if live, err := dbq.New(d.Pool).GetLiveCredential(ctx, dbq.GetLiveCredentialParams{BindingID: s.SessionID, Kind: dbstate.CredentialMCP}); err == nil {
-		t.Fatalf("a credential %s was planned for the retired identity", live.ID)
 	}
 }
 
@@ -395,17 +360,17 @@ func TestASecretNameHasOneCredentialUntilItIsDeleted(t *testing.T) {
 	env := authtest.NewEnv(d.Pool)
 	ctx := context.Background()
 	q := dbq.New(d.Pool)
-	s := env.Seed(t, authtest.Agent{Role: dbstate.RoleAgent, Grant: dbstate.GrantWorkspace})
-	name := "mainloop-mcp-" + s.SessionID
+	s := env.Seed(t, authtest.Agent{Role: dbstate.RoleAgent, Grant: dbstate.GrantWorkspace, GitRead: true})
+	name := "mainloop-git-read-" + s.SessionID
 	if _, err := env.Creds.Revoke(ctx, s.SessionID); err != nil {
 		t.Fatal(err)
 	}
 	// Revoked, Secret not yet deleted: a new credential for the binding cannot take the name...
-	if _, err := env.Creds.Issue(ctx, s.SessionID, dbstate.CredentialMCP); !errors.Is(err, agentauth.ErrCleanupPending) {
+	if _, err := env.Creds.Issue(ctx, s.SessionID, dbstate.CredentialGitRead); !errors.Is(err, agentauth.ErrCleanupPending) {
 		t.Fatalf("Issue while the old credential is revoked = %v, want ErrCleanupPending", err)
 	}
 	// ...and neither can any other row, whatever its binding or kind.
-	other := env.Seed(t, authtest.Agent{Role: dbstate.RoleAgent, Grant: dbstate.GrantWorkspace})
+	other := env.Seed(t, authtest.Agent{Role: dbstate.RoleAgent, Grant: dbstate.GrantWorkspace, GitRead: true})
 	for _, state := range []dbstate.CredentialState{dbstate.CredentialPlanned, dbstate.CredentialPublished, dbstate.CredentialRevoked} {
 		_, err := d.Pool.Exec(ctx, `UPDATE credentials SET secret_name=$1, state=$2 WHERE id=$3`, name, state, other.CredentialID)
 		var pg *pgconn.PgError
@@ -420,7 +385,7 @@ func TestASecretNameHasOneCredentialUntilItIsDeleted(t *testing.T) {
 	if env.Cluster.UID(authtest.Namespace, name) != "" {
 		t.Fatal("the name was freed before its Secret was deleted")
 	}
-	issued, err := env.Creds.Issue(ctx, s.SessionID, dbstate.CredentialMCP)
+	issued, err := env.Creds.Issue(ctx, s.SessionID, dbstate.CredentialGitRead)
 	if err != nil || issued.SecretName != name {
 		t.Fatalf("Issue after cleanup = %+v, %v; want the same name", issued, err)
 	}
@@ -448,19 +413,19 @@ func TestIssueCountsATakenNameAsItsOwnLostCreate(t *testing.T) {
 	env := authtest.NewEnv(d.Pool)
 	ctx := context.Background()
 	q := dbq.New(d.Pool)
-	s := env.Seed(t, authtest.Agent{Role: dbstate.RoleAgent, Grant: dbstate.GrantWorkspace})
+	s := env.Seed(t, authtest.Agent{Role: dbstate.RoleAgent, Grant: dbstate.GrantWorkspace, GitRead: true})
 	freeName(t, env, s)
-	name := "mainloop-mcp-" + s.SessionID
+	name := "mainloop-git-read-" + s.SessionID
 	c := *env.Creds
 	c.Secrets = &lostReplyStore{SecretStore: env.Creds.Secrets}
-	if _, err := c.Issue(ctx, s.SessionID, dbstate.CredentialMCP); err == nil {
+	if _, err := c.Issue(ctx, s.SessionID, dbstate.CredentialGitRead); err == nil {
 		t.Fatal("fixture did not lose the reply")
 	}
 	landed := env.Cluster.UID(authtest.Namespace, name)
 	if landed == "" {
 		t.Fatal("fixture left no Secret")
 	}
-	issued, err := c.Issue(ctx, s.SessionID, dbstate.CredentialMCP)
+	issued, err := c.Issue(ctx, s.SessionID, dbstate.CredentialGitRead)
 	if err != nil || issued.SecretName != name || issued.SecretUID != "" {
 		t.Fatalf("retry = %+v, %v; want published under the name with no UID", issued, err)
 	}
@@ -503,8 +468,8 @@ func TestCleanupHoldsTheNameAgainstALateCreateOfTheSameRow(t *testing.T) {
 	env := authtest.NewEnv(d.Pool)
 	ctx := context.Background()
 	q := dbq.New(d.Pool)
-	s := env.Seed(t, authtest.Agent{Role: dbstate.RoleAgent, Grant: dbstate.GrantWorkspace})
-	name := "mainloop-mcp-" + s.SessionID
+	s := env.Seed(t, authtest.Agent{Role: dbstate.RoleAgent, Grant: dbstate.GrantWorkspace, GitRead: true})
+	name := "mainloop-git-read-" + s.SessionID
 	// Published before its UID was recorded, the Secret present, and a create of the row started just
 	// now, so one may still be in flight.
 	if _, err := d.Pool.Exec(ctx, `UPDATE credentials SET state='planned', secret_uid=NULL, create_started_at = now() WHERE id=$1`, s.CredentialID); err != nil {
@@ -536,7 +501,7 @@ func TestCleanupHoldsTheNameAgainstALateCreateOfTheSameRow(t *testing.T) {
 	if got, _ := q.GetCredential(ctx, s.CredentialID); got.State != dbstate.CredentialRevoked {
 		t.Fatalf("state = %s: the name was freed while a create of the row may still land", got.State)
 	}
-	if _, err := env.Creds.Issue(ctx, s.SessionID, dbstate.CredentialMCP); !errors.Is(err, agentauth.ErrCleanupPending) {
+	if _, err := env.Creds.Issue(ctx, s.SessionID, dbstate.CredentialGitRead); !errors.Is(err, agentauth.ErrCleanupPending) {
 		t.Fatalf("Issue while the name is held = %v, want ErrCleanupPending", err)
 	}
 	// The in-flight create lands after cleanup's delete, with the revoked row's bearer.
@@ -556,7 +521,7 @@ func TestCleanupHoldsTheNameAgainstALateCreateOfTheSameRow(t *testing.T) {
 		t.Fatal("the late create's Secret survived under a freed name")
 	}
 	// The next credential gets a Secret of its own, not the stale one.
-	issued, err := env.Creds.Issue(ctx, s.SessionID, dbstate.CredentialMCP)
+	issued, err := env.Creds.Issue(ctx, s.SessionID, dbstate.CredentialGitRead)
 	if err != nil || issued.SecretUID == "" || issued.SecretUID == late {
 		t.Fatalf("Issue after cleanup = %+v, %v; want a fresh Secret", issued, err)
 	}

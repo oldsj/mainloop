@@ -322,7 +322,7 @@ func TestWorkspacePushReadOnlyAndExistingSessionGetNoAuthority(t *testing.T) {
 			if _, err := h.dq.GetWorkspacePushReservation(bg, w.ID); !errors.Is(err, pgx.ErrNoRows) {
 				t.Fatal("read-only workspace got a reservation")
 			}
-			if pushCredentials(h, w.ID) != 0 || len(h.fake.CreateRequests()[0].Credentials) != 3 {
+			if pushCredentials(h, w.ID) != 0 || len(h.fake.CreateRequests()[0].Credentials) != 2 {
 				t.Fatal("read-only workspace got push authority or no push reference")
 			}
 		})

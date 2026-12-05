@@ -188,7 +188,7 @@ func serveAPI(ctx context.Context, cfg *config.Config, log *slog.Logger) error {
 	wsSvc := workspaces.New(cfg, pool, kcDel, reg, creds, ledger, projectSvc, log, wsOpts...)
 	healthSvc := health.NewService(cfg, pool, kc, log)
 	live := progress.New(hub)
-	svc := sessions.NewService(cfg, pool, kcDel, reg, creds, healthSvc, wsSvc, live, log)
+	svc := sessions.NewService(cfg, pool, kcDel, reg, healthSvc, wsSvc, live, log)
 	transcriptSvc.Agents = svc
 	hitlSvc := hitl.NewService(cfg, pool, hitl.FromClient(kc), svc, svc, svc, log)
 	schedSvc := schedules.NewService(cfg, pool, kc, reg, log)

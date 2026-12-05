@@ -107,7 +107,7 @@ func TestStandaloneWorkspaceDoesNotWaitForProjectDefault(t *testing.T) {
 	h := newHarness(t, nil)
 	w, _, _ := queuedPushWorkspaceWithDefault(t, h, "feature/test", false, "")
 	createPushSession(t, h)
-	if !h.row(w.ID).GitPushDecided || len(h.fake.CreateRequests()) != 1 || len(h.fake.CreateRequests()[0].Credentials) != 3 {
+	if !h.row(w.ID).GitPushDecided || len(h.fake.CreateRequests()) != 1 || len(h.fake.CreateRequests()[0].Credentials) != 2 {
 		t.Fatal("a standalone workspace waited or did not get its unreserved push reference")
 	}
 }

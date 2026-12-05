@@ -467,15 +467,13 @@ func (s *Service) confirmAbandonable(ctx context.Context, b dbq.GetMainBindingRo
 	return b.KagentSessionID, nil
 }
 
-// createRequest is the frozen create contract of the binding's current identity. The credential
-// reference is a function of the binding, so a replay carries the original's.
+// createRequest is the frozen create contract of the binding's current identity.
 func (s *Service) createRequest(b dbq.GetMainBindingRow) *kagentapi.CreateSessionRequest {
 	agent := s.agentOf(b)
 	return &kagentapi.CreateSessionRequest{
-		Agent:       &kagentapi.ResourceReference{Namespace: agent.Namespace, Name: agent.Name},
-		RequestId:   derefStr(b.KagentRequestID),
-		Name:        "Mainloop main thread",
-		Credentials: s.Credentials.ReplayCredentialsFor(b.SessionID, derefStr(b.CredentialIdentity), s.MCPOrigin, b.Role, b.MCPGrantKind),
+		Agent:     &kagentapi.ResourceReference{Namespace: agent.Namespace, Name: agent.Name},
+		RequestId: derefStr(b.KagentRequestID),
+		Name:      "Mainloop main thread",
 	}
 }
 
@@ -500,11 +498,6 @@ func (s *Service) prepare(ctx context.Context, b dbq.GetMainBindingRow) error {
 	var se *kagent.SessionError
 	if ksid == "" {
 		req := s.createRequest(b)
-		creds, err := s.Credentials.SessionCredentialsFor(ctx, b.SessionID, derefStr(b.CredentialIdentity), s.MCPOrigin)
-		if err != nil {
-			return fail("the MCP credential could not be published: "+err.Error(), false)
-		}
-		req.Credentials = creds
 		created, err := s.Kagent.CreateSession(ctx, req)
 		switch {
 		case errors.As(err, &se) && createHitDeleted(se):

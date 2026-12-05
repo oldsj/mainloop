@@ -286,6 +286,7 @@ func TestApprovedMergeOnTheApprovalSurface(t *testing.T) {
 	if _, err := h.pool.Exec(context.Background(), `UPDATE agent_bindings SET kagent_session_id = 'k1' WHERE session_id = $1`, a.SessionID); err != nil {
 		t.Fatal(err)
 	}
+	a.Token = authtest.ActorToken("k1") // its Actor now runs Session k1
 	h.consent(t, a.SessionID, proposal, "a1")
 	call := map[string]any{"proposal_id": proposal, "request_id": "a1"}
 	_, done := h.call(mcpserver.PathApproval, a.Token, "merge_pull_request_with_approval", call)
@@ -351,6 +352,7 @@ func TestReviewApprovalMustBeProjectScoped(t *testing.T) {
 	if _, err := h.pool.Exec(context.Background(), `UPDATE agent_bindings SET kagent_session_id = 'k1' WHERE session_id = $1`, a.SessionID); err != nil {
 		t.Fatal(err)
 	}
+	a.Token = authtest.ActorToken("k1") // its Actor now runs Session k1
 	h.consent(t, a.SessionID, proposal, "a1")
 	call := map[string]any{"proposal_id": proposal, "request_id": "a1"}
 	for name, project := range map[string]string{"another project": "p2", "no project": ""} {

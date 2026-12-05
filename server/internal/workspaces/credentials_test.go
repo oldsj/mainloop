@@ -28,27 +28,18 @@ func (h *harness) credentialRows(id string) []dbq.Credential {
 	return rows
 }
 
-func TestAWorkspaceSessionIsCreatedWithItsMCPCredential(t *testing.T) {
+// The agent reaches MCP with its kagent Actor JWT: the create carries no MCP credential (kagent
+// refuses one beside the Actor JWT), and none is issued.
+func TestAWorkspaceSessionCarriesNoMCPCredential(t *testing.T) {
 	h := newHarness(t, nil)
-	a := h.withCredentials()
+	h.withCredentials()
 	w := h.running()
 
 	reqs := h.fake.CreateRequests()
-	if len(reqs) != 1 || len(reqs[0].GetCredentials()) != 1 {
+	if len(reqs) != 1 || len(reqs[0].GetCredentials()) != 0 || reqs[0].GetDotfiles() != nil {
 		t.Fatalf("create requests = %v", reqs)
 	}
-	c := reqs[0].GetCredentials()[0]
-	if want := h.cfg.MCPOrigin(); c.GetOrigin() != want {
-		t.Errorf("origin = %q, want %q", c.GetOrigin(), want)
-	}
-	if c.GetHeader() != "authorization" || c.GetSecretRef().GetName() != "mainloop-mcp-"+w.WorkspaceId || c.GetSecretRef().GetKey() != "authorization" {
-		t.Errorf("credential reference = %v", c)
-	}
-	if a.Cluster.UID(authtest.Namespace, c.GetSecretRef().GetName()) == "" {
-		t.Error("the referenced Secret does not exist")
-	}
-	rows := h.credentialRows(w.WorkspaceId)
-	if len(rows) != 1 || rows[0].State != dbstate.CredentialPublished || rows[0].Kind != dbstate.CredentialMCP {
+	if rows := h.credentialRows(w.WorkspaceId); len(rows) != 0 {
 		t.Errorf("credential rows = %+v", rows)
 	}
 	b, err := h.dq.GetAgentBinding(bg, w.WorkspaceId)
@@ -71,9 +62,12 @@ func TestAWorkspaceStillCreatesWithoutAKubernetesStore(t *testing.T) {
 
 func TestDeletingAWorkspaceRevokesItsCredentialWithThePurge(t *testing.T) {
 	h := newHarness(t, nil)
-	h.withCredentials()
+	a := h.withCredentials()
 	h.run()
 	w := h.running()
+	if _, err := a.Creds.Issue(bg, w.WorkspaceId, dbstate.CredentialGitRead); err != nil {
+		t.Fatal(err)
+	}
 	if err := h.svc.Delete(bg, w.WorkspaceId); err != nil {
 		t.Fatal(err)
 	}
@@ -89,7 +83,7 @@ func TestDeletingAWorkspaceRevokesItsCredentialWithThePurge(t *testing.T) {
 // The create that dropRejected removes had already published a credential; it goes with the rows.
 func TestDropRejectedRevokesTheCredential(t *testing.T) {
 	h := newHarness(t, slow)
-	h.withCredentials()
+	a := h.withCredentials()
 	h.fake.FailNext(kagent.ProcCreateSession, kagenttest.Fault{Drop: true})
 	stop := h.run()
 	w, err := h.create(api.CreateWorkspaceRequest{})
@@ -97,6 +91,9 @@ func TestDropRejectedRevokesTheCredential(t *testing.T) {
 		t.Fatal(err)
 	}
 	stop()
+	if _, err := a.Creds.Issue(bg, w.WorkspaceId, dbstate.CredentialGitRead); err != nil {
+		t.Fatal(err)
+	}
 	if rows := h.credentialRows(w.WorkspaceId); len(rows) != 1 || rows[0].State != dbstate.CredentialPublished {
 		t.Fatalf("credential rows before the drop = %+v", rows)
 	}
@@ -112,49 +109,12 @@ func TestDropRejectedRevokesTheCredential(t *testing.T) {
 	}
 }
 
-// A delete that replays the create to find a Session it never saw sends the same credential
-// reference and issues nothing new.
-func TestADeleteReplayReusesTheCredentialReference(t *testing.T) {
-	h := newHarness(t, slow)
-	h.withCredentials()
-	h.run()
-	h.fake.FailNext(kagent.ProcCreateSession, kagenttest.Fault{Drop: true})
-	w, err := h.create(api.CreateWorkspaceRequest{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	h.svc.Config.Workspaces.OperationWait = 5e9
-	if err := h.svc.Delete(bg, w.WorkspaceId); err != nil {
-		t.Fatal(err)
-	}
-	reqs := h.fake.CreateRequests()
-	if len(reqs) == 0 {
-		t.Fatal("the delete did not replay the create")
-	}
-	if rows := h.credentialRows(w.WorkspaceId); len(rows) != 1 {
-		t.Errorf("credential rows = %+v: the replay issued a new credential", rows)
-	}
-	names := map[string]bool{}
-	for _, r := range reqs {
-		if len(r.GetCredentials()) != 1 {
-			t.Errorf("a create without its credential reference: %v", r)
-		}
-		for _, c := range r.GetCredentials() {
-			names[c.GetSecretRef().GetName()] = true
-		}
-	}
-	if len(names) != 1 || !names["mainloop-mcp-"+w.WorkspaceId] {
-		t.Fatalf("credential references across creates = %v", names)
-	}
-}
-
 func TestClassifyCredentialErrors(t *testing.T) {
 	for name, tt := range map[string]struct {
 		err  error
 		perm bool
 	}{
 		"ended":   {agentauth.ErrBindingEnded, true},
-		"grant":   {agentauth.ErrInvalidGrant, true},
 		"pending": {agentauth.ErrCleanupPending, false},
 		"revoked": {agentauth.ErrRevoked, false},
 	} {
