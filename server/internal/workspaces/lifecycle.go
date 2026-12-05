@@ -30,17 +30,6 @@ func (w wsRow) ports() []api.WorkspacePort {
 	return out
 }
 
-func (w wsRow) environment() *api.WorkspaceEnvironment {
-	if len(w.Environment) == 0 {
-		return nil
-	}
-	var e api.WorkspaceEnvironment
-	if json.Unmarshal(w.Environment, &e) != nil {
-		return nil
-	}
-	return &e
-}
-
 // stateOf maps a kagent Session to the observed state the API shows, with a detail when kagent
 // gave a reason.
 func stateOf(sess *kagentapi.Session) (api.WorkspaceObservedState, *string) {
@@ -108,8 +97,7 @@ func project(w wsRow, sess *kagentapi.Session, create *dbq.WorkspaceOp, delivery
 			Dev: api.WorkspaceDevOutput{
 				IdleTimeoutMinutes: int(w.IdleTimeoutMinutes), Ports: w.ports(),
 			},
-			DevelopmentEnvironment: w.environment(),
-			Ref:                    w.Ref, RepoUrl: w.RepoURL,
+			Ref: w.Ref, RepoUrl: w.RepoURL,
 		},
 		ObservedState: state,
 		SessionId:     w.ID,

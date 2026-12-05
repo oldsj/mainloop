@@ -2,19 +2,8 @@ import { http, HttpResponse, type HttpResponseResolver } from 'msw';
 import { API_URL } from '@/api/config';
 import { CLAUDE_PROFILE, CODEX_PROFILE } from '@/test/fixtures/tasks';
 import {
-  environment,
-  version,
-  type EnvironmentFixture,
-  type VersionFixture
-} from '@/features/environments/test/fixtures';
-import {
-  environmentsRead,
-  savedSelection,
-  versionsRead
-} from '@/features/environments/test/handlers';
-import type { SelectionFixture } from '@/features/environments/test/fixtures';
-import {
   detail,
+  harness,
   instructions,
   memory,
   policy,
@@ -23,6 +12,7 @@ import {
   verification,
   workerLimit,
   type DetailFixture,
+  type HarnessFixture,
   type InstructionsFixture,
   type MemoryFixture,
   type PolicyFixture,
@@ -52,6 +42,12 @@ export const supervisorSettingsRead = (resolve: HttpResponseResolver) =>
 
 export const supervisorSettingsWrite = (resolve: HttpResponseResolver) =>
   http.put(url('/projects/:project_id/supervisor/settings'), resolve);
+
+export const harnessRead = (resolve: HttpResponseResolver) =>
+  http.get(url('/projects/:project_id/harness'), resolve);
+
+export const harnessWrite = (resolve: HttpResponseResolver) =>
+  http.put(url('/projects/:project_id/harness'), resolve);
 
 export const workerLimitRead = (resolve: HttpResponseResolver) =>
   http.get(url('/projects/:project_id/worker-limit'), resolve);
@@ -121,9 +117,7 @@ export function serveProjectPage(
     instructions?: InstructionsFixture;
     memory?: MemoryFixture;
     workspaces?: WorkspaceFixture[];
-    environments?: EnvironmentFixture[];
-    versions?: Record<string, VersionFixture[]>;
-    selection?: SelectionFixture | null;
+    harness?: HarnessFixture;
     previewPorts?: { ports: { name: string; number: number }[] };
   } = {}
 ) {
@@ -141,9 +135,7 @@ export function serveProjectPage(
     memoryRead(() => HttpResponse.json(options.memory ?? memory())),
     workspacesRead(options.workspaces ?? []),
     providersRead(),
-    environmentsRead(options.environments ?? [environment()]),
-    versionsRead(options.versions ?? { env: [version()] }),
-    savedSelection(options.selection ?? null),
+    harnessRead(() => HttpResponse.json(options.harness ?? harness())),
     previewPortsRead(() => HttpResponse.json(options.previewPorts ?? { ports: [] }))
   ];
 }

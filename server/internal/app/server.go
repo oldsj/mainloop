@@ -20,7 +20,6 @@ import (
 	"github.com/oldsj/mainloop/server/internal/config"
 	"github.com/oldsj/mainloop/server/internal/devices"
 	"github.com/oldsj/mainloop/server/internal/devloop"
-	"github.com/oldsj/mainloop/server/internal/environments"
 	"github.com/oldsj/mainloop/server/internal/events"
 	"github.com/oldsj/mainloop/server/internal/health"
 	"github.com/oldsj/mainloop/server/internal/hitl"
@@ -54,7 +53,6 @@ type Server struct {
 	*HealthAPI
 	*projects.ProjectsAPI
 	*providers.ProvidersAPI
-	*environments.EnvironmentsAPI
 	*events.EventsAPI
 	*workspaces.WorkspacesAPI
 	*sessions.SessionsAPI
@@ -88,8 +86,6 @@ type Deps struct {
 	Hub  *events.Hub
 	// Live, when set, brings a stream that joins mid-turn up to date with the running turns.
 	Live events.LiveSource
-	// Registry reads image metadata for environments. Nil means the anonymous OCI client.
-	Registry environments.RegistryClient
 
 	// Everything below is built by the caller with the services' own constructors, once per process.
 	// Providers, Projects, Sessions, HITL, Attention, Health, Schedules and Transcripts are required; New does not
@@ -191,7 +187,6 @@ func New(d Deps) *Server {
 		HealthAPI:       &HealthAPI{DB: d.DB, Log: d.Log, Revision: buildinfo.Revision},
 		ProjectsAPI:     &projects.ProjectsAPI{Svc: d.Projects, Devloop: d.DevloopTargets, CI: d.CI},
 		ProvidersAPI:    providers.NewAPI(d.Config, d.Pool, d.Providers),
-		EnvironmentsAPI: environments.NewAPI(d.Config, d.Pool, d.Registry),
 		EventsAPI:       events.NewAPI(d.Pool, d.Hub, d.Log, d.Config.Identity.OwnerID, events.WithLive(d.Live)),
 		WorkspacesAPI:   &workspaces.WorkspacesAPI{Svc: d.Workspaces},
 		SessionsAPI:     sessions.NewAPI(d.Sessions),

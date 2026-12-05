@@ -3,8 +3,8 @@
 -- name: InsertWorkspace :one
 INSERT INTO workspaces (
     id, user_id, project_id, repo_url, ref, branch, depth, agent_kind, agent_namespace, agent_name,
-    ports, idle_timeout_minutes, environment, request_id
-) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+    ports, idle_timeout_minutes, request_id
+) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
 RETURNING *;
 
 -- name: GetWorkspaceRow :one
@@ -159,16 +159,6 @@ WHERE b.kagent_session_id IS NULL
           WHERE o.workspace_id = b.session_id AND o.kind = 'create' AND o.attempts > 0)
       ELSE b.kagent_create_request_id IS NOT NULL
       END;
-
--- name: GetWorkspaceEnvironmentVersion :one
--- The environment version a project's selection resolves to, when it is validated.
-SELECT sel.environment_id, v.id AS version_id, v.registry, v.repository,
-       v.platform_manifest_digest, v.architecture, v.validator_version
-FROM project_environment_selections sel
-JOIN dev_environments e ON e.id = sel.environment_id
-JOIN environment_versions v
-  ON v.environment_id = sel.environment_id AND v.id = coalesce(sel.version_id, e.default_version_id)
-WHERE sel.project_id = $1 AND v.validation_status = 'static_validated';
 
 -- name: WorkspaceCreateAttempted :one
 -- Whether a create was ever sent: kagent may then own a Session Mainloop has not recorded.

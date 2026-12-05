@@ -77,6 +77,51 @@ func TestCreateBindsOneSessionAndPublishes(t *testing.T) {
 	}
 }
 
+// An owner workspace runs on its project's Harness Agent; a project with none runs on the
+// profile's own workspace Agent. Neither create names a development environment.
+func TestOwnerWorkspaceRunsOnTheProjectHarnessAgent(t *testing.T) {
+	h := newHarness(t, map[string]string{"WORKSPACE_HARNESSES": `[{"name":"mainloop-dev","agents":{
+		"claude":{"agent":{"namespace":"kagent","name":"claude-workspace-mainloop-dev"}}}}]`})
+	h.fake.AddAgent("kagent", "claude-workspace-mainloop-dev")
+	createOf := func(w api.WorkspaceLifecycle) *kagentapi.CreateSessionRequest {
+		t.Helper()
+		id := h.row(w.WorkspaceId).RequestID
+		for _, req := range h.fake.CreateRequests() {
+			if req.GetRequestId() == id {
+				return req
+			}
+		}
+		t.Fatalf("kagent was never asked to create workspace %s", w.WorkspaceId)
+		return nil
+	}
+
+	plain := h.running()
+	if req := createOf(plain); req.GetAgent().GetNamespace() != h.cfg.Kagent.Namespace ||
+		req.GetAgent().GetName() != h.cfg.Kagent.WorkspaceClaudeAgent || req.GetDevelopmentEnvironment() != nil {
+		t.Fatalf("a project with no Harness: %v", req)
+	}
+
+	project := h.row(plain.WorkspaceId).ProjectID
+	h.exec(`INSERT INTO project_harnesses (project_id, harness) VALUES ($1,'mainloop-dev')`, project)
+	stop := h.run()
+	defer stop()
+	defer h.patient(15 * time.Second)()
+	w, err := h.create(api.CreateWorkspaceRequest{ProjectId: &project})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if w.ObservedState != api.WorkspaceObservedStateRunning {
+		t.Fatalf("not running: %+v", w)
+	}
+	if r := h.row(w.WorkspaceId); r.AgentNamespace != "kagent" || r.AgentName != "claude-workspace-mainloop-dev" {
+		t.Fatalf("recorded agent %s/%s", r.AgentNamespace, r.AgentName)
+	}
+	if req := createOf(w); req.GetAgent().GetNamespace() != "kagent" ||
+		req.GetAgent().GetName() != "claude-workspace-mainloop-dev" || req.GetDevelopmentEnvironment() != nil {
+		t.Fatalf("a project with a Harness: %v", req)
+	}
+}
+
 // Mined: test_create_is_not_repeated_once_the_session_exists, test_a_lost_reply_is_retried_and_recovers_the_same_session.
 // The first attempt reached kagent and its reply was lost with the process; the replacement
 // runner must get that Session back, not make a second.

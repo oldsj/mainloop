@@ -290,131 +290,6 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
-  '/environments': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** List Environments */
-    get: operations['listEnvironments'];
-    put?: never;
-    /** Register */
-    post: operations['registerEnvironment'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/environments/{environment_id}': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Get Environment */
-    get: operations['getEnvironment'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    /**
-     * Update Environment
-     * @description Turns following the watched tag on or off. Turning it on needs a prebuilt image and a watched tag.
-     */
-    patch: operations['updateEnvironment'];
-    trace?: never;
-  };
-  '/environments/{environment_id}/default': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    /** Set Default */
-    put: operations['acceptEnvironmentDefault'];
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/environments/{environment_id}/grants/{project_id}': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    /** Grant */
-    put: operations['grantEnvironmentToProject'];
-    post?: never;
-    /** Revoke */
-    delete: operations['revokeEnvironmentFromProject'];
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/environments/{environment_id}/refresh': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /** Refresh Tag */
-    post: operations['refreshEnvironment'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/environments/{environment_id}/versions': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Versions */
-    get: operations['listEnvironmentVersions'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/environments/{environment_id}/versions/{version_id}': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Version */
-    get: operations['getEnvironmentVersion'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
   '/events': {
     parameters: {
       query?: never;
@@ -869,24 +744,6 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
-  '/projects/{project_id}/environment': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Selection */
-    get: operations['getProjectEnvironment'];
-    /** Select */
-    put: operations['selectProjectEnvironment'];
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
   '/projects/{project_id}/merge-policy': {
     parameters: {
       query?: never;
@@ -898,6 +755,27 @@ export interface paths {
     get: operations['getMergePolicy'];
     /** Update Project Merge Policy */
     put: operations['updateMergePolicy'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/projects/{project_id}/harness': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Get Project Harness */
+    get: operations['getProjectHarness'];
+    /**
+     * Select Project Harness
+     * @description Picks one of the operator's declared Harnesses, or null for the provider profile's own workspace Agent. Only workspaces created afterwards use it.
+     */
+    put: operations['selectProjectHarness'];
     post?: never;
     delete?: never;
     options?: never;
@@ -2552,23 +2430,6 @@ export interface components {
        */
       agent_kind: string;
     };
-    /** DefinitionReference */
-    DefinitionReference: {
-      /** Repository */
-      repository: string;
-      /** Commit Sha */
-      commit_sha: string;
-      /** Path */
-      path: string;
-    };
-    /** GrantRequest */
-    GrantRequest: {
-      /**
-       * Permission
-       * @enum {string}
-       */
-      permission: 'use' | 'derive';
-    };
     /** HITLDecisionInput */
     HITLDecisionInput: {
       /** Action Id */
@@ -2988,6 +2849,24 @@ export interface components {
        * Format: date-time
        */
       checked_at: string;
+    };
+    /** ProjectHarness */
+    ProjectHarness: {
+      /**
+       * Harness
+       * @description The project's Harness, or null for the provider profile's own workspace Agent.
+       */
+      harness: string | null;
+      /**
+       * Harnesses
+       * @description The Harnesses the operator declared, in WORKSPACE_HARNESSES order.
+       */
+      harnesses: string[];
+    };
+    /** SelectHarness */
+    SelectHarness: {
+      /** Harness */
+      harness: string | null;
     };
     /**
      * MergePolicy
@@ -3591,47 +3470,6 @@ export interface components {
       | 'code_ready'
       | 'feedback_addressed'
       | 'routing_suggestion';
-    /** RefreshRequest */
-    RefreshRequest: {
-      /** Version Id */
-      version_id: string;
-    };
-    /** UpdateEnvironment */
-    UpdateEnvironment: {
-      /**
-       * Follow Watched Tag
-       * @description Accept each new image the watched tag resolves to as the default. Needs a watched tag.
-       */
-      follow_watched_tag: boolean;
-    };
-    /** RegisterEnvironment */
-    RegisterEnvironment: {
-      /** Name */
-      name: string;
-      /**
-       * Source Kind
-       * @default prebuilt_image
-       * @enum {string}
-       */
-      source_kind: 'prebuilt_image' | 'definition_repo';
-      /** Image */
-      image?: string | null;
-      /**
-       * Architecture
-       * @default amd64
-       * @enum {string}
-       */
-      architecture: 'amd64' | 'arm64';
-      /** Watched Tag */
-      watched_tag?: string | null;
-      /**
-       * Follow Watched Tag
-       * @description Accept each new image the watched tag resolves to as the default. Needs a watched tag.
-       * @default false
-       */
-      follow_watched_tag: boolean;
-      definition?: components['schemas']['DefinitionReference'] | null;
-    };
     /** ScheduledRunAgentRef */
     ScheduledRunAgentRef: {
       /** Namespace */
@@ -3822,20 +3660,6 @@ export interface components {
        * @description Send as page_token for the next page; null on the last page.
        */
       next_page_token: string | null;
-    };
-    /** SelectEnvironment */
-    SelectEnvironment: {
-      /** Environment Id */
-      environment_id: string;
-      /** Version Id */
-      version_id?: string | null;
-      /**
-       * Follow Default
-       * @default false
-       */
-      follow_default: boolean;
-      /** Expected Version */
-      expected_version: number;
     };
     /**
      * Session
@@ -4376,19 +4200,6 @@ export interface components {
        */
       idle_timeout_minutes: number;
     };
-    /** WorkspaceEnvironment */
-    WorkspaceEnvironment: {
-      /** Environment Id */
-      environment_id: string;
-      /** Version Id */
-      version_id: string;
-      /** Image */
-      image: string;
-      /** Platform */
-      platform: string;
-      /** Policy Identity */
-      policy_identity: string;
-    };
     /**
      * WorkspaceLifecycle
      * @description A workspace as last observed from kagent. Nothing here is stored except the manifest.
@@ -4446,7 +4257,6 @@ export interface components {
        *     }
        */
       dev: components['schemas']['WorkspaceDevOutput'];
-      development_environment: components['schemas']['WorkspaceEnvironment'] | null;
     };
     /**
      * WorkspaceObservedState
@@ -4659,10 +4469,6 @@ export interface components {
     WorkspacePortsResponse: {
       ports: components['schemas']['WorkspacePreviewPort'][];
     };
-    RegisteredEnvironment: {
-      environment: components['schemas']['DevEnvironment'];
-      version: components['schemas']['EnvironmentVersion'];
-    };
     SmokeDelivery: {
       message_id: string;
       state: string;
@@ -4838,205 +4644,6 @@ export interface components {
       deliveries_truncated: boolean;
       deliveries: components['schemas']['SmokeDelivery'][];
     };
-    /** DevEnvironment */
-    DevEnvironment: {
-      /** Id */
-      id: string;
-      /** Owner Id */
-      owner_id: string;
-      /** Name */
-      name: string;
-      /**
-       * Source Kind
-       * @enum {string}
-       */
-      source_kind: 'prebuilt_image' | 'definition_repo' | 'operator_default';
-      /**
-       * Watched Tag
-       * @default null
-       */
-      watched_tag: string | null;
-      /** Follow Watched Tag */
-      follow_watched_tag: boolean;
-      /**
-       * Accepted Default Version Id
-       * @default null
-       */
-      accepted_default_version_id: string | null;
-      /** @default null */
-      definition: components['schemas']['DefinitionReference'] | null;
-    };
-    /** PackageDeclaration */
-    PackageDeclaration: {
-      /**
-       * Manager
-       * @enum {string}
-       */
-      manager: 'apt' | 'apk';
-      /** Packages */
-      packages: components['schemas']['PackageSpec'][];
-      /** Policy Id */
-      policy_id: string;
-      /** Policy Version */
-      policy_version: number;
-      /** Repositories */
-      repositories: string[];
-      /**
-       * Generator Version
-       * @default null
-       */
-      generator_version: string | null;
-      /** Metadata Hashes */
-      metadata_hashes: string[];
-      /**
-       * Project Id
-       * @default null
-       */
-      project_id: string | null;
-      /**
-       * Task Id
-       * @default null
-       */
-      task_id: string | null;
-    };
-    /** PackageSpec */
-    PackageSpec: {
-      /** Name */
-      name: string;
-      /**
-       * Requested Version
-       * @default null
-       */
-      requested_version: string | null;
-      /**
-       * Resolved Version
-       * @default null
-       */
-      resolved_version: string | null;
-    };
-    /** EnvironmentVersion */
-    EnvironmentVersion: {
-      /** Id */
-      id: string;
-      /** Environment Id */
-      environment_id: string;
-      /**
-       * Registry
-       * @default null
-       */
-      registry: string | null;
-      /**
-       * Repository
-       * @default null
-       */
-      repository: string | null;
-      /**
-       * Index Digest
-       * @default null
-       */
-      index_digest: string | null;
-      /**
-       * Platform Manifest Digest
-       * @default null
-       */
-      platform_manifest_digest: string | null;
-      /**
-       * Config Digest
-       * @default null
-       */
-      config_digest: string | null;
-      /**
-       * Declared User
-       * @default null
-       */
-      declared_user: string | null;
-      /**
-       * Architecture
-       * @default null
-       */
-      architecture: ('amd64' | 'arm64') | null;
-      /** Capability Profile */
-      capability_profile: {
-        [key: string]: string;
-      };
-      /**
-       * Validation Status
-       * @enum {string}
-       */
-      validation_status: 'pending_build' | 'static_validated';
-      /** Validation Result */
-      validation_result: {
-        [key: string]: string;
-      };
-      /** Validator Version */
-      validator_version: string;
-      /**
-       * Provenance Kind
-       * @enum {string}
-       */
-      provenance_kind: 'user_pushed' | 'mainloop_built' | 'operator';
-      /**
-       * Base Provenance
-       * @default unknown
-       * @enum {string}
-       */
-      base_provenance: 'supplied' | 'verified' | 'unknown';
-      /**
-       * Parent Version Id
-       * @default null
-       */
-      parent_version_id: string | null;
-      /** @default null */
-      package_declaration: components['schemas']['PackageDeclaration'] | null;
-      /**
-       * Approval Reference
-       * @default null
-       */
-      approval_reference: string | null;
-      /** @default null */
-      definition: components['schemas']['DefinitionReference'] | null;
-    };
-    /** ProjectEnvironmentGrant */
-    ProjectEnvironmentGrant: {
-      /** Environment Id */
-      environment_id: string;
-      /** Project Id */
-      project_id: string;
-      /**
-       * Permission
-       * @enum {string}
-       */
-      permission: 'use' | 'derive';
-    };
-    /** ProjectEnvironmentSelection */
-    ProjectEnvironmentSelection: {
-      /** Project Id */
-      project_id: string;
-      /** Environment Id */
-      environment_id: string;
-      /**
-       * Version Id
-       * @default null
-       */
-      version_id: string | null;
-      /**
-       * Follow Default
-       * @default false
-       */
-      follow_default: boolean;
-      /** Revision */
-      revision: number;
-      /**
-       * Access Revoked
-       * @default false
-       */
-      access_revoked: boolean;
-      /**
-       * Resolved Version Id
-       * @default null
-       */
-      resolved_version_id: string | null;
-    };
     /**
      * OwnerDecision
      * @description An unresolved report request, independent of native attention observations.
@@ -5134,8 +4741,6 @@ export interface components {
        * @default null
        */
       provider_constraint: string | null;
-      /** @default null */
-      accepted_environment: components['schemas']['WorkspaceEnvironment'] | null;
       /**
        * Standing
        * @description True for a project's standing supervisor: a root coordination task, one per project, that never completes (docs/specs/project-supervisor.md).
@@ -5317,8 +4922,6 @@ export interface components {
        * @default null
        */
       result_ref: string | null;
-      /** @default null */
-      environment: components['schemas']['WorkspaceEnvironment'] | null;
       /**
        * Initial Ref
        * @default null
@@ -5538,11 +5141,6 @@ export interface components {
        * @default null
        */
       workspace_health: string | null;
-      /**
-       * Environment Version Id
-       * @default null
-       */
-      environment_version_id: string | null;
       /**
        * Repository
        * @default null
@@ -7353,567 +6951,6 @@ export interface operations {
       };
     };
   };
-  listEnvironments: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['DevEnvironment'][];
-        };
-      };
-      401: components['responses']['Unauthorized'];
-      /** @description Forbidden */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['HTTPError'];
-        };
-      };
-      /** @description Not Found */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['HTTPError'];
-        };
-      };
-    };
-  };
-  registerEnvironment: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['RegisterEnvironment'];
-      };
-    };
-    responses: {
-      /** @description Successful Response */
-      201: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['RegisteredEnvironment'];
-        };
-      };
-      401: components['responses']['Unauthorized'];
-      /** @description Forbidden */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['HTTPError'];
-        };
-      };
-      /** @description Not Found */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['HTTPError'];
-        };
-      };
-      /** @description Request Entity Too Large */
-      413: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['HTTPError'];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json':
-            | components['schemas']['HTTPValidationError']
-            | components['schemas']['HTTPError'];
-        };
-      };
-    };
-  };
-  getEnvironment: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        environment_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['DevEnvironment'];
-        };
-      };
-      401: components['responses']['Unauthorized'];
-      /** @description Forbidden */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['HTTPError'];
-        };
-      };
-      /** @description Not Found */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['HTTPError'];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['HTTPValidationError'];
-        };
-      };
-    };
-  };
-  updateEnvironment: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        environment_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['UpdateEnvironment'];
-      };
-    };
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['DevEnvironment'];
-        };
-      };
-      401: components['responses']['Unauthorized'];
-      /** @description Forbidden */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['HTTPError'];
-        };
-      };
-      /** @description Not Found */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['HTTPError'];
-        };
-      };
-      /** @description Request Entity Too Large */
-      413: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['HTTPError'];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json':
-            | components['schemas']['HTTPValidationError']
-            | components['schemas']['HTTPError'];
-        };
-      };
-    };
-  };
-  acceptEnvironmentDefault: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        environment_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['RefreshRequest'];
-      };
-    };
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['DevEnvironment'];
-        };
-      };
-      401: components['responses']['Unauthorized'];
-      /** @description Forbidden */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['HTTPError'];
-        };
-      };
-      /** @description Not Found */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['HTTPError'];
-        };
-      };
-      /** @description Request Entity Too Large */
-      413: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['HTTPError'];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json':
-            | components['schemas']['HTTPValidationError']
-            | components['schemas']['HTTPError'];
-        };
-      };
-    };
-  };
-  grantEnvironmentToProject: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        environment_id: string;
-        project_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['GrantRequest'];
-      };
-    };
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['ProjectEnvironmentGrant'];
-        };
-      };
-      401: components['responses']['Unauthorized'];
-      /** @description Forbidden */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['HTTPError'];
-        };
-      };
-      /** @description Not Found */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['HTTPError'];
-        };
-      };
-      /** @description Request Entity Too Large */
-      413: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['HTTPError'];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['HTTPValidationError'];
-        };
-      };
-    };
-  };
-  revokeEnvironmentFromProject: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        environment_id: string;
-        project_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      204: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      401: components['responses']['Unauthorized'];
-      /** @description Forbidden */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['HTTPError'];
-        };
-      };
-      /** @description Not Found */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['HTTPError'];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['HTTPValidationError'];
-        };
-      };
-    };
-  };
-  refreshEnvironment: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        environment_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['RefreshRequest'];
-      };
-    };
-    responses: {
-      /** @description Successful Response */
-      201: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['EnvironmentVersion'];
-        };
-      };
-      401: components['responses']['Unauthorized'];
-      /** @description Forbidden */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['HTTPError'];
-        };
-      };
-      /** @description Not Found */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['HTTPError'];
-        };
-      };
-      /** @description Request Entity Too Large */
-      413: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['HTTPError'];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json':
-            | components['schemas']['HTTPValidationError']
-            | components['schemas']['HTTPError'];
-        };
-      };
-    };
-  };
-  listEnvironmentVersions: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        environment_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['EnvironmentVersion'][];
-        };
-      };
-      401: components['responses']['Unauthorized'];
-      /** @description Forbidden */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['HTTPError'];
-        };
-      };
-      /** @description Not Found */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['HTTPError'];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['HTTPValidationError'];
-        };
-      };
-    };
-  };
-  getEnvironmentVersion: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        environment_id: string;
-        version_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['EnvironmentVersion'];
-        };
-      };
-      401: components['responses']['Unauthorized'];
-      /** @description Forbidden */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['HTTPError'];
-        };
-      };
-      /** @description Not Found */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['HTTPError'];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['HTTPValidationError'];
-        };
-      };
-    };
-  };
   getEvents: {
     parameters: {
       query?: never;
@@ -9443,137 +8480,6 @@ export interface operations {
       };
     };
   };
-  getProjectEnvironment: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        project_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['ProjectEnvironmentSelection'];
-        };
-      };
-      /** @description No environment is selected for the project. */
-      204: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      401: components['responses']['Unauthorized'];
-      /** @description Forbidden */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['HTTPError'];
-        };
-      };
-      /** @description Not Found */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['HTTPError'];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['HTTPValidationError'];
-        };
-      };
-    };
-  };
-  selectProjectEnvironment: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        project_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['SelectEnvironment'];
-      };
-    };
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['ProjectEnvironmentSelection'];
-        };
-      };
-      401: components['responses']['Unauthorized'];
-      /** @description Forbidden */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['HTTPError'];
-        };
-      };
-      /** @description Not Found */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['HTTPError'];
-        };
-      };
-      /** @description Conflict */
-      409: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['HTTPError'];
-        };
-      };
-      /** @description Request Entity Too Large */
-      413: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['HTTPError'];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json':
-            | components['schemas']['HTTPValidationError']
-            | components['schemas']['HTTPError'];
-        };
-      };
-    };
-  };
   getMergePolicy: {
     parameters: {
       query?: never;
@@ -9701,6 +8607,121 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['HTTPError'];
+        };
+      };
+    };
+  };
+  getProjectHarness: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        project_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ProjectHarness'];
+        };
+      };
+      401: components['responses']['Unauthorized'];
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPError'];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPError'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  selectProjectHarness: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        project_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['SelectHarness'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ProjectHarness'];
+        };
+      };
+      401: components['responses']['Unauthorized'];
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPError'];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPError'];
+        };
+      };
+      /** @description Request Entity Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPError'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json':
+            | components['schemas']['HTTPValidationError']
+            | components['schemas']['HTTPError'];
         };
       };
     };

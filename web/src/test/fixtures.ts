@@ -17,8 +17,7 @@ export function workspaceFixture(
       branch: 'main',
       depth: 1,
       agent_kind: 'codex',
-      dev: { ports: [], idle_timeout_minutes: 30 },
-      development_environment: null
+      dev: { ports: [], idle_timeout_minutes: 30 }
     },
     last_activity_at: null,
     updated_at: '2026-01-01T00:00:00Z',

@@ -22,7 +22,7 @@ The `delegate` tool's description carries short, provider-neutral rules for the 
 
 <a id="list-models"></a>`list_models` (no arguments, read-only) lists the providers a create can select, from the same [provider registry](providers.md) and with the same checks `delegate` and `task_reassign` apply: each enabled profile that has an Agent for a task role (`supervisor`, a root task; `child`, a supervisor's task), with its `provider_profile_id`, `display_name`, `aliases`, `roles`, the exact `models` (`id`, `label`) and `effort_levels` it accepts, its `default_model` and `default_effort`, and `default: true` on the installation's default provider. A disabled profile, or one with no Agent for a task role, is not listed. Every actor that has `delegate` (main and supervisors) has it. A task's inherited provider constraint still applies to its children: the list is the providers, not the caller's tree.
 
-Main's standing context lists its owner's projects with IDs, full repository names and whether an environment is selected. Selection does not guarantee environment readiness. This index is a snapshot when standing context is installed, not a live project query, and is not included for delegated agents.
+Main's standing context lists its owner's projects with IDs and full repository names. This index is a snapshot when standing context is installed, not a live project query, and is not included for delegated agents.
 
 Main's standing context also explains that tasks created directly by the owner in the app or through the owner API are owner-authored and legitimate; main reads them with `task_get`.
 

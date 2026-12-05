@@ -94,7 +94,7 @@ describe('project page', () => {
     expect(screen.getByRole('link', { name: 'abcdef1' })).toBeInTheDocument();
     expect(screen.getByTestId('project-tasks')).toHaveTextContent('No tasks for this project yet.');
     expect(screen.getByTestId('merge-policy')).toBeInTheDocument();
-    expect(screen.getByTestId('project-environment')).toBeInTheDocument();
+    expect(screen.getByTestId('project-harness')).toBeInTheDocument();
   });
 
   it('has the shared page header: the way back beside the title, and the description under it', async () => {
@@ -134,7 +134,7 @@ describe('project page', () => {
     ]);
   });
 
-  it('folds instructions, merge policy and environment under Settings, collapsed until opened', async () => {
+  it('folds instructions, merge policy and Harness under Settings, collapsed until opened', async () => {
     server.use(...serveProjectPage());
     const user = userEvent.setup();
     renderProjects(PAGE);
@@ -153,7 +153,7 @@ describe('project page', () => {
     expect(body).toBeVisible();
     expect(screen.getByTestId('instructions')).toBeVisible();
     expect(screen.getByTestId('merge-policy')).toBeVisible();
-    expect(screen.getByTestId('project-environment')).toBeVisible();
+    expect(screen.getByTestId('project-harness')).toBeVisible();
 
     await user.click(toggle);
     expect(toggle).toHaveAttribute('aria-expanded', 'false');

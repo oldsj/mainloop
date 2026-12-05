@@ -86,7 +86,7 @@ branch when the task asks for it, and otherwise pushes its branch.
 
 No credential reference: MCP uses the kagent Actor JWT, and Git the gateway-injected token. No Git
 read or push reference and no per-Session Git Secret (`mainloop-git-read-*`, `mainloop-git-push-*`).
-Migration 01300 drops the push gate's and the read transport's tables and the workspaces' frozen
+Migration 01330 drops the push gate's and the read transport's tables and the workspaces' frozen
 reference columns, and revokes the live Git credential rows, so the credential cleanup loop deletes
 their Secrets.
 

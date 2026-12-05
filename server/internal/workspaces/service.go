@@ -20,9 +20,9 @@ import (
 	"github.com/oldsj/mainloop/server/internal/db/dbq"
 	"github.com/oldsj/mainloop/server/internal/db/dbstate"
 	"github.com/oldsj/mainloop/server/internal/events"
-	"github.com/oldsj/mainloop/server/internal/github"
 	"github.com/oldsj/mainloop/server/internal/gitref"
 	"github.com/oldsj/mainloop/server/internal/projects"
+	"github.com/oldsj/mainloop/server/internal/providers"
 )
 
 // InvalidError is a request that cannot be a workspace; the API answers 422 with the message.
@@ -473,12 +473,9 @@ func isRequestIDTaken(err error) bool {
 }
 
 func (s *Service) create(ctx context.Context, body api.CreateWorkspaceRequest, requestID string, o createOptions) (api.WorkspaceLifecycle, error) {
-	p, err := s.plan(ctx, body)
+	p, err := s.plan(ctx, body, o.agent)
 	if err != nil {
 		return api.WorkspaceLifecycle{}, err
-	}
-	if o.agent != nil {
-		p.insert.AgentNamespace, p.insert.AgentName = o.agent.Namespace, o.agent.Name
 	}
 	p.insert.RequestID = requestID
 	var op dbq.WorkspaceOp
@@ -504,7 +501,7 @@ func (s *Service) create(ctx context.Context, body api.CreateWorkspaceRequest, r
 		}
 		row := wsRow{ID: w.ID, UserID: w.UserID, ProjectID: w.ProjectID, RepoURL: w.RepoURL, Ref: w.Ref,
 			Branch: w.Branch, Depth: w.Depth, AgentKind: w.AgentKind, Ports: w.Ports,
-			IdleTimeoutMinutes: w.IdleTimeoutMinutes, Environment: w.Environment, RequestID: w.RequestID,
+			IdleTimeoutMinutes: w.IdleTimeoutMinutes, RequestID: w.RequestID,
 			CreatedAt: w.CreatedAt, UpdatedAt: w.UpdatedAt}
 		lc := project(row, nil, &op, time.Time{})
 		return []events.Draft{{UserID: s.OwnerID, Type: events.TypeWorkspaceUpdated, Payload: api.EventWorkspaceUpdated{Workspace: lc}}}, nil
@@ -587,7 +584,9 @@ type plan struct {
 }
 
 // plan validates a create request and resolves everything it needs before any row is written.
-func (s *Service) plan(ctx context.Context, body api.CreateWorkspaceRequest) (plan, error) {
+// agent, when set, is the Agent the caller already resolved (a task attempt's); otherwise the
+// workspace runs on the project's Harness Agent, or the profile's own workspace Agent.
+func (s *Service) plan(ctx context.Context, body api.CreateWorkspaceRequest, agent *config.AgentRef) (plan, error) {
 	hasProject, hasRepo := body.ProjectId != nil && *body.ProjectId != "", body.Repo != nil && *body.Repo != ""
 	if hasProject == hasRepo {
 		return plan{}, &InvalidError{"Provide exactly one of project_id or repo"}
@@ -600,7 +599,6 @@ func (s *Service) plan(ctx context.Context, body api.CreateWorkspaceRequest) (pl
 	if err != nil {
 		return plan{}, &InvalidError{err.Error()}
 	}
-	agent := profile.Agents["agent"]
 	depth := 0
 	if body.Depth != nil {
 		depth = *body.Depth
@@ -666,19 +664,16 @@ func (s *Service) plan(ctx context.Context, body api.CreateWorkspaceRequest) (pl
 		}
 		branch = "mainloop/" + hex.EncodeToString(b[:])
 	}
-	env, err := s.environment(ctx, project.ID)
-	if err != nil {
-		return plan{}, err
-	}
-	// A workspace with an environment works from one exact commit, so the base
-	// is fixed to a full SHA now and every retry of this create reuses it.
-	if env != nil && !gitref.IsSHA(ref) {
-		if s.Refs == nil {
-			return plan{}, &InvalidError{"checkout_ref_unavailable: the checkout cannot be pinned to a commit without a GitHub App client"}
-		}
-		if ref, err = s.resolveRef(ctx, project, ref); err != nil {
+	if agent == nil {
+		harness, err := providers.ProjectHarness(ctx, q, project.ID)
+		if err != nil {
 			return plan{}, err
 		}
+		resolved, err := providers.WorkspaceAgent(s.Config.Kagent.WorkspaceHarnesses, harness, profile.ID, false, profile.Agents["agent"])
+		if err != nil {
+			return plan{}, &InvalidError{err.Error()}
+		}
+		agent = &resolved
 	}
 	portJSON, err := json.Marshal(ports)
 	if err != nil {
@@ -691,51 +686,7 @@ func (s *Service) plan(ctx context.Context, body api.CreateWorkspaceRequest) (pl
 			ID: id, UserID: s.OwnerID, ProjectID: project.ID, RepoURL: project.HTMLURL, Ref: ref,
 			Branch: branch, Depth: int32(depth), AgentKind: kind, AgentNamespace: agent.Namespace, AgentName: agent.Name,
 			Ports:              portJSON,
-			IdleTimeoutMinutes: int32(idle), Environment: env, RequestID: uuid.NewString(),
+			IdleTimeoutMinutes: int32(idle), RequestID: uuid.NewString(),
 		},
 	}, nil
-}
-
-// resolveRef turns a branch, tag or commit of the project's repository into the full commit SHA it
-// names. A ref GitHub does not have is the caller's error; failing to ask is retryable.
-func (s *Service) resolveRef(ctx context.Context, project dbq.Project, ref string) (string, error) {
-	repo, err := github.ParseRepo(project.HTMLURL)
-	if err != nil {
-		return "", &InvalidError{"checkout_ref_unavailable: the project's repository is not a GitHub repository"}
-	}
-	if ref == "" {
-		ref = "HEAD"
-	}
-	sha, err := s.Refs.CommitSHA(ctx, repo, ref)
-	if errors.Is(err, github.ErrNotFound) || errors.Is(err, github.ErrBranchName) {
-		return "", &InvalidError{"checkout_ref_unavailable: " + ref + " is not a branch, tag or commit of the repository"}
-	}
-	if err != nil {
-		return "", fmt.Errorf("resolve checkout ref: %w", err)
-	}
-	return sha, nil
-}
-
-// environment resolves the project's selected development environment to the exact image the
-// workspace will run, or nil when the project has none validated.
-func (s *Service) environment(ctx context.Context, projectID string) (json.RawMessage, error) {
-	v, err := dbq.New(s.Pool).GetWorkspaceEnvironmentVersion(ctx, projectID)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	if v.Registry == nil || v.Repository == nil || v.PlatformManifestDigest == nil {
-		return nil, nil
-	}
-	platform := s.Config.WorkspaceDevelopmentPlatform
-	if v.Architecture != nil {
-		platform = "linux/" + *v.Architecture
-	}
-	return json.Marshal(api.WorkspaceEnvironment{
-		EnvironmentId: v.EnvironmentID, VersionId: v.VersionID, Platform: platform,
-		Image:          *v.Registry + "/" + *v.Repository + "@" + *v.PlatformManifestDigest,
-		PolicyIdentity: v.VersionID + ":" + v.ValidatorVersion,
-	})
 }

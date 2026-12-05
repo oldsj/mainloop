@@ -8,6 +8,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/oldsj/mainloop/server/internal/agentauth/authtest"
+	"github.com/oldsj/mainloop/server/internal/config"
 	"github.com/oldsj/mainloop/server/internal/db/dbstate"
 	"github.com/oldsj/mainloop/server/internal/github"
 	"github.com/oldsj/mainloop/server/internal/mcpserver"
@@ -20,10 +21,14 @@ func (notInstalled) Installed(context.Context, github.Repo) (bool, error) { retu
 
 // TestProjectProposeOpensACardForTheOwner: main's proposal comes back with its id, its card in Needs
 // you and the owner's next step when the App is missing; a supervisor's proposal records its task;
-// a replay reads the same proposal back; a bad argument is a validation error.
+// a replay reads the same proposal back; a declared Harness is named in the result; a bad argument or
+// an undeclared Harness is a validation error.
 func TestProjectProposeOpensACardForTheOwner(t *testing.T) {
 	h := buildHarness(t, false, true, func(s *mcpserver.Server, pool *pgxpool.Pool) {
-		s.Onboarding = &onboarding.Service{Pool: pool, GitHub: notInstalled{}}
+		s.Onboarding = &onboarding.Service{Pool: pool, GitHub: notInstalled{}, Harnesses: config.WorkspaceHarnesses{{
+			Name:   "opencozy",
+			Agents: map[string]map[string]config.AgentRef{"claude": {"agent": {Namespace: "kagent", Name: "claude-workspace-opencozy"}}},
+		}}}
 	})
 	ctx := context.Background()
 	main := h.env.Seed(t, authtest.Agent{Role: dbstate.RoleMain, Grant: dbstate.GrantCoordination})
@@ -82,6 +87,14 @@ func TestProjectProposeOpensACardForTheOwner(t *testing.T) {
 	_, r = h.call(mcpserver.PathOrdinary, main.Token, "project_propose", map[string]any{"request_id": "r3", "repository": "oldsj/x", "why": "x", "verification_mode": "sometimes"})
 	if !r.Result.IsError || !strings.Contains(r.text(), "[validation]") {
 		t.Fatalf("bad mode = %q", r.text())
+	}
+	_, r = h.call(mcpserver.PathOrdinary, main.Token, "project_propose", map[string]any{"request_id": "r4", "repository": "oldsj/with-harness", "why": "x", "harness": "opencozy"})
+	if r.Result.IsError || !strings.Contains(r.text(), "Approving sets its Harness to opencozy.") {
+		t.Fatalf("harness propose = %q", r.text())
+	}
+	_, r = h.call(mcpserver.PathOrdinary, main.Token, "project_propose", map[string]any{"request_id": "r5", "repository": "oldsj/y", "why": "x", "harness": "not-declared"})
+	if !r.Result.IsError || !strings.Contains(r.text(), "[validation]") || !strings.Contains(r.text(), `harness "not-declared" is not declared`) {
+		t.Fatalf("undeclared harness = %q", r.text())
 	}
 	_, r = h.call(mcpserver.PathOrdinary, main.Token, "project_propose", map[string]any{"request_id": "r1", "repository": "oldsj/opencozy-next", "why": "changed"})
 	if !r.Result.IsError || !strings.Contains(r.text(), "[conflict]") {

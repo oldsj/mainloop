@@ -11,17 +11,13 @@ import (
 	"github.com/oldsj/mainloop/server/internal/ci"
 	"github.com/oldsj/mainloop/server/internal/config"
 	"github.com/oldsj/mainloop/server/internal/db/dbq"
-	"github.com/oldsj/mainloop/server/internal/environments"
-	"github.com/oldsj/mainloop/server/internal/environments/fakeregistry"
 	"github.com/oldsj/mainloop/server/internal/onboarding"
 	"github.com/oldsj/mainloop/server/internal/projects"
 )
 
 type applyEnv struct {
 	*env
-	applier  *onboarding.Applier
-	registry *fakeregistry.Registry
-	image    fakeregistry.Image
+	applier *onboarding.Applier
 }
 
 // failingImport fails every import, as an unreachable database or GitHub would.
@@ -34,9 +30,6 @@ func (failingImport) Import(context.Context, string) (dbq.Project, error) {
 func newApplyEnv(t *testing.T) *applyEnv {
 	t.Helper()
 	e := newEnv(t)
-	reg := fakeregistry.New()
-	validator := &environments.Validator{Client: reg, Allowlist: []string{"ghcr.io"}, Budgets: environments.DefaultBudgets()}
-	e.svc.Images = validator
 	cfg, err := config.Parse(map[string]string{"AGENT_TOKEN_KEY": "k", "FRONTEND_DOMAIN": "mainloop.test", "MAINLOOP_API_HOSTS": "api.test", "MAINLOOP_OWNER_ID": owner})
 	if err != nil {
 		t.Fatal(err)
@@ -45,11 +38,10 @@ func newApplyEnv(t *testing.T) *applyEnv {
 		t.Fatalf("owner = %q", cfg.Identity.OwnerID)
 	}
 	projectSvc := projects.NewService(cfg, e.db.Pool, nil, nil, slog.Default())
-	a := &applyEnv{env: e, registry: reg, image: reg.AddImage("ghcr.io", "oldsj/opencozy-env", fakeregistry.Options{})}
+	a := &applyEnv{env: e}
 	a.applier = &onboarding.Applier{
 		Pool: e.db.Pool, OwnerID: owner, Projects: projectSvc, Verification: ci.NewService(e.db.Pool, nil),
-		Environments: &environments.Service{Pool: e.db.Pool, Validator: validator}, GitHub: e.gh,
-		RegistryAllowlist: []string{"ghcr.io"},
+		Harnesses: harnesses, GitHub: e.gh,
 	}
 	return a
 }
@@ -103,14 +95,31 @@ func (a *applyEnv) steps(t *testing.T, id string) string {
 	return strings.Join(out, ",")
 }
 
-func (a *applyEnv) spec() onboarding.Spec {
-	s := fullSpec()
-	s.EnvironmentImage = a.image.Reference()
-	return s
+func (a *applyEnv) spec() onboarding.Spec { return fullSpec() }
+
+// harness is the project's stored Harness, or "" when it has none.
+func (a *applyEnv) harness(t *testing.T, projectID string) string {
+	t.Helper()
+	var h string
+	err := a.db.Pool.QueryRow(context.Background(), `SELECT coalesce(max(harness), '') FROM project_harnesses WHERE project_id = $1`, projectID).Scan(&h)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return h
+}
+
+// detail is the detail of the proposal's last event at step.
+func (a *applyEnv) detail(t *testing.T, id, step string) string {
+	t.Helper()
+	var d string
+	if err := a.db.Pool.QueryRow(context.Background(), `SELECT detail FROM project_proposal_events WHERE proposal_id = $1 AND step = $2 ORDER BY id DESC LIMIT 1`, id, step).Scan(&d); err != nil {
+		t.Fatal(err)
+	}
+	return d
 }
 
 // Given an approved proposal, when the applier runs, then the repository is a project with the
-// proposed environment and checks mode, every step is audited, and a second run
+// proposed Harness and checks mode, every step is audited, and a second run
 // changes nothing.
 func TestApproveAppliesTheProposal(t *testing.T) {
 	a := newApplyEnv(t)
@@ -132,12 +141,13 @@ func TestApproveAppliesTheProposal(t *testing.T) {
 	if fullName != "oldsj/opencozy-next" || mode != "ci" {
 		t.Fatalf("project = %s %s", fullName, mode)
 	}
-	var selected string
-	if err := a.db.Pool.QueryRow(ctx, `SELECT v.repository FROM project_environment_selections s
-		JOIN environment_versions v ON v.id = s.version_id WHERE s.project_id = $1`, *projectID).Scan(&selected); err != nil || selected != "oldsj/opencozy-env" {
-		t.Fatalf("selected = %q, %v", selected, err)
+	if h := a.harness(t, *projectID); h != "opencozy" {
+		t.Fatalf("project harness = %q", h)
 	}
-	want := "decided,import,github_app,environment,verification,applied"
+	if d := a.detail(t, p.ID, "harness"); d != "set to opencozy" {
+		t.Errorf("harness step = %q", d)
+	}
+	want := "decided,import,github_app,harness,verification,applied"
 	if got := a.steps(t, p.ID); got != want {
 		t.Fatalf("steps = %s, want %s", got, want)
 	}
@@ -154,7 +164,7 @@ func TestApproveAppliesTheProposal(t *testing.T) {
 	}
 }
 
-// Given an approved proposal whose attempt died after selecting the environment, when the applier
+// Given an approved proposal whose attempt died after setting the Harness, when the applier
 // runs it again, then each step finds its work done and the proposal is applied once.
 func TestApplyingAgainFindsTheWorkDone(t *testing.T) {
 	a := newApplyEnv(t)
@@ -171,40 +181,14 @@ func TestApplyingAgainFindsTheWorkDone(t *testing.T) {
 	if state, _, _ := a.state(t, p.ID); state != onboarding.StateApplied {
 		t.Fatalf("state = %s", state)
 	}
-	var detail string
-	if err := a.db.Pool.QueryRow(ctx, `SELECT detail FROM project_proposal_events WHERE proposal_id = $1 AND step = 'environment' ORDER BY id DESC LIMIT 1`, p.ID).Scan(&detail); err != nil {
-		t.Fatal(err)
-	}
-	if !strings.HasPrefix(detail, "already selected") {
-		t.Errorf("second environment step = %q", detail)
+	if d := a.detail(t, p.ID, "harness"); d != "already opencozy" {
+		t.Errorf("second harness step = %q", d)
 	}
 	if n := a.count(t, `SELECT count(*) FROM projects WHERE user_id = $1`, owner); n != 1 {
 		t.Errorf("projects = %d", n)
 	}
-	if n := a.count(t, `SELECT count(*) FROM dev_environments WHERE owner_id = $1`, owner); n != 1 {
-		t.Errorf("environments = %d", n)
-	}
-}
-
-// Given an environment the owner already registered for the image, when another repository's
-// proposal names that image, then it reuses that environment.
-func TestApplyReusesARegisteredEnvironment(t *testing.T) {
-	a := newApplyEnv(t)
-	first := a.propose(t, "req-1", a.spec())
-	a.answer(t, first, onboarding.AnswerApprove)
-	a.run(t)
-	other := a.spec()
-	other.Repository = "oldsj/another"
-	second := a.propose(t, "req-2", other)
-	a.answer(t, second, onboarding.AnswerApprove)
-
-	a.run(t)
-
-	if state, _, _ := a.state(t, second.ID); state != onboarding.StateApplied {
-		t.Fatalf("state = %s", state)
-	}
-	if n := a.count(t, `SELECT count(*) FROM dev_environments WHERE owner_id = $1`, owner); n != 1 {
-		t.Errorf("environments = %d, want the first one reused", n)
+	if n := a.count(t, `SELECT count(*) FROM project_harnesses`); n != 1 {
+		t.Errorf("project harnesses = %d", n)
 	}
 }
 
@@ -269,23 +253,30 @@ func TestApplyRetriesThenFails(t *testing.T) {
 	}
 }
 
-// Given an image the registry no longer serves, when the applier registers it, then the refusal
-// fails the proposal on the first attempt: no retry can fix it.
-func TestApplyFailsAtOnceOnARefusal(t *testing.T) {
+// Given a Harness the operator stopped declaring after it was proposed, when the applier sets it,
+// then the refusal fails the proposal on the first attempt (no retry can fix it) and the project
+// keeps no Harness.
+func TestApplyFailsAtOnceOnAnUndeclaredHarness(t *testing.T) {
 	a := newApplyEnv(t)
-	spec := a.spec()
-	spec.EnvironmentImage = "ghcr.io/oldsj/gone@sha256:" + strings.Repeat("c", 64)
-	a.svc.Images = &fakeImages{} // it passed when proposed
-	p := a.propose(t, "req-1", spec)
+	p := a.propose(t, "req-1", a.spec()) // declared when proposed
 	a.answer(t, p, onboarding.AnswerApprove)
+	a.applier.Harnesses = nil
 
 	a.run(t)
 
 	state, _, lastError := a.state(t, p.ID)
-	if state != onboarding.StateFailed || lastError == nil || !strings.HasPrefix(*lastError, "environment:") {
+	if state != onboarding.StateFailed || lastError == nil || !strings.HasPrefix(*lastError, "harness:") ||
+		!strings.Contains(*lastError, `"opencozy" is no longer declared`) {
 		t.Fatalf("state = %s, error %v", state, lastError)
 	}
 	if got := a.steps(t, p.ID); got != "decided,import,github_app,failed" {
 		t.Errorf("steps = %s", got)
+	}
+	if n := a.count(t, `SELECT count(*) FROM project_harnesses`); n != 0 {
+		t.Errorf("project harnesses = %d", n)
+	}
+	items := a.items(t)
+	if len(items) != 1 || items[0].Title != "Onboarding oldsj/opencozy-next failed" {
+		t.Fatalf("items = %+v", items)
 	}
 }

@@ -67,6 +67,10 @@ Mainloop picks an Agent by role. The settings and their defaults are in
 | Code task, owner workspace | `KAGENT_WORKSPACE_CLAUDE_AGENT`, `_CODEX_AGENT`  | `claude-workspace`, `codex-workspace`             |
 | Coordination child         | `KAGENT_CLAUDE_AGENT`, `KAGENT_CODEX_AGENT`      | `claude-subscription`, `codex-subscription-https` |
 
+A project that picks a Harness from `WORKSPACE_HARNESSES` runs its code tasks and owner workspaces on
+that Harness's Agents instead: the same workspace `AgentTemplate` paired with the project's Harness
+([project Harness](specs/harness.md)). Implemented.
+
 In production (infrastructure repository, `k8s/apps/kagent/base/`):
 
 - The main harnesses run on gVisor and the workspace and coordination harnesses on microVMs.

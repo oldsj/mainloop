@@ -282,8 +282,7 @@ A session forked with `POST /checkpoints/{id}/fork` ([warm-state](warm-state.md#
 always gets a Mainloop session row with `parent_session_id` set. If its source session is itself a
 workspace (a git checkout, not every session has one — a plain `/agents` session or the main
 thread does not), the fork also gets a workspace row, so it is a first-class workspace session
-like any other: its manifest (repository, ref, branch, depth, agent kind, dev settings and
-development environment) is copied from the source, and `GET /workspaces/{fork}` works, as do
+like any other: its manifest (repository, ref, branch, depth, agent kind and dev settings) is copied from the source, and `GET /workspaces/{fork}` works, as do
 refresh and delete, through the same code paths as any workspace (see
 [workspaces](workspaces.md#forked-workspaces-issue-311)). Which checkpoint and source workspace a
 fork came from is not duplicated onto the new row: it is the existing `checkpoint_forks` row (keyed

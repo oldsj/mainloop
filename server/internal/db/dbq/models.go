@@ -181,19 +181,6 @@ type Delivery struct {
 	GivenOwnerMemorySeq      *int64
 }
 
-type DevEnvironment struct {
-	ID               string
-	OwnerID          string
-	Name             string
-	SourceKind       dbstate.EnvironmentSourceKind
-	WatchedTag       *string
-	Definition       json.RawMessage
-	DefaultVersionID *string
-	CreatedAt        time.Time
-	FollowWatchedTag bool
-	LastFollowedAt   *time.Time
-}
-
 type DevicePushToken struct {
 	DeviceID      string
 	Token         string
@@ -277,36 +264,6 @@ type DevloopTarget struct {
 	CreatedAt         time.Time
 	UpdatedAt         time.Time
 	VclusterServer    *string
-}
-
-type EnvironmentGrant struct {
-	EnvironmentID string
-	ProjectID     string
-	Permission    dbstate.GrantPermission
-}
-
-type EnvironmentVersion struct {
-	ID                     string
-	EnvironmentID          string
-	Seq                    *int64
-	Registry               *string
-	Repository             *string
-	IndexDigest            *string
-	PlatformManifestDigest *string
-	ConfigDigest           *string
-	DeclaredUser           *string
-	Architecture           *string
-	CapabilityProfile      json.RawMessage
-	ValidationStatus       dbstate.ValidationStatus
-	ValidationResult       json.RawMessage
-	ValidatorVersion       string
-	ProvenanceKind         dbstate.ProvenanceKind
-	BaseProvenance         dbstate.BaseProvenance
-	ParentVersionID        *string
-	PackageDeclaration     json.RawMessage
-	ApprovalReference      *string
-	Definition             json.RawMessage
-	CreatedAt              time.Time
 }
 
 type Event struct {
@@ -680,12 +637,9 @@ type Project struct {
 	DefaultBranchGuarded *bool
 }
 
-type ProjectEnvironmentSelection struct {
-	ProjectID     string
-	EnvironmentID string
-	VersionID     *string
-	FollowDefault bool
-	Revision      int64
+type ProjectHarness struct {
+	ProjectID string
+	Harness   string
 }
 
 type ProjectInstructionVersion struct {
@@ -925,49 +879,48 @@ type SweepLease struct {
 }
 
 type Task struct {
-	ID                  string
-	OwnerID             string
-	ProjectID           *string
-	TopicID             *string
-	ParentTaskID        *string
-	RootTaskID          string
-	CreatorBindingID    *string
-	Title               string
-	Brief               string
-	Mode                dbstate.TaskMode
-	AssignedProfileID   string
-	SelectionSource     dbstate.TaskSelection
-	ProviderConstraint  *string
-	AcceptedEnvironment json.RawMessage
-	Status              dbstate.TaskStatus
-	Reason              *dbstate.TaskReason
-	DecisionAttemptID   *string
-	DecisionReportID    *string
-	DecisionAction      *string
-	CurrentAttemptID    *string
-	Version             int32
-	CheckoutBranch      *string
-	CheckoutRef         *string
-	CheckoutDepth       *int32
-	PrNumber            *int32
-	PrUrl               *string
-	PrHeadSha           *string
-	PrRepository        *string
-	PrDescription       json.RawMessage
-	PrState             string
-	CiState             string
-	CiHeadSha           *string
-	ProjectedAt         *time.Time
-	CreatedAt           time.Time
-	UpdatedAt           time.Time
-	Model               *string
-	Effort              *string
-	HeldUntil           *time.Time
-	HeldReason          *string
-	CapacityTier        string
-	RuntimeWaitSince    *time.Time
-	Standing            bool
-	WebFetch            bool
+	ID                 string
+	OwnerID            string
+	ProjectID          *string
+	TopicID            *string
+	ParentTaskID       *string
+	RootTaskID         string
+	CreatorBindingID   *string
+	Title              string
+	Brief              string
+	Mode               dbstate.TaskMode
+	AssignedProfileID  string
+	SelectionSource    dbstate.TaskSelection
+	ProviderConstraint *string
+	Status             dbstate.TaskStatus
+	Reason             *dbstate.TaskReason
+	DecisionAttemptID  *string
+	DecisionReportID   *string
+	DecisionAction     *string
+	CurrentAttemptID   *string
+	Version            int32
+	CheckoutBranch     *string
+	CheckoutRef        *string
+	CheckoutDepth      *int32
+	PrNumber           *int32
+	PrUrl              *string
+	PrHeadSha          *string
+	PrRepository       *string
+	PrDescription      json.RawMessage
+	PrState            string
+	CiState            string
+	CiHeadSha          *string
+	ProjectedAt        *time.Time
+	CreatedAt          time.Time
+	UpdatedAt          time.Time
+	Model              *string
+	Effort             *string
+	HeldUntil          *time.Time
+	HeldReason         *string
+	CapacityTier       string
+	RuntimeWaitSince   *time.Time
+	Standing           bool
+	WebFetch           bool
 }
 
 type TaskArtifact struct {
@@ -1006,7 +959,6 @@ type TaskAttempt struct {
 	SuccessorID               *string
 	EvidenceRefs              []string
 	ResultRef                 *string
-	Environment               json.RawMessage
 	InitialRef                *string
 	CheckpointRef             *string
 	ManifestRef               *string
@@ -1258,7 +1210,6 @@ type Workspace struct {
 	AgentName          string
 	Ports              json.RawMessage
 	IdleTimeoutMinutes int32
-	Environment        json.RawMessage
 	RequestID          string
 	LastActiveAt       *time.Time
 	IdleSuspendedAt    *time.Time

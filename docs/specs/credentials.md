@@ -1,6 +1,6 @@
 # Credentials
 
-MCP identity is the Substrate Actor JWT kagent asks for (**implemented**, see [MCP identity](#mcp-identity-actor-jwt)), and agents use Git straight against GitHub with a gateway-injected App token ([Agent Git](agent-git.md)). Mainloop issues no credential any more: the machinery below remains only to delete the Secrets of earlier MCP and Git credentials, which migrations 01300 and 01320 revoked. See [re-scope decisions](../../ROADMAP.md#decisions).
+MCP identity is the Substrate Actor JWT kagent asks for (**implemented**, see [MCP identity](#mcp-identity-actor-jwt)), and agents use Git straight against GitHub with a gateway-injected App token ([Agent Git](agent-git.md)). Mainloop issues no credential any more: the machinery below remains only to delete the Secrets of earlier MCP and Git credentials, which migrations 01330 and 01320 revoked. See [re-scope decisions](../../ROADMAP.md#decisions).
 
 ## MCP identity: Actor JWT
 
@@ -110,7 +110,7 @@ its existing flag.
 ## Git capabilities (removed)
 
 Removed (2026-12-05): no per-Session Git read or push credentials. `CreateSession` carries no
-credential reference. Migration 01300 revokes the live Git credential rows, and the cleanup loop
+credential reference. Migration 01330 revokes the live Git credential rows, and the cleanup loop
 deletes their `mainloop-git-read-*` and `mainloop-git-push-*` Secrets. See
 [Agent Git](agent-git.md#what-createsession-carries).
 
