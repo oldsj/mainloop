@@ -10,12 +10,15 @@ import (
 )
 
 const getCurrentOwnerInstructions = `-- name: GetCurrentOwnerInstructions :one
+
 SELECT user_id, version, text, created_at FROM owner_instruction_versions
 WHERE user_id = $1
 ORDER BY version DESC
 LIMIT 1
 `
 
+// Owner instructions (docs/specs/owner-instructions.md): the owner's standing instructions for
+// every agent, versioned as project instructions are.
 // The owner's current instructions: the highest version. No row means none were ever set.
 func (q *Queries) GetCurrentOwnerInstructions(ctx context.Context, userID string) (OwnerInstructionVersion, error) {
 	row := q.db.QueryRow(ctx, getCurrentOwnerInstructions, userID)
