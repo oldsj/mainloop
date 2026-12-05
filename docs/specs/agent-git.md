@@ -66,7 +66,7 @@ Git is read-only.
 ## What CreateSession carries
 
 Only the MCP credential reference. No Git read or push reference and no per-Session Git Secret
-(`mainloop-git-read-*`, `mainloop-git-push-*`). Migration 01200 drops the push gate's and the read
+(`mainloop-git-read-*`, `mainloop-git-push-*`). Migration 01300 drops the push gate's and the read
 transport's tables, the workspaces' frozen reference columns and any Git credential rows; the
 Secrets those rows named are left in `kagent` and are deleted by label:
 `kubectl -n kagent delete secret -l 'mainloop.dev/purpose in (git-read,git-push)'`.

@@ -118,7 +118,7 @@ its existing flag.
 
 Removed (2026-12-05): no per-Session Git read or push credentials and no `mainloop-git-read-*` or
 `mainloop-git-push-*` Secrets. `CreateSession` carries only the MCP credential reference. Migration
-01200 drops the Git credential rows; leftover Secrets are deleted by label. See
+01300 drops the Git credential rows; leftover Secrets are deleted by label. See
 [Agent Git](agent-git.md#what-createsession-carries).
 
 ## Backend GitHub App credentials
