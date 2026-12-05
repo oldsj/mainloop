@@ -54,12 +54,13 @@ jobs:
         run: |
           ios/scripts/generate-api.sh
           git add -A ios/Packages/MainloopKit/Sources/MainloopAPI/Generated
-          if git diff --cached --quiet; then echo "::notice title=regen::no diff"; exit 0; fi
+          if git diff --cached --quiet; then echo "::error title=regen::no diff, client already current"; exit 1; fi
           git -c user.name=github-actions -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -q -m "Regenerate the Swift API client"
           if out=$(git push "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:refs/heads/ios-client-regen 2>&1); then
             echo "::notice title=regen::pushed"
           else
             echo "::error title=regen push failed::$(echo "$out" | tr '\n' ' ')"
+            exit 1
           fi
       - run: ios/scripts/ci.sh
         env:
