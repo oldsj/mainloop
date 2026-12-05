@@ -15,7 +15,6 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	"github.com/oldsj/mainloop/server/internal/agentauth"
-	"github.com/oldsj/mainloop/server/internal/api"
 	"github.com/oldsj/mainloop/server/internal/db"
 	"github.com/oldsj/mainloop/server/internal/db/dbq"
 	"github.com/oldsj/mainloop/server/internal/db/dbstate"
@@ -283,16 +282,6 @@ func load(ctx context.Context, q *dbq.Queries, c capability) (authority, error) 
 	return a, nil
 }
 
-// PinnedEnvironment decodes a workspace's recorded development environment. ok is false when the
-// workspace was created without one (its project had no selection) or the record is incomplete: such
-// a workspace can never be attested, so it can never hold push authority.
-func PinnedEnvironment(raw json.RawMessage) (e api.WorkspaceEnvironment, ok bool) {
-	if json.Unmarshal(raw, &e) != nil || e.Image == "" || e.Platform == "" || e.PolicyIdentity == "" {
-		return api.WorkspaceEnvironment{}, false
-	}
-	return e, true
-}
-
 func (s *Service) observe(ctx context.Context, w dbq.GetPushWorkspaceRow) (string, error) {
 	if s.Native == nil {
 		return "", denial("runtime_unattested")
@@ -304,14 +293,9 @@ func (s *Service) observe(ctx context.Context, w dbq.GetPushWorkspaceRow) (strin
 	ra := n.GetRuntimeAssociation()
 	nw := n.GetWorkspace()
 	env := n.GetDevelopmentEnvironment()
-	expected, ok := PinnedEnvironment(w.Environment)
-	if !ok {
-		return "", denial("runtime_unattested")
-	}
 	if n.GetId() != w.NativeSessionID || n.GetContextId() != w.NativeSessionID || n.GetState() != ka.RuntimeState_RUNTIME_STATE_READY || n.GetOperation() != ka.RuntimeOperation_RUNTIME_OPERATION_NONE || n.GetPreparedRevision() == "" || n.GetRuntimeComposition() == nil ||
 		ra.GetGenerationId() == "" || ra.GetAtespace() == "" || ra.GetActorName() == "" || ra.GetActorUid() == "" || ra.GetPhase() != "active" || !ra.GetCurrentActive() ||
-		n.GetAgent().GetRef().GetNamespace() != w.AgentNamespace || n.GetAgent().GetRef().GetName() != w.AgentName || nw.GetRepo() != w.RepoURL || nw.GetRef() != w.Ref || nw.GetBranch() != w.Branch || nw.GetDepth() != w.Depth ||
-		env.GetImage() != expected.Image || env.GetPlatform() != expected.Platform || env.GetPolicyIdentity() != expected.PolicyIdentity {
+		n.GetAgent().GetRef().GetNamespace() != w.AgentNamespace || n.GetAgent().GetRef().GetName() != w.AgentName || nw.GetRepo() != w.RepoURL || nw.GetRef() != w.Ref || nw.GetBranch() != w.Branch || nw.GetDepth() != w.Depth {
 		return "", denial("runtime_unattested")
 	}
 	frozen := &ka.Session{Id: n.GetId(), ContextId: n.GetContextId(), Agent: n.GetAgent(), Workspace: nw, DevelopmentEnvironment: env, RuntimeComposition: n.GetRuntimeComposition(), PreparedRevision: n.GetPreparedRevision(), RuntimeAssociation: ra}
@@ -376,7 +360,7 @@ func (s *Service) check(ctx context.Context, c capability, skip string) (authori
 func sameAuthority(a, b authority) bool {
 	// Activity timestamps are deliberately excluded: a turn may update them without changing scope.
 	return a.W.ID == b.W.ID && a.W.UserID == b.W.UserID && a.W.ProjectID == b.W.ProjectID && a.W.Repository == b.W.Repository && a.W.Branch == b.W.Branch && a.W.Ref == b.W.Ref && a.W.Depth == b.W.Depth && a.W.AgentNamespace == b.W.AgentNamespace && a.W.AgentName == b.W.AgentName &&
-		a.W.NativeSessionID == b.W.NativeSessionID && a.W.Generation == b.W.Generation && reflect.DeepEqual(a.W.Environment, b.W.Environment) && reflect.DeepEqual(a.G, b.G) && reflect.DeepEqual(a.P, b.P) && a.PolicyVersion == b.PolicyVersion
+		a.W.NativeSessionID == b.W.NativeSessionID && a.W.Generation == b.W.Generation && reflect.DeepEqual(a.G, b.G) && reflect.DeepEqual(a.P, b.P) && a.PolicyVersion == b.PolicyVersion
 }
 
 // Enroll freezes the held writer generation and confirmed native runtime, then publishes a push

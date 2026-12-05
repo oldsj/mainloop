@@ -73,8 +73,6 @@ const (
 // session must be replaced.
 var ErrPreparationFailed = errors.New("workspace preparation failed")
 
-func preparationActionID(requestID string) string { return "prep:" + requestID }
-
 // PreparationTable is the intent table of workspace preparations.
 func PreparationTable() reconcile.Table {
 	return reconcile.NewTable("workspace_preparations", prepPlanned, prepRequested)

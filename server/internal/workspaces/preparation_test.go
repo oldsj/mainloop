@@ -2,19 +2,20 @@ package workspaces
 
 import (
 	"context"
-	"errors"
 	"os"
 	"strings"
 	"testing"
 	"time"
 
 	"connectrpc.com/connect"
+	"google.golang.org/protobuf/encoding/protojson"
 
+	"github.com/oldsj/mainloop/server/internal/agentauth/authtest"
 	"github.com/oldsj/mainloop/server/internal/api"
 	"github.com/oldsj/mainloop/server/internal/db/dbq"
 	"github.com/oldsj/mainloop/server/internal/db/dbstate"
-	"github.com/oldsj/mainloop/server/internal/github"
 	"github.com/oldsj/mainloop/server/internal/kagent"
+	"github.com/oldsj/mainloop/server/internal/pushgate"
 	"github.com/oldsj/mainloop/server/internal/reconcile"
 	"github.com/oldsj/mainloop/server/internal/sessions"
 	ka "github.com/oldsj/mainloop/server/third_party/kagentproto/kagent/api/v1"
@@ -22,20 +23,32 @@ import (
 
 const prepSHA = "0123456789abcdef0123456789abcdef01234567"
 
-// preparedWorkspace creates a running workspace and gives it the preparation row a workspace made
-// with a development environment gets, pinned to a commit.
+// planPreparation gives a workspace whose create has not run yet a preparation row and an
+// unreserved push reference. No create makes either any more; they stand in for the preparation
+// loop's tests, because kagent prepares only a Session holding one read and one push Git reference.
+func (h *harness) planPreparation(a *authtest.Env, r wsRow) {
+	h.t.Helper()
+	ref, err := protojson.Marshal(pushgate.Reference(a.Creds, h.cfg.Git.PushOrigin, r.ID))
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	h.exec(`UPDATE workspaces SET git_push_decided=true, git_push_credential=$2 WHERE id=$1`, r.ID, string(ref))
+	h.exec(`INSERT INTO workspace_preparations (id, idempotency_key, action_id) VALUES ($1, 'k:'||$1, 'prep:'||$2)`, r.ID, r.RequestID)
+}
+
+// preparedWorkspace creates a running workspace pinned to a commit, with a preparation row.
 func preparedWorkspace(t *testing.T, h *harness) wsRow {
 	t.Helper()
 	h.fake.Actors = true
-	h.withGitProxies()
+	a := h.withGitProxies()
 	h.cfg.Workspaces.OperationWait = 10e6
 	w, err := h.create(api.CreateWorkspaceRequest{Branch: ptr("feature")})
 	if err != nil {
 		t.Fatal(err)
 	}
 	r := h.row(w.WorkspaceId)
-	h.exec(`UPDATE workspaces SET ref=$2, environment=$3 WHERE id=$1`, r.ID, prepSHA, testEnvironment)
-	h.exec(`INSERT INTO workspace_preparations (id, idempotency_key, action_id) VALUES ($1, 'k:'||$1, 'prep:'||$2)`, r.ID, r.RequestID)
+	h.exec(`UPDATE workspaces SET ref=$2 WHERE id=$1`, r.ID, prepSHA)
+	h.planPreparation(a, r)
 	// The create op was only queued; make the Session.
 	claims, err := Table().Claim(bg, h.svc.Pool, "create-test", time.Minute, 1)
 	if err != nil || len(claims) != 1 {
@@ -146,29 +159,6 @@ func TestPreparationOfASleepingSessionRetriesOnTheNewGeneration(t *testing.T) {
 	}
 }
 
-// kagent prepares a Session only if it holds exactly one read and one push Git proxy reference,
-// each with header and key spelled "authorization"; otherwise it refuses every pass with "Current
-// prepared runtime identity is unavailable" and the preparation can never be confirmed.
-func TestPreparationOfASessionWithBothGitReferencesIsNotRefusedAsAnUnavailableIdentity(t *testing.T) {
-	h := newHarness(t, nil)
-	r := preparedWorkspace(t, h)
-	var read, push int
-	for _, c := range h.fake.CreateRequests()[0].GetCredentials() {
-		switch {
-		case strings.HasPrefix(c.GetOrigin(), "http://mainloop-git-read."):
-			read++
-		case strings.HasPrefix(c.GetOrigin(), "http://mainloop-git-push."):
-			push++
-		}
-	}
-	if read != 1 || push != 1 {
-		t.Fatalf("git proxy references on the create = %d read, %d push, want 1 each", read, push)
-	}
-	if got := prepareOnce(t, h, r.ID); got != dbstate.PreparationConfirmed {
-		t.Fatalf("state = %s, want confirmed\n%s", got, h.logs.String())
-	}
-}
-
 func TestPreparationWaitsForAPendingReceiptWithoutAskingAgain(t *testing.T) {
 	h := newHarness(t, nil)
 	h.fake.PrepareClassification = "pending"
@@ -217,63 +207,6 @@ func TestPreparationFailsForADefiniteFailureAndAMovingRef(t *testing.T) {
 	}
 	if n := len(h2.fake.PrepareRequests()); n != 0 {
 		t.Fatalf("a branch ref was sent to kagent: %d calls", n)
-	}
-}
-
-type fakeRefs struct {
-	sha string
-	err error
-	got []string
-}
-
-func (f *fakeRefs) CommitSHA(_ context.Context, _ github.Repo, ref string) (string, error) {
-	f.got = append(f.got, ref)
-	return f.sha, f.err
-}
-
-// testEnvironment is the pinned environment a workspace row carries when its project has a selection.
-const testEnvironment = `{"environment_id":"env","version_id":"v","image":"example.test/dev@sha256:abc","platform":"linux/amd64","policy_identity":"policy"}`
-
-// selectEnvironment gives the harness project a validated environment, as the owner's selection does.
-func selectEnvironment(h *harness) {
-	h.t.Helper()
-	h.exec(`INSERT INTO dev_environments (id, owner_id, name, source_kind) VALUES ('env', $1, 'dev', 'prebuilt_image')`, owner)
-	h.exec(`INSERT INTO environment_versions (id, environment_id, registry, repository, index_digest, platform_manifest_digest, config_digest, declared_user, architecture,
-	        validation_status, validator_version, provenance_kind)
-	    VALUES ('v', 'env', 'example.test', 'dev', 'sha256:` + strings.Repeat("a", 64) + `', 'sha256:` + strings.Repeat("b", 64) + `', 'sha256:` + strings.Repeat("c", 64) + `',
-	        '65532:65532', 'arm64', 'static_validated', 'oci-static-v2', 'operator')`)
-	h.exec(`INSERT INTO project_environment_selections (project_id, environment_id, version_id, follow_default, revision)
-	    SELECT id, 'env', 'v', false, 1 FROM projects`)
-}
-
-func TestCreateWithAnEnvironmentPinsTheCheckoutToACommit(t *testing.T) {
-	h := newHarness(t, nil)
-	refs := &fakeRefs{sha: prepSHA}
-	h.svc.Refs = refs
-	// The project exists once a workspace has been made for it.
-	if _, err := h.create(api.CreateWorkspaceRequest{Branch: ptr("first")}); err != nil {
-		t.Fatal(err)
-	}
-	h.withGitProxies()
-	selectEnvironment(h)
-
-	w, err := h.create(api.CreateWorkspaceRequest{Branch: ptr("second")})
-	if err != nil {
-		t.Fatal(err)
-	}
-	r := h.row(w.WorkspaceId)
-	if r.Ref != prepSHA || len(refs.got) == 0 {
-		t.Fatalf("ref = %q, asked for %v", r.Ref, refs.got)
-	}
-	if got := h.prepState(r.ID); got != dbstate.PreparationPlanned {
-		t.Fatalf("preparation = %s", got)
-	}
-
-	refs.err, refs.sha = github.ErrNotFound, ""
-	_, err = h.create(api.CreateWorkspaceRequest{Branch: ptr("third"), Ref: ptr("gone")})
-	var inv *InvalidError
-	if !errors.As(err, &inv) || !strings.Contains(inv.Error(), "checkout_ref_unavailable") {
-		t.Fatalf("err = %v", err)
 	}
 }
 
@@ -342,55 +275,6 @@ func TestPreparationWindowIsCheckedAfterReadingTheReceipt(t *testing.T) {
 	}
 }
 
-func TestCreateRetryReusesTheStoredCommitAndAnOutageIsRetryable(t *testing.T) {
-	h := newHarness(t, nil)
-	refs := &fakeRefs{sha: prepSHA}
-	h.svc.Refs = refs
-	if _, err := h.create(api.CreateWorkspaceRequest{Branch: ptr("first")}); err != nil {
-		t.Fatal(err)
-	}
-	h.withGitProxies()
-	selectEnvironment(h)
-	id := newID()
-	w, err := h.svc.CreateWithRequestID(bg, id, api.CreateWorkspaceRequest{Repo: ptr("oldsj/mainloop"), Branch: ptr("second")})
-	if err != nil {
-		t.Fatal(err)
-	}
-	asked := len(refs.got)
-	// The remote ref has moved and GitHub is down, but a repeat of the same request finds the
-	// workspace without planning again.
-	refs.sha, refs.err = "", errors.New("github is down")
-	again, err := h.svc.CreateWithRequestID(bg, id, api.CreateWorkspaceRequest{Repo: ptr("oldsj/mainloop"), Branch: ptr("second")})
-	if err != nil || again.WorkspaceId != w.WorkspaceId || len(refs.got) != asked || h.row(w.WorkspaceId).Ref != prepSHA {
-		t.Fatalf("repeat: %v, workspace %s vs %s, asks %d vs %d", err, again.WorkspaceId, w.WorkspaceId, len(refs.got), asked)
-	}
-	// An outage on a new create is not a refusal of the ref.
-	_, err = h.create(api.CreateWorkspaceRequest{Branch: ptr("third")})
-	var inv *InvalidError
-	if err == nil || errors.As(err, &inv) {
-		t.Fatalf("outage err = %v", err)
-	}
-}
-
-func TestCreateWithAnEnvironmentRefusesAnUnpinnableRef(t *testing.T) {
-	h := newHarness(t, nil)
-	if _, err := h.create(api.CreateWorkspaceRequest{Branch: ptr("first")}); err != nil {
-		t.Fatal(err)
-	}
-	h.withGitProxies()
-	selectEnvironment(h)
-	n := h.workspaceCount()
-	_, err := h.create(api.CreateWorkspaceRequest{Branch: ptr("second")})
-	var inv *InvalidError
-	if !errors.As(err, &inv) || !strings.Contains(inv.Error(), "checkout_ref_unavailable") || h.workspaceCount() != n {
-		t.Fatalf("err = %v, workspaces %d -> %d", err, n, h.workspaceCount())
-	}
-	// An explicit commit needs no resolver.
-	if _, err = h.create(api.CreateWorkspaceRequest{Branch: ptr("third"), Ref: ptr(prepSHA)}); err != nil {
-		t.Fatal(err)
-	}
-}
-
 // TestSetupDigestsMatchTheKagentPin fails when the vendored kagent API moves to another commit
 // without the setup digests being re-read there.
 func TestSetupDigestsMatchTheKagentPin(t *testing.T) {
@@ -411,23 +295,18 @@ func TestSetupDigestsMatchTheKagentPin(t *testing.T) {
 	}
 }
 
-// gatedWorkspace makes a workspace with a selected environment against a kagent that refuses every
-// send until its preparation is confirmed, with the real delivery ledger and both loops running.
-// The preparation loop is left to the caller.
+// gatedWorkspace makes a workspace with a planned preparation, with the real delivery ledger and
+// both loops running. The preparation loop is left to the caller.
 func gatedWorkspace(t *testing.T) (*harness, *sessions.Service, api.WorkspaceLifecycle) {
 	t.Helper()
 	h := newHarness(t, nil)
-	h.fake.Actors, h.fake.RequirePreparation = true, true
-	h.svc.Refs = &fakeRefs{sha: prepSHA}
-	if _, err := h.create(api.CreateWorkspaceRequest{Branch: ptr("first")}); err != nil {
-		t.Fatal(err)
-	}
-	h.withGitProxies()
-	selectEnvironment(h)
-	w, err := h.create(api.CreateWorkspaceRequest{Branch: ptr("second")})
+	h.fake.Actors = true
+	a := h.withGitProxies()
+	w, err := h.create(api.CreateWorkspaceRequest{Branch: ptr("feature"), Ref: ptr(prepSHA)})
 	if err != nil {
 		t.Fatal(err)
 	}
+	h.planPreparation(a, h.row(w.WorkspaceId))
 	ss := h.ledger()
 	h.runBoth(ss)
 	eventually(t, "the Session exists", func() bool { return h.row(w.WorkspaceId).KagentSessionID != nil })

@@ -25,7 +25,6 @@ import (
 	"github.com/oldsj/mainloop/server/internal/db"
 	"github.com/oldsj/mainloop/server/internal/db/dbq"
 	"github.com/oldsj/mainloop/server/internal/dotfiles"
-	"github.com/oldsj/mainloop/server/internal/github"
 	"github.com/oldsj/mainloop/server/internal/providers"
 	kagentapi "github.com/oldsj/mainloop/server/third_party/kagentproto/kagent/api/v1"
 )
@@ -78,9 +77,6 @@ type Service struct {
 	GitPush *GitPush
 	// Projects creates the project of a workspace requested by repository.
 	Projects ProjectImporter
-	// Refs resolves a checkout ref to a commit SHA for workspaces that kagent prepares. Nil keeps
-	// the ref as given.
-	Refs RefResolver
 	// Dotfiles pins the agent dotfiles of a workspace's native Session before it is created. Nil
 	// pins none.
 	Dotfiles DotfilesPinner
@@ -89,14 +85,6 @@ type Service struct {
 	// PollEvery is how often a waiting request re-reads its operation; zero means 50ms.
 	PollEvery time.Duration
 }
-
-// RefResolver names the commit a ref points at. *github.App satisfies it.
-type RefResolver interface {
-	CommitSHA(ctx context.Context, repo github.Repo, ref string) (string, error)
-}
-
-// WithRefs resolves the checkout ref of a workspace with a development environment to a commit SHA.
-func WithRefs(r RefResolver) Option { return func(s *Service) { s.Refs = r } }
 
 // WithDotfiles pins each workspace Session's agent dotfiles before it is created.
 func WithDotfiles(p DotfilesPinner) Option { return func(s *Service) { s.Dotfiles = p } }

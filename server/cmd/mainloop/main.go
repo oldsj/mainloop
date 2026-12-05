@@ -204,8 +204,6 @@ func serveAPI(ctx context.Context, cfg *config.Config, log *slog.Logger) error {
 	wsOpts := workspaceOptions(cfg, gate, gitReadFor(cfg, pool, creds, log))
 	var sessOpts []sessions.ServiceOption
 	if gh != nil {
-		// A workspace kagent prepares starts from one exact commit, so its base ref is resolved here.
-		wsOpts = append(wsOpts, workspaces.WithRefs(gh))
 		// Agent dotfiles are read server-side through the App and pinned to each Session; agents
 		// get only the exported bundle, never access to the repository.
 		exports, err := newDotfilesExports(cfg, pool, gh, log)

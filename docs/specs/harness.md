@@ -53,7 +53,8 @@ that mapping keys on the template name ([merge policy](merge-policy.md)).
 
 ## A project's Harness
 
-`projects.harness` holds a declared name, or null. Null means the provider profile's own workspace
+A project's Harness is a row in `project_harnesses` (`project_id`, `harness`) holding a declared
+name; no row is null. Null means the provider profile's own workspace
 Agent (`claude-workspace` or `codex-workspace`) on its default Harness, which is how a project
 without an environment ran before. A code task in a project with no Harness is accepted; there is no
 `project_environment_required` refusal and no "Pick an environment" Needs-you item any more.
@@ -63,7 +64,8 @@ without an environment ran before. A code task in a project with no Harness is a
 | `GET /projects/{project_id}/harness` | `ProjectHarness`: `{harness, harnesses}`, where `harnesses` is the declared names in list order |
 | `PUT /projects/{project_id}/harness` | Takes `SelectHarness` `{harness}` (a declared name, or null) and returns `ProjectHarness`       |
 
-An undeclared name is `422` with the `HTTPError` code `unknown_harness`. The operation ids are
+An undeclared name is `422` with an `HTTPError` whose detail starts `unknown_harness:` and lists the
+declared names. The operation ids are
 `getProjectHarness` and `selectProjectHarness`. In the web app, the project's Settings has a **Harness**
 section in place of the old environment section: the current Harness and a select of the declared
 names plus "None" (the provider's default workspace). Saving applies to workspaces created
@@ -94,6 +96,11 @@ image, resources and runtime come from that Agent's Harness.
 
 ## Failures
 
+The [migration](../../server/internal/db/migrations/01160_project_harness.sql) drops the environment
+tables and the pinned environments on workspaces, attempts and tasks, and adds `project_harnesses`.
+No existing project gets a Harness: every project starts on its provider's own workspace Agent until
+the owner picks one.
+
 A Harness with no Agent for the task's provider, or a stored name the operator no longer declares,
 fails the create with a clear message. Mainloop never falls back
 to the standard Agent. An Agent that kagent does not know, or reports not ready, fails the create
@@ -117,6 +124,14 @@ through GitOps. For each project Harness:
 2. One Agent per runtime pairing the standard workspace `AgentTemplate` with that Harness (and an
    overflow Agent if the project uses overflow slots).
 3. An entry in `WORKSPACE_HARNESSES` that names those Agents.
+
+## Known gap: pushes need the GitHub App token phase
+
+The superseded [push gate](push-gate.md) grants push authority only to a Session it can attest, and
+it attests only a composed Session (one created with `development_environment`). Mainloop no longer
+composes any, so it grants no new push authority. Agents push again once the
+[re-scope](../../ROADMAP.md#decisions) moves agent Git to the GitHub App installation token, which
+must land before or with this change.
 
 ## Not in scope
 

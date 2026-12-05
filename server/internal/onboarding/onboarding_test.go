@@ -9,8 +9,7 @@ import (
 
 	"github.com/oldsj/mainloop/server/internal/api"
 	"github.com/oldsj/mainloop/server/internal/attention"
-	"github.com/oldsj/mainloop/server/internal/db/dbq"
-	"github.com/oldsj/mainloop/server/internal/environments"
+	"github.com/oldsj/mainloop/server/internal/config"
 	"github.com/oldsj/mainloop/server/internal/github"
 	"github.com/oldsj/mainloop/server/internal/onboarding"
 	"github.com/oldsj/mainloop/server/internal/testdb"
@@ -31,33 +30,26 @@ func (f *fakeGitHub) Installed(_ context.Context, repo github.Repo) (bool, error
 	return f.installed, f.err
 }
 
-type fakeImages struct {
-	err   error
-	asked []string
-}
-
-func (f *fakeImages) Validate(_ context.Context, ref, arch, _, _ string) (dbq.InsertEnvironmentVersionParams, error) {
-	f.asked = append(f.asked, ref+" "+arch)
-	if f.err != nil {
-		return dbq.InsertEnvironmentVersionParams{}, f.err
-	}
-	digest := "sha256:" + strings.Repeat("b", 64)
-	return dbq.InsertEnvironmentVersionParams{PlatformManifestDigest: &digest}, nil
-}
+// harnesses are the operator's WORKSPACE_HARNESSES in these tests: one Harness, opencozy.
+var harnesses = config.WorkspaceHarnesses{{
+	Name: "opencozy",
+	Agents: map[string]map[string]config.AgentRef{
+		"claude": {"agent": {Namespace: "kagent", Name: "claude-workspace-opencozy"}},
+	},
+}}
 
 type env struct {
-	svc    *onboarding.Service
-	inbox  *attention.Service
-	gh     *fakeGitHub
-	images *fakeImages
-	db     *testdb.DB
+	svc   *onboarding.Service
+	inbox *attention.Service
+	gh    *fakeGitHub
+	db    *testdb.DB
 }
 
 func newEnv(t *testing.T) *env {
 	t.Helper()
 	d := testdb.New(t)
-	e := &env{gh: &fakeGitHub{installed: true}, images: &fakeImages{}, db: d}
-	e.svc = &onboarding.Service{Pool: d.Pool, OwnerID: owner, GitHub: e.gh, Images: e.images}
+	e := &env{gh: &fakeGitHub{installed: true}, db: d}
+	e.svc = &onboarding.Service{Pool: d.Pool, OwnerID: owner, GitHub: e.gh, Harnesses: harnesses}
 	e.inbox = &attention.Service{Pool: d.Pool, OwnerID: owner}
 	return e
 }
@@ -88,7 +80,7 @@ func fullSpec() onboarding.Spec {
 	return onboarding.Spec{
 		Repository:       "https://github.com/oldsj/opencozy-next",
 		Why:              "Pilot: run OpenCozy UI work through Mainloop.",
-		EnvironmentImage: "ghcr.io/oldsj/opencozy-env@sha256:" + strings.Repeat("a", 64),
+		Harness:          "opencozy",
 		VerificationMode: "ci",
 		WorkspaceService: &api.WorkspaceService{Command: []string{"pnpm", "dev"}, Ports: []api.WorkspacePort{{Name: "web", Number: 5173}}},
 		Services:         []string{"postgres:16"},
@@ -96,7 +88,7 @@ func fullSpec() onboarding.Spec {
 	}
 }
 
-// Given an installed App and a valid image, when main proposes a repository, then one proposal
+// Given an installed App and a declared Harness, when main proposes a repository, then one proposal
 // waits and one approval card with Approve and Reject is in Needs you, saying what was found and
 // what is recorded but not applied.
 func TestProposeOpensOneApprovalCard(t *testing.T) {
@@ -108,12 +100,11 @@ func TestProposeOpensOneApprovalCard(t *testing.T) {
 		t.Fatal(err)
 	}
 	if p.State != onboarding.StateProposed || p.Repository != "oldsj/opencozy-next" || p.Replayed ||
-		p.Facts.GitHubApp != onboarding.AppInstalled || p.Facts.ProjectID != nil ||
-		p.Facts.EnvironmentDigest != "sha256:"+strings.Repeat("b", 64) || p.Spec.EnvironmentArchitecture != "amd64" {
+		p.Facts.GitHubApp != onboarding.AppInstalled || p.Facts.ProjectID != nil || p.Spec.Harness != "opencozy" {
 		t.Fatalf("proposal = %+v", p)
 	}
-	if len(e.gh.asked) != 1 || e.gh.asked[0] != "oldsj/opencozy-next" || len(e.images.asked) != 1 {
-		t.Fatalf("checks: github %v, images %v", e.gh.asked, e.images.asked)
+	if len(e.gh.asked) != 1 || e.gh.asked[0] != "oldsj/opencozy-next" {
+		t.Fatalf("checks: github %v", e.gh.asked)
 	}
 	items := e.items(t)
 	if len(items) != 1 {
@@ -129,6 +120,7 @@ func TestProposeOpensOneApprovalCard(t *testing.T) {
 		"Main proposes making oldsj/opencozy-next a Mainloop project.",
 		"GitHub App: installed",
 		"Project: new; approving imports it.",
+		"Harness: opencozy.",
 		"Checks: ci.",
 		"Workspace service: pnpm dev; ports web=5173.",
 		"Recorded, not applied (Mainloop has no declared services or workspace sizes yet): services postgres:16; workspace size large.",
@@ -208,8 +200,7 @@ func TestProposeSaysWhenTheAppIsNotInstalled(t *testing.T) {
 	if !strings.Contains(it.Needed, "The GitHub App is not installed on it yet.") ||
 		!strings.Contains(it.QueueItem.Content, "Supervisor task task-9 proposes") ||
 		!strings.Contains(it.QueueItem.Content, "GitHub App: NOT installed. "+onboarding.InstallHint("oldsj/opencozy-next")) ||
-		!strings.Contains(it.QueueItem.Content, "Environment: NONE found") ||
-		!strings.Contains(it.Needed, "No environment was found for it.") {
+		!strings.Contains(it.QueueItem.Content, "Harness: unchanged") {
 		t.Fatalf("item = %+v\n%s", it, it.QueueItem.Content)
 	}
 }
@@ -249,13 +240,15 @@ func TestProposeNamesAnExistingProject(t *testing.T) {
 	}
 }
 
-// Given an image the static check refuses, when main proposes it, then the proposal fails with the
-// registry's reason and nothing is stored or put to the owner.
-func TestProposeRefusesAnImageTheCheckRefuses(t *testing.T) {
+// Given a Harness the operator did not declare, when main proposes it, then the proposal is
+// invalid, the message names the declared Harnesses, and nothing is stored or put to the owner.
+func TestProposeRefusesAnUndeclaredHarness(t *testing.T) {
 	e := newEnv(t)
-	e.images.err = &environments.RegistryError{Message: "image config USER must be 65532:65532"}
-	_, err := e.svc.Propose(context.Background(), main, "req-1", fullSpec())
-	if !errors.Is(err, onboarding.ErrInvalid) || !strings.Contains(err.Error(), "USER must be 65532:65532") {
+	spec := fullSpec()
+	spec.Harness = "not-declared"
+	_, err := e.svc.Propose(context.Background(), main, "req-1", spec)
+	if !errors.Is(err, onboarding.ErrInvalid) || !strings.Contains(err.Error(), `harness "not-declared" is not declared`) ||
+		!strings.Contains(err.Error(), "declared: opencozy") {
 		t.Fatalf("err = %v", err)
 	}
 	if n := e.count(t, `SELECT count(*) FROM project_proposals`); n != 0 {
@@ -271,13 +264,12 @@ func TestProposeRefusesAnImageTheCheckRefuses(t *testing.T) {
 func TestProposeValidates(t *testing.T) {
 	e := newEnv(t)
 	cases := map[string]func(*onboarding.Spec){
-		"bad repository":         func(s *onboarding.Spec) { s.Repository = "not a repo" },
-		"no why":                 func(s *onboarding.Spec) { s.Why = "  " },
-		"bad verification":       func(s *onboarding.Spec) { s.VerificationMode = "sometimes" },
-		"bad architecture":       func(s *onboarding.Spec) { s.EnvironmentArchitecture = "riscv" },
-		"architecture, no image": func(s *onboarding.Spec) { s.EnvironmentImage = ""; s.EnvironmentArchitecture = "arm64" },
-		"too many services":      func(s *onboarding.Spec) { s.Services = strings.Split("a,b,c,d,e,f,g,h,i", ",") },
-		"multi-line service":     func(s *onboarding.Spec) { s.Services = []string{"postgres\nrm -rf"} },
+		"bad repository":     func(s *onboarding.Spec) { s.Repository = "not a repo" },
+		"no why":             func(s *onboarding.Spec) { s.Why = "  " },
+		"bad verification":   func(s *onboarding.Spec) { s.VerificationMode = "sometimes" },
+		"harness too long":   func(s *onboarding.Spec) { s.Harness = strings.Repeat("a", onboarding.MaxHarnessLen+1) },
+		"too many services":  func(s *onboarding.Spec) { s.Services = strings.Split("a,b,c,d,e,f,g,h,i", ",") },
+		"multi-line service": func(s *onboarding.Spec) { s.Services = []string{"postgres\nrm -rf"} },
 		"bad port": func(s *onboarding.Spec) {
 			s.WorkspaceService = &api.WorkspaceService{Command: []string{"x"}, Ports: []api.WorkspacePort{{Name: "Web", Number: 0}}}
 		},
@@ -294,8 +286,8 @@ func TestProposeValidates(t *testing.T) {
 	if _, err := e.svc.Propose(context.Background(), main, "", fullSpec()); !errors.Is(err, onboarding.ErrInvalid) {
 		t.Fatalf("empty request id err = %v", err)
 	}
-	if len(e.gh.asked) != 0 || len(e.images.asked) != 0 {
-		t.Errorf("an invalid proposal was checked: %v %v", e.gh.asked, e.images.asked)
+	if len(e.gh.asked) != 0 {
+		t.Errorf("an invalid proposal was checked: %v", e.gh.asked)
 	}
 }
 
