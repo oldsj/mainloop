@@ -9,9 +9,9 @@ An iPhone app for Mainloop's owner: the web app in a native shell that holds the
 | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `project.yml`                        | XcodeGen spec, the source of truth. The generated `Mainloop.xcodeproj`, `App/Info.plist` and `App/Mainloop.entitlements` are gitignored.                                                                                             |
 | `Config/Mainloop.xcconfig`           | Placeholder bundle ID and origin, and the APNs environment per configuration. Includes `Config/Local.xcconfig` if it exists.                                                                                                         |
-| `App/`                               | The shell: first run, the web view and its message handler, the approval sheet and This iPhone, in the web's theme.                                                                                                                  |
+| `App/`                               | The shell: first run, the web view and its message handler, and This iPhone, in the web's theme.                                                                                                                                     |
 | `Tests/`                             | App tests, run on the simulator.                                                                                                                                                                                                     |
-| `Packages/MainloopKit`               | Everything that doesn't need UIKit: `MainloopAPI` (the generated client) and `MainloopCore` (keys, signing, the approval flow, the shell's rules, the palette). Its tests run on macOS with `swift test`.                            |
+| `Packages/MainloopKit`               | Everything that doesn't need UIKit: `MainloopAPI` (the generated client) and `MainloopCore` (keys, signing, the shell's rules, the palette). Its tests run on macOS with `swift test`.                                               |
 | `Packages/MainloopKit/.../Generated` | The Swift client generated from `api/openapi.yaml`. Do not edit; run `scripts/generate-api.sh`.                                                                                                                                      |
 | `Packages/APIGen`                    | Pins swift-openapi-generator, and `PrepareContract`, which rewrites a temporary copy of the contract into a form the generator reads (nullable `anyOf: [X, null]` becomes an optional `X`; integer bounds beyond Int64 are dropped). |
 | `scripts/generate-api.sh`            | Regenerates the client. Add an operation to `Packages/APIGen/openapi-generator-config.yaml` first.                                                                                                                                   |
@@ -72,7 +72,7 @@ on the right edge and leaves a right-hand safe-area inset that lasts for the who
   target APIs. Its prerequisites hold: a launch screen (`UILaunchScreen`), no
   `UIRequiresFullScreen`, the SwiftUI scene lifecycle. `UISupportedInterfaceOrientations` lists
   portrait and both landscapes; the inner display ignores the list.
-- **Native screens** (first run, the approval sheet, This iPhone) stay in SwiftUI's safe area and
+- **Native screens** (first run, This iPhone) stay in SwiftUI's safe area and
   cap their content's width (first run at 560 points), so they read the same in every pose.
 - **The web view** runs edge to edge (`ignoresSafeArea`, and the scroll view adds no insets). The
   page declares `viewport-fit=cover` and pads itself with `env(safe-area-inset-*)`, including the

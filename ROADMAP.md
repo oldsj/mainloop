@@ -128,7 +128,8 @@ Status: decided. These record the owner's settled choices; they are not open for
 These are numbered separately from the [delivery phases](#delivery-phases) below.
 
 - **Phase 0 (this change):** the thesis, safety baseline and decisions in the docs; superseded specs marked.
-- **Later phases** move each piece above onto kagent and delete the Mainloop code it replaces (the executor, approval-gate proxy, Git transport and push gate, per-binding credential Secrets, receipts and protected-path globs), dropping its tables in the same pull request.
+- **Privileged executor removed:** the executor, privileged actions, the `command.exec` toolbox image and the device approval key are deleted, with their tables.
+- **Later phases** move each piece above onto kagent and delete the Mainloop code it replaces (the approval-gate proxy, Git transport and push gate, per-binding credential Secrets, receipts and protected-path globs), dropping its tables in the same pull request.
 - **Phase 6 (planned, on hold):** switch the Claude driver to `claude -p`, remove the live view and steering, and lock the permission mode. Not decided to proceed; the live view, steering and the current driver stay until the owner takes it off hold.
 
 ## Context and continuity

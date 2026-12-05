@@ -1,5 +1,5 @@
 /// The web app's default theme, `eighties` (web/design/tokens.json, `color.theme.eighties.term`), for
-/// the few native screens: first run, the approval sheet and This iPhone. A test checks every value
+/// the few native screens: first run and This iPhone. A test checks every value
 /// against the tokens, so the two can't drift. Square corners and one monospaced family, as on the web.
 public enum Palette {
     public static let background = "#2d2d2d"
