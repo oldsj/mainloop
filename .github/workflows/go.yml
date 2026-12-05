@@ -121,11 +121,7 @@ jobs:
       - name: go test -race (excluding the sharded-out packages)
         run: |
           pkgs=$(go list ./... | grep -vE '/internal/(tasks|sessions|workspaces|deploytest)$')
-          set +e
-          go test -race $pkgs 2>&1 | tee "$RUNNER_TEMP/go-test.log"; status=${PIPESTATUS[0]}
-          # TEMP: surface failures as annotations; revert before merge.
-          grep -E -- '^(--- FAIL|FAIL|panic:|\s+\S+_test\.go:[0-9]+:)' "$RUNNER_TEMP/go-test.log" | head -40 | while IFS= read -r l; do echo "::error::${l}"; done
-          exit "$status"
+          go test -race $pkgs
       # deploytest renders charts/mainloop with a helm subprocess, outside the Go module, so Go's
       # test cache does not see chart changes; run it uncached. It skips without helm, so check
       # helm is there first.
@@ -135,8 +131,6 @@ jobs:
   generate:
     name: Generated code is current
     runs-on: ubuntu-latest
-    permissions:
-      contents: write
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -149,16 +143,6 @@ jobs:
       - uses: ./.github/actions/go-cache
       - run: go generate ./...
       - run: go mod tidy
-      - name: TEMP commit regenerated files back to the branch
-        if: always() && github.event_name == 'pull_request'
-        run: |
-          if [ -n "$(git status --porcelain -- . ../api)" ]; then
-            git config user.name github-actions
-            git config user.email 41898282+github-actions[bot]@users.noreply.github.com
-            git add -A -- . ../api
-            git commit -m "Regenerate Go code (CI)"
-            for i in 1 2 3; do git pull --rebase origin "$GITHUB_HEAD_REF" && git push origin "HEAD:refs/heads/$GITHUB_HEAD_REF" && break; sleep 5; done
-          fi
       - name: Fail if generation or go mod tidy changed anything
         # status, not diff: new untracked files count too; ../api holds the generated MCP contract
         run: test -z "$(git status --porcelain -- . ../api)"
