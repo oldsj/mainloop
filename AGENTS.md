@@ -110,7 +110,7 @@ node_modules/.bin/vite build
 pnpm build:design && pnpm check:design    # CI also installs Chromium first
 ```
 
-`web/e2e` holds the main-thread chat's browser tests, which CI runs (the `Browser tests (chat)` job in `web.yml`) against the app served with Mock Service Worker and a fake runner (`web/src/test/msw/e2e-seed.ts`). Run them in the quick loop when you change the live view, the thread or its scrolling: `cd web && node_modules/.bin/playwright test` (it starts its own server; install Chromium once with `node_modules/.bin/playwright install chromium`). `E2E_BASE_URL` points the same specs at a deployed instance; use it only when a task asks, because it drives a real agent and consumes subscription.
+`web/e2e` holds the main-thread chat's browser tests, which CI runs (the `Browser tests (chat)` job in `web.yml`) against the app served with Mock Service Worker and a fake runner (`web/src/test/msw/e2e-seed.ts`). Run them in the quick loop when you change the chat view, the thread or its scrolling: `cd web && node_modules/.bin/playwright test` (it starts its own server; install Chromium once with `node_modules/.bin/playwright install chromium`). `E2E_BASE_URL` points the same specs at a deployed instance; use it only when a task asks, because it drives a real agent and consumes subscription.
 
 The iOS app (`ios/`) builds only on macOS: CI's `iOS` workflow runs `ios/scripts/ci.sh` on a
 GitHub-hosted Xcode runner, for changes under `ios/` or to `api/openapi.yaml`. It always builds and
