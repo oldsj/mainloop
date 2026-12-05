@@ -227,8 +227,7 @@ type KagentSessionDeleter interface {
 }
 
 // ForceStop implements [StopForcer]. It checks before it acts, so a repeat never presses twice: a
-// session already gone, settled terminal or asleep is stopped (kagent parked its Actor, so nothing in
-// it runs, and a stopped attempt takes no more sends that would wake it); one still on its way out
+// session already gone or settled terminal is stopped; one still on its way out
 // (deleting) is waited for.
 //
 // ForceSuspend does nothing: kagent has no call that suspends a Session, so a stop that reaches it
@@ -282,10 +281,10 @@ func (k *KagentStops) ForceStop(ctx context.Context, sessionID string, level For
 }
 
 // runtimeStopped reports whether nothing can run in a session of this liveness: kagent has no record
-// of it, it settled failed or deleted, or its Actor is asleep. A session still deleting is not stopped
+// of it, or it settled failed or deleted. A session still deleting is not stopped
 // yet; it may list a task that needs cancelling.
 func runtimeStopped(live kagent.SessionLiveness) bool {
-	return !live.Exists || (live.Terminal && !live.Deleting) || live.Asleep
+	return !live.Exists || (live.Terminal && !live.Deleting)
 }
 
 // nativeGone reports whether kagent answered a delete with NotFound: the session is already gone.
@@ -318,7 +317,7 @@ type SessionRetirer interface {
 
 // Retire implements [SessionRetirer]. It deletes only through a Deleter that is a
 // [KagentSessionRetirer], so the session's finished turns are copied first; with any other Deleter,
-// or none, it does nothing. A session kagent has no record of, is already deleting or is asleep holds
+// or none, it does nothing. A session kagent has no record of or is already deleting holds
 // no place, and is left alone. A refused copy or delete is an error and nothing is marked.
 func (k *KagentStops) Retire(ctx context.Context, sessionID string) error {
 	r, ok := k.Deleter.(KagentSessionRetirer)
@@ -340,7 +339,7 @@ func (k *KagentStops) Retire(ctx context.Context, sessionID string) error {
 	if err != nil {
 		return err
 	}
-	if !live.Exists || live.Deleting || live.Asleep {
+	if !live.Exists || live.Deleting {
 		return nil
 	}
 	if _, err := r.RetireSession(ctx, *b.KagentSessionID); err != nil && !nativeGone(err) {
