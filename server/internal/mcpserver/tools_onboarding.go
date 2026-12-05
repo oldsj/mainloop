@@ -21,22 +21,19 @@ func (s *Server) onboardingTools() []Tool {
 		Name: agentauth.ToolProjectPropose,
 		Description: "Propose making a GitHub repository a Mainloop project. The owner gets one approval card " +
 			"in Needs you; nothing changes until they approve it, and approving imports the repository and applies " +
-			"the settings named here. Mainloop checks whether its GitHub App is installed on the repository and " +
-			"statically checks environment_image (digest-pinned, as environment registration requires); the result " +
-			"says what it found, including what the owner must do when the App is not installed. Without an " +
-			"environment_image the project gets the environment its repository declares in " +
-			".devcontainer/devcontainer.json (customizations.mainloop.image, a digest-pinned image), else the " +
-			"operator's default image; with neither, the card says so and the owner is asked to pick one when they " +
-			"approve, so a project is never left to fail its first code task unannounced. services and " +
+			"the settings named here. Mainloop checks whether its GitHub App is installed on the repository; the result " +
+			"says what it found, including what the owner must do when the App is not installed. harness picks one of " +
+			"the Harnesses the operator declared (WORKSPACE_HARNESSES) for the project's code workspaces; an undeclared " +
+			"name is refused. Without one the project keeps its Harness, and a new project runs on the provider's own " +
+			"workspace. services and " +
 			"workspace_size are recorded on the card but not applied: Mainloop has no declared services or workspace " +
 			"sizes yet. Reuse request_id to read the same proposal back; a repository with an open proposal returns that one.",
 		InputSchema: objectSchema(map[string]any{
-			"request_id":               str(1, onboarding.MaxRequestIDLen),
-			"repository":               str(1, 300),
-			"why":                      str(1, onboarding.MaxWhyLen),
-			"environment_image":        str(1, onboarding.MaxImageLen),
-			"environment_architecture": enum(onboarding.Architectures),
-			"verification_mode":        enum(onboarding.VerificationModes),
+			"request_id":        str(1, onboarding.MaxRequestIDLen),
+			"repository":        str(1, 300),
+			"why":               str(1, onboarding.MaxWhyLen),
+			"harness":           str(1, onboarding.MaxHarnessLen),
+			"verification_mode": enum(onboarding.VerificationModes),
 			"workspace_service": objectSchema(map[string]any{
 				"command": map[string]any{"type": "array", "items": str(1, 4096), "maxItems": 61},
 				"ports": map[string]any{"type": "array", "maxItems": 16, "items": objectSchema(map[string]any{
@@ -114,13 +111,8 @@ func proposalResult(p onboarding.Proposal) Result {
 	if p.Facts.ProjectID != nil {
 		fmt.Fprintf(&b, " The repository is already project %s; approving applies the settings to it.", *p.Facts.ProjectID)
 	}
-	if e := p.Facts.Environment; e != nil {
-		switch e.Source {
-		case onboarding.EnvDevcontainer, onboarding.EnvDefault:
-			fmt.Fprintf(&b, " Its environment will be %s, from %s.", e.Image, e.Source)
-		case onboarding.EnvNone:
-			b.WriteString(" No environment was found (no image proposed, none declared in .devcontainer/devcontainer.json, no default): approving still imports it and asks the owner to pick one.")
-		}
+	if p.Spec.Harness != "" {
+		fmt.Fprintf(&b, " Approving sets its Harness to %s.", p.Spec.Harness)
 	}
 	if len(p.Spec.Services) > 0 || p.Spec.WorkspaceSize != "" {
 		b.WriteString(" services and workspace_size are recorded on the card, not applied.")
@@ -138,14 +130,8 @@ func proposalResult(p onboarding.Proposal) Result {
 	if p.Facts.ProjectID != nil {
 		m["existing_project_id"] = *p.Facts.ProjectID
 	}
-	if p.Facts.EnvironmentDigest != "" {
-		m["environment_digest"] = p.Facts.EnvironmentDigest
-	}
-	if e := p.Facts.Environment; e != nil {
-		m["environment_source"] = e.Source
-		if e.Image != "" {
-			m["environment_image"] = e.Image
-		}
+	if p.Spec.Harness != "" {
+		m["harness"] = p.Spec.Harness
 	}
 	if p.ProjectID != nil {
 		m["project_id"] = *p.ProjectID

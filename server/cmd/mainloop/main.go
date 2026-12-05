@@ -19,7 +19,6 @@ import (
 	"github.com/oldsj/mainloop/server/internal/config"
 	"github.com/oldsj/mainloop/server/internal/db"
 	"github.com/oldsj/mainloop/server/internal/devloop"
-	"github.com/oldsj/mainloop/server/internal/environments"
 	"github.com/oldsj/mainloop/server/internal/events"
 	"github.com/oldsj/mainloop/server/internal/github"
 	"github.com/oldsj/mainloop/server/internal/gittransport"
@@ -313,7 +312,6 @@ func serveAPI(ctx context.Context, cfg *config.Config, log *slog.Logger) error {
 	runner.AddSweep(healthSvc.RetainSweep())
 	transcriptSvc.Register(runner)
 	runner.AddSweep(schedSvc.Sweep())
-	runner.AddSweep(environments.NewAPI(cfg, pool, nil).Service.FollowSweep(cfg.Identity.OwnerID))
 	apnsSvc, err := newAPNs(cfg, pool, attn, log)
 	if err != nil {
 		return err

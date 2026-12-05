@@ -104,8 +104,8 @@ func TestDefaults(t *testing.T) {
 	if cfg.ListenAddr() != "0.0.0.0:8000" || cfg.Identity.OwnerID != "local-dev-user" {
 		t.Errorf("defaults: %s %s", cfg.ListenAddr(), cfg.Identity.OwnerID)
 	}
-	if got := cfg.EnvironmentRegistryAllowlist; len(got) != 1 || got[0] != "ghcr.io" {
-		t.Errorf("registry allowlist = %v", got)
+	if len(cfg.Kagent.WorkspaceHarnesses) != 0 {
+		t.Errorf("harnesses = %v", cfg.Kagent.WorkspaceHarnesses)
 	}
 	if cfg.Kagent.RequestTimeout.Duration() != 30*time.Second || cfg.Workspaces.CreateRetryWindow.Duration() != 600*time.Second {
 		t.Errorf("durations: %v %v", cfg.Kagent.RequestTimeout, cfg.Workspaces.CreateRetryWindow)
@@ -113,8 +113,8 @@ func TestDefaults(t *testing.T) {
 	if cfg.Tasks.ProvisionWindow.Duration() != 900*time.Second || cfg.Tasks.ProjectionEvery.Duration() != 60*time.Second {
 		t.Errorf("task provisioning defaults: %+v", cfg.Tasks)
 	}
-	if cfg.Tasks.ReconcileInterval.Duration() != 5*time.Second || cfg.WorkspaceDevelopmentPlatform != "linux/arm64" || cfg.EnvironmentFollowInterval.Duration() != time.Hour {
-		t.Errorf("tasks/platform defaults: %+v", cfg.Tasks)
+	if cfg.Tasks.ReconcileInterval.Duration() != 5*time.Second {
+		t.Errorf("tasks defaults: %+v", cfg.Tasks)
 	}
 	if cfg.Tasks.MaxChildrenOverflow != 0 || cfg.Tasks.OverflowWait.Duration() != 15*time.Minute || cfg.Server.MetricsAddr != ":9100" {
 		t.Errorf("overflow/metrics defaults: %d %v %q", cfg.Tasks.MaxChildrenOverflow, cfg.Tasks.OverflowWait, cfg.Server.MetricsAddr)
@@ -219,14 +219,16 @@ func TestInvalidValues(t *testing.T) {
 		{"inf seconds", base("TASK_RECONCILE_SECONDS", "Inf"), "TASK_RECONCILE_SECONDS"},
 		{"retention order", map[string]string{"AGENT_TOKEN_KEY": "k", "HEALTH_EVENT_RETENTION_DAYS": "200", "HEALTH_SUMMARY_RETENTION_DAYS": "100"}, "retention"},
 		{"event retention range", base("HEALTH_EVENT_RETENTION_DAYS", "0"), "HEALTH_EVENT_RETENTION_DAYS"},
-		{"follow interval too short", base("ENVIRONMENT_FOLLOW_MIN_INTERVAL_SECONDS", "59"), "ENVIRONMENT_FOLLOW_MIN_INTERVAL_SECONDS"},
-		{"follow interval too long", base("ENVIRONMENT_FOLLOW_MIN_INTERVAL_SECONDS", "604801"), "ENVIRONMENT_FOLLOW_MIN_INTERVAL_SECONDS"},
-		{"platform", base("WORKSPACE_DEVELOPMENT_PLATFORM", "windows/amd64"), "WORKSPACE_DEVELOPMENT_PLATFORM"},
 		{"task profile id", base("TASK_DEFAULT_PROVIDER_PROFILE_ID", "Bad ID"), "TASK_DEFAULT_PROVIDER_PROFILE_ID"},
 		{"missing control token file", base("KAGENT_CONTROL_TOKEN_FILE", "/nonexistent/token"), "readable token file"},
 		{"control token with other user", map[string]string{"AGENT_TOKEN_KEY": "k", "KAGENT_CONTROL_TOKEN_FILE": "/nonexistent", "KAGENT_USER_ID": "someone"}, "KAGENT_USER_ID=mainloop"},
-		{"registry allowlist not json", base("ENVIRONMENT_REGISTRY_ALLOWLIST", "ghcr.io"), "ENVIRONMENT_REGISTRY_ALLOWLIST"},
-		{"registry allowlist blank entry", base("ENVIRONMENT_REGISTRY_ALLOWLIST", `["ghcr.io"," "]`), "ENVIRONMENT_REGISTRY_ALLOWLIST"},
+		{"harnesses not an array", base("WORKSPACE_HARNESSES", `{"name":"x"}`), "WORKSPACE_HARNESSES"},
+		{"harness bad name", base("WORKSPACE_HARNESSES", `[{"name":"Not Valid","agents":{"claude":{"agent":{"namespace":"kagent","name":"a"}}}}]`), "Kubernetes name"},
+		{"harness twice", base("WORKSPACE_HARNESSES", `[{"name":"x","agents":{"claude":{"agent":{"namespace":"kagent","name":"a"}}}},{"name":"x","agents":{"claude":{"agent":{"namespace":"kagent","name":"b"}}}}]`), "listed twice"},
+		{"harness no agents", base("WORKSPACE_HARNESSES", `[{"name":"x","agents":{}}]`), "names no Agents"},
+		{"harness overflow only", base("WORKSPACE_HARNESSES", `[{"name":"x","agents":{"claude":{"agent-overflow":{"namespace":"kagent","name":"a"}}}}]`), "no agent Agent"},
+		{"harness unknown role", base("WORKSPACE_HARNESSES", `[{"name":"x","agents":{"claude":{"agent":{"namespace":"kagent","name":"a"},"main":{"namespace":"kagent","name":"b"}}}}]`), "role must be"},
+		{"harness bad agent name", base("WORKSPACE_HARNESSES", `[{"name":"x","agents":{"claude":{"agent":{"namespace":"kagent","name":"Not Valid"}}}}]`), "malformed AgentRef"},
 		{"profiles not an array", base("PROVIDER_PROFILES", `{"id":"x"}`), "PROVIDER_PROFILES"},
 		{"profiles trailing data", base("PROVIDER_PROFILES", `[] []`), "PROVIDER_PROFILES"},
 		{"profile unknown field", base("PROVIDER_PROFILES", strings.Replace(profiles, `"enabled": false`, `"enabled": false, "surprise": 1`, 1)), "surprise"},

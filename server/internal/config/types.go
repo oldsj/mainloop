@@ -470,20 +470,88 @@ func (ms *MergeConfigurations) UnmarshalText(text []byte) error {
 	return nil
 }
 
-// RegistryAllowlist is the ENVIRONMENT_REGISTRY_ALLOWLIST JSON list of OCI registries.
-type RegistryAllowlist []string
+// WorkspaceHarness is one entry of WORKSPACE_HARNESSES: a Harness a project may pick, and for each
+// provider profile id the Agents that run a workspace on it, by role: "agent", and optionally
+// "agent-overflow" for a code task given an overflow slot.
+type WorkspaceHarness struct {
+	Name   string                         `json:"name"`
+	Agents map[string]map[string]AgentRef `json:"agents"`
+}
 
-// UnmarshalText parses the JSON list of registry host names.
-func (r *RegistryAllowlist) UnmarshalText(text []byte) error {
-	var list []string
-	if err := decodeStrict(text, &list); err != nil {
-		return err
+// Agent is the Agent a workspace of the profile runs on with this Harness. An overflow slot takes
+// the agent-overflow Agent when the Harness declares one, else the agent Agent.
+func (h WorkspaceHarness) Agent(profile string, overflow bool) (AgentRef, error) {
+	roles, ok := h.Agents[profile]
+	if !ok {
+		return AgentRef{}, fmt.Errorf("harness %q has no Agent for provider %q", h.Name, profile)
 	}
-	for _, host := range list {
-		if strings.TrimSpace(host) == "" {
-			return errors.New("registry names must not be empty")
+	if ref, ok := roles[AgentOverflowRole]; ok && overflow {
+		return ref, nil
+	}
+	return roles["agent"], nil
+}
+
+// WorkspaceHarnesses is the WORKSPACE_HARNESSES JSON list.
+type WorkspaceHarnesses []WorkspaceHarness
+
+// UnmarshalText parses and validates the JSON list.
+func (hs *WorkspaceHarnesses) UnmarshalText(text []byte) error {
+	var list []WorkspaceHarness
+	if len(bytes.TrimSpace(text)) > 0 {
+		if err := decodeStrict(text, &list); err != nil {
+			return err
 		}
 	}
-	*r = list
+	seen := map[string]bool{}
+	for _, h := range list {
+		if len(h.Name) > 63 || !kagentNamePattern.MatchString(h.Name) {
+			return errors.New("each harness name must be a Kubernetes name of at most 63 characters")
+		}
+		if seen[h.Name] {
+			return fmt.Errorf("harness %q is listed twice", h.Name)
+		}
+		seen[h.Name] = true
+		if len(h.Agents) == 0 {
+			return fmt.Errorf("harness %q names no Agents", h.Name)
+		}
+		for profile, roles := range h.Agents {
+			if !validProviderID(profile) {
+				return fmt.Errorf("harness %q: provider ids must match ^[a-z][a-z0-9_-]*$", h.Name)
+			}
+			if _, ok := roles["agent"]; !ok {
+				return fmt.Errorf("harness %q: provider %q has no agent Agent", h.Name, profile)
+			}
+			for role, ref := range roles {
+				if role != "agent" && role != AgentOverflowRole {
+					return fmt.Errorf("harness %q: provider %q: role must be agent or %s", h.Name, profile, AgentOverflowRole)
+				}
+				for _, name := range []string{ref.Namespace, ref.Name} {
+					if len(name) > 63 || !kagentNamePattern.MatchString(name) {
+						return fmt.Errorf("harness %q: malformed AgentRef for provider %q", h.Name, profile)
+					}
+				}
+			}
+		}
+	}
+	*hs = list
 	return nil
+}
+
+// Find returns the declared Harness with the name.
+func (hs WorkspaceHarnesses) Find(name string) (WorkspaceHarness, bool) {
+	for _, h := range hs {
+		if h.Name == name {
+			return h, true
+		}
+	}
+	return WorkspaceHarness{}, false
+}
+
+// Names are the declared names, in list order.
+func (hs WorkspaceHarnesses) Names() []string {
+	names := make([]string, 0, len(hs))
+	for _, h := range hs {
+		names = append(names, h.Name)
+	}
+	return names
 }

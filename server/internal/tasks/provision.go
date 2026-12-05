@@ -184,19 +184,25 @@ func shapeOf(t dbq.Task) attemptShape {
 
 // agentOf is the kagent Agent that runs an attempt: the workspace Agent for code, otherwise the
 // profile's Agent for the attempt's role. A code child given an overflow slot runs on the
-// profile's agent-overflow Agent when it has one, so it is placed on the overflow worker pool.
-func agentOf(prof config.ProviderProfile, shape attemptShape, mode dbstate.TaskMode, tier string) (config.AgentRef, error) {
+// profile's agent-overflow Agent when it has one, so it is placed on the overflow worker pool. A
+// code attempt in a project with a Harness runs on that Harness's Agent for the profile instead
+// (docs/specs/harness.md), its overflow Agent on an overflow slot.
+func agentOf(prof config.ProviderProfile, shape attemptShape, mode dbstate.TaskMode, tier string, harnesses config.WorkspaceHarnesses, harness string) (config.AgentRef, error) {
 	key := agentKey(shape, mode)
-	if key == string(dbstate.RoleAgent) && shape.role == dbstate.AttemptChild && tier == tierOverflow {
-		if ref, ok := prof.Agents[config.AgentOverflowRole]; ok {
-			return ref, nil
+	overflow := key == string(dbstate.RoleAgent) && shape.role == dbstate.AttemptChild && tier == tierOverflow
+	ref, ok := prof.Agents[key]
+	if overflow {
+		if o, has := prof.Agents[config.AgentOverflowRole]; has {
+			ref, ok = o, true
 		}
 	}
-	ref, ok := prof.Agents[key]
 	if !ok {
 		return ref, fmt.Errorf("provider %q has no %q Agent", prof.ID, key)
 	}
-	return ref, nil
+	if key != string(dbstate.RoleAgent) {
+		return ref, nil
+	}
+	return providers.WorkspaceAgent(harnesses, harness, prof.ID, overflow, ref)
 }
 
 // agentKey is the profile Agent role an attempt runs as.
@@ -274,7 +280,13 @@ func (s *Service) insertAttempt(ctx context.Context, q *dbq.Queries, t dbq.Task,
 	if err != nil {
 		return dbq.TaskAttempt{}, err
 	}
-	agent, err := agentOf(prof, shape, t.Mode, t.CapacityTier)
+	harness := ""
+	if t.Mode == dbstate.TaskModeCode && t.ProjectID != nil {
+		if harness, err = providers.ProjectHarness(ctx, q, *t.ProjectID); err != nil {
+			return dbq.TaskAttempt{}, err
+		}
+	}
+	agent, err := agentOf(prof, shape, t.Mode, t.CapacityTier, s.Harnesses, harness)
 	if err != nil {
 		return dbq.TaskAttempt{}, err
 	}
@@ -450,11 +462,7 @@ func (s *Service) createRuntime(ctx context.Context, c reconcile.Claim, op dbq.T
 		}); err != nil {
 			return nil, err
 		}
-		args := dbq.SetTaskAttemptParams{ID: t.ID, CurrentAttemptID: &a.ID, Status: dbstate.TaskRunning}
-		if cur.Environment != nil {
-			args.AcceptedEnvironment = cur.Environment
-		}
-		after, err := q.SetTaskAttempt(ctx, args)
+		after, err := q.SetTaskAttempt(ctx, dbq.SetTaskAttemptParams{ID: t.ID, CurrentAttemptID: &a.ID, Status: dbstate.TaskRunning})
 		if err != nil {
 			return nil, err
 		}
@@ -542,15 +550,11 @@ func (s *Service) makeWorkspace(ctx context.Context, c reconcile.Claim, op dbq.T
 	} else if err != nil {
 		return reconcile.Outcome{}, false, err
 	}
-	env, err := q.GetWorkspaceEnvironment(ctx, id)
-	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-		return reconcile.Outcome{}, false, err
-	}
 	err = s.tx(ctx, func(q *dbq.Queries) ([]events.Draft, error) {
 		if _, err := q.GetTaskByIDForUpdate(ctx, a.TaskID); err != nil {
 			return nil, err
 		}
-		if _, err := q.AttachAttemptSession(ctx, dbq.AttachAttemptSessionParams{ID: a.ID, SessionID: &id, Environment: env}); err != nil {
+		if _, err := q.AttachAttemptSession(ctx, dbq.AttachAttemptSessionParams{ID: a.ID, SessionID: &id}); err != nil {
 			return nil, err
 		}
 		_, err := q.SetBindingRole(ctx, dbq.SetBindingRoleParams{SessionID: id, Role: bindingRole(attemptShape{role: a.Role})})

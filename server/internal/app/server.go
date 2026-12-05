@@ -21,7 +21,6 @@ import (
 	"github.com/oldsj/mainloop/server/internal/devices"
 	"github.com/oldsj/mainloop/server/internal/devloop"
 	"github.com/oldsj/mainloop/server/internal/dotfiles"
-	"github.com/oldsj/mainloop/server/internal/environments"
 	"github.com/oldsj/mainloop/server/internal/events"
 	"github.com/oldsj/mainloop/server/internal/health"
 	"github.com/oldsj/mainloop/server/internal/hitl"
@@ -56,7 +55,6 @@ type Server struct {
 	*HealthAPI
 	*projects.ProjectsAPI
 	*providers.ProvidersAPI
-	*environments.EnvironmentsAPI
 	*events.EventsAPI
 	*workspaces.WorkspacesAPI
 	*sessions.SessionsAPI
@@ -92,8 +90,6 @@ type Deps struct {
 	Hub  *events.Hub
 	// Live, when set, brings a stream that joins mid-turn up to date with the running turns.
 	Live events.LiveSource
-	// Registry reads image metadata for environments. Nil means the anonymous OCI client.
-	Registry environments.RegistryClient
 
 	// Everything below is built by the caller with the services' own constructors, once per process.
 	// Providers, Projects, Sessions, HITL, Attention, Health, Schedules and Transcripts are required; New does not
@@ -196,27 +192,26 @@ func New(d Deps) *Server {
 		d.Attention.OnAnswer(devices.RegistrationItemPrefix, devicesAPI.AnswerRegistration)
 	}
 	return &Server{
-		HealthAPI:       &HealthAPI{DB: d.DB, Log: d.Log, Revision: buildinfo.Revision},
-		ProjectsAPI:     &projects.ProjectsAPI{Svc: d.Projects, Devloop: d.DevloopTargets, CI: d.CI},
-		ProvidersAPI:    providers.NewAPI(d.Config, d.Pool, d.Providers),
-		EnvironmentsAPI: environments.NewAPI(d.Config, d.Pool, d.Registry),
-		EventsAPI:       events.NewAPI(d.Pool, d.Hub, d.Log, d.Config.Identity.OwnerID, events.WithLive(d.Live)),
-		WorkspacesAPI:   &workspaces.WorkspacesAPI{Svc: d.Workspaces},
-		SessionsAPI:     sessions.NewAPI(d.Sessions),
-		TasksAPI:        &tasks.TasksAPI{Svc: d.Tasks, OwnerID: d.Config.Identity.OwnerID},
-		API:             hitl.NewAPI(d.HITL),
-		AttentionAPI:    attention.NewAPI(d.Attention),
-		DataAPI:         health.NewAPI(d.Health),
-		SchedulesAPI:    schedules.NewAPI(d.Schedules),
-		MergeAPI:        &merge.MergeAPI{Svc: d.Merge, OwnerID: d.Config.Identity.OwnerID},
-		DevloopAPI:      devloop.NewAPI(d.Devloop),
-		DotfilesAPI:     dotfiles.NewAPI(d.Pool, d.Config.Identity.OwnerID),
-		TranscriptsAPI:  transcripts.NewAPI(d.Transcripts),
-		GrantAPI:        &preview.GrantAPI{Proxy: d.Preview, AuthOff: d.Auth == nil || d.Auth.Mode == auth.ModeOff},
-		PrivilegedAPI:   privilegedAPI(d),
-		DevicesAPI:      devicesAPI,
-		OwnerMemoryAPI:  &ownermemory.OwnerMemoryAPI{Pool: d.Pool, OwnerID: d.Config.Identity.OwnerID},
-		deps:            d,
+		HealthAPI:      &HealthAPI{DB: d.DB, Log: d.Log, Revision: buildinfo.Revision},
+		ProjectsAPI:    &projects.ProjectsAPI{Svc: d.Projects, Devloop: d.DevloopTargets, CI: d.CI},
+		ProvidersAPI:   providers.NewAPI(d.Config, d.Pool, d.Providers),
+		EventsAPI:      events.NewAPI(d.Pool, d.Hub, d.Log, d.Config.Identity.OwnerID, events.WithLive(d.Live)),
+		WorkspacesAPI:  &workspaces.WorkspacesAPI{Svc: d.Workspaces},
+		SessionsAPI:    sessions.NewAPI(d.Sessions),
+		TasksAPI:       &tasks.TasksAPI{Svc: d.Tasks, OwnerID: d.Config.Identity.OwnerID},
+		API:            hitl.NewAPI(d.HITL),
+		AttentionAPI:   attention.NewAPI(d.Attention),
+		DataAPI:        health.NewAPI(d.Health),
+		SchedulesAPI:   schedules.NewAPI(d.Schedules),
+		MergeAPI:       &merge.MergeAPI{Svc: d.Merge, OwnerID: d.Config.Identity.OwnerID},
+		DevloopAPI:     devloop.NewAPI(d.Devloop),
+		DotfilesAPI:    dotfiles.NewAPI(d.Pool, d.Config.Identity.OwnerID),
+		TranscriptsAPI: transcripts.NewAPI(d.Transcripts),
+		GrantAPI:       &preview.GrantAPI{Proxy: d.Preview, AuthOff: d.Auth == nil || d.Auth.Mode == auth.ModeOff},
+		PrivilegedAPI:  privilegedAPI(d),
+		DevicesAPI:     devicesAPI,
+		OwnerMemoryAPI: &ownermemory.OwnerMemoryAPI{Pool: d.Pool, OwnerID: d.Config.Identity.OwnerID},
+		deps:           d,
 	}
 }
 

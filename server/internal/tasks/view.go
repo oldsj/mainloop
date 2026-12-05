@@ -31,18 +31,6 @@ func jsonObject(raw json.RawMessage) (map[string]any, error) {
 	return out, nil
 }
 
-// environment decodes a stored environment, nil when none was accepted yet.
-func environment(raw json.RawMessage) (*api.WorkspaceEnvironment, error) {
-	if len(raw) == 0 || string(raw) == "null" {
-		return nil, nil
-	}
-	var env api.WorkspaceEnvironment
-	if err := json.Unmarshal(raw, &env); err != nil {
-		return nil, fmt.Errorf("tasks: stored environment: %w", err)
-	}
-	return &env, nil
-}
-
 func reasonOf[T ~string](r *dbstate.TaskReason) *T {
 	if r == nil {
 		return nil
@@ -60,40 +48,35 @@ func intp(v *int32) *int {
 }
 
 func toTask(t dbq.Task) (api.Task, error) {
-	env, err := environment(t.AcceptedEnvironment)
-	if err != nil {
-		return api.Task{}, err
-	}
 	tier := api.TaskCapacityTier(t.CapacityTier)
 	out := api.Task{
-		AcceptedEnvironment: env,
-		AssignedProfileId:   t.AssignedProfileID,
-		Brief:               t.Brief,
-		CapacityTier:        &tier,
-		CreatedAt:           t.CreatedAt,
-		CreatorBindingId:    t.CreatorBindingID,
-		CurrentAttemptId:    t.CurrentAttemptID,
-		Effort:              (*api.EffortLevel)(t.Effort),
-		HeldReason:          t.HeldReason,
-		HeldUntil:           t.HeldUntil,
-		Id:                  t.ID,
-		Mode:                api.TaskMode(t.Mode),
-		Model:               t.Model,
-		OwnerId:             t.OwnerID,
-		ParentTaskId:        t.ParentTaskID,
-		ProjectId:           t.ProjectID,
-		ProviderConstraint:  t.ProviderConstraint,
-		Reason:              reasonOf[api.TaskReason](t.Reason),
-		RootTaskId:          t.RootTaskID,
-		RuntimeWaitSince:    t.RuntimeWaitSince,
-		Standing:            t.Standing,
-		WebFetch:            &t.WebFetch,
-		SelectionSource:     api.TaskSelectionSource(t.SelectionSource),
-		Status:              api.TaskStatus(t.Status),
-		Title:               t.Title,
-		TopicId:             t.TopicID,
-		UpdatedAt:           t.UpdatedAt,
-		Version:             int(t.Version),
+		AssignedProfileId:  t.AssignedProfileID,
+		Brief:              t.Brief,
+		CapacityTier:       &tier,
+		CreatedAt:          t.CreatedAt,
+		CreatorBindingId:   t.CreatorBindingID,
+		CurrentAttemptId:   t.CurrentAttemptID,
+		Effort:             (*api.EffortLevel)(t.Effort),
+		HeldReason:         t.HeldReason,
+		HeldUntil:          t.HeldUntil,
+		Id:                 t.ID,
+		Mode:               api.TaskMode(t.Mode),
+		Model:              t.Model,
+		OwnerId:            t.OwnerID,
+		ParentTaskId:       t.ParentTaskID,
+		ProjectId:          t.ProjectID,
+		ProviderConstraint: t.ProviderConstraint,
+		Reason:             reasonOf[api.TaskReason](t.Reason),
+		RootTaskId:         t.RootTaskID,
+		RuntimeWaitSince:   t.RuntimeWaitSince,
+		Standing:           t.Standing,
+		WebFetch:           &t.WebFetch,
+		SelectionSource:    api.TaskSelectionSource(t.SelectionSource),
+		Status:             api.TaskStatus(t.Status),
+		Title:              t.Title,
+		TopicId:            t.TopicID,
+		UpdatedAt:          t.UpdatedAt,
+		Version:            int(t.Version),
 	}
 	if t.CheckoutBranch != nil {
 		c := &api.TaskCheckoutOutput{Branch: *t.CheckoutBranch}
@@ -114,10 +97,6 @@ func toTask(t dbq.Task) (api.Task, error) {
 }
 
 func toAttempt(a dbq.TaskAttempt) (api.TaskAttempt, error) {
-	env, err := environment(a.Environment)
-	if err != nil {
-		return api.TaskAttempt{}, err
-	}
 	refs := a.EvidenceRefs
 	if refs == nil {
 		refs = []string{}
@@ -132,7 +111,6 @@ func toAttempt(a dbq.TaskAttempt) (api.TaskAttempt, error) {
 		CreatedAt:             a.CreatedAt,
 		Depth:                 api.TaskAttemptDepth(a.Depth),
 		Effort:                (*api.EffortLevel)(a.Effort),
-		Environment:           env,
 		EvidenceRefs:          refs,
 		Id:                    a.ID,
 		InitialRef:            a.InitialRef,
@@ -290,11 +268,6 @@ func buildViews(tasks []dbq.Task, attempts []dbq.TaskAttempt, ops []dbq.TaskOper
 		}
 		view := byID[a.TaskID]
 		view.Attempts = append(view.Attempts, v)
-		// The projection's environment version comes from the task's current attempt: that is
-		// the environment the task is actually running under, not necessarily the first one.
-		if v.Environment != nil && view.Task.CurrentAttemptId != nil && a.ID == *view.Task.CurrentAttemptId {
-			view.Projection.EnvironmentVersionId = &v.Environment.VersionId
-		}
 	}
 	opTask := map[string]string{}
 	for _, o := range ops {
