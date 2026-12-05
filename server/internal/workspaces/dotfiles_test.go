@@ -3,14 +3,10 @@ package workspaces
 import (
 	"testing"
 
-	"google.golang.org/protobuf/proto"
-
 	"github.com/oldsj/mainloop/server/internal/api"
-	"github.com/oldsj/mainloop/server/internal/dotfiles"
 	"github.com/oldsj/mainloop/server/internal/dotfiles/dotfilestest"
 	"github.com/oldsj/mainloop/server/internal/kagent"
 	"github.com/oldsj/mainloop/server/internal/kagent/kagenttest"
-	kagentapi "github.com/oldsj/mainloop/server/third_party/kagentproto/kagent/api/v1"
 )
 
 func TestAWorkspacePinsItsDotfilesBeforeItsCreate(t *testing.T) {
@@ -37,10 +33,10 @@ func TestAWorkspacePinsItsDotfilesBeforeItsCreate(t *testing.T) {
 	}
 }
 
-// A workspace create carries its MCP credential and sends the pinned bundle on its origin; a delete
-// that replays the create to find a Session it never saw sends the same dotfiles, read back from the
-// pin (the workspace's purge then removes it).
-func TestAWorkspaceCreateAndItsReplaySendTheSameDotfiles(t *testing.T) {
+// A workspace create carries no MCP credential to authorize the bundle download, so even a ready pin
+// sends no dotfiles; a delete that replays the create to find a Session it never saw sends the same,
+// read back from the pin (the workspace's purge then removes it).
+func TestAWorkspaceCreateAndItsReplaySendNoDotfiles(t *testing.T) {
 	h := newHarness(t, slow)
 	h.withCredentials()
 	h.svc.Dotfiles = &dotfilestest.Pinner{Pool: h.svc.Pool, Ready: true}
@@ -59,14 +55,9 @@ func TestAWorkspaceCreateAndItsReplaySendTheSameDotfiles(t *testing.T) {
 	if len(reqs) == 0 {
 		t.Fatal("the delete did not replay the create")
 	}
-	origin := h.svc.Config.MCPOrigin()
-	want := &kagentapi.Dotfiles{
-		Url: origin + dotfiles.BundlePath + dotfilestest.Digest(), Digest: dotfilestest.Digest(),
-		Repository: "example/dotfiles", Commit: dotfilestest.Commit, Path: "home/.agents",
-	}
 	for _, r := range reqs {
-		if !proto.Equal(r.GetDotfiles(), want) {
-			t.Fatalf("a create sent %v, want %v", r.GetDotfiles(), want)
+		if r.GetDotfiles() != nil {
+			t.Fatalf("a create sent %v, want none", r.GetDotfiles())
 		}
 	}
 }

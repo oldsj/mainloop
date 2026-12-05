@@ -99,7 +99,7 @@ func TestADeleteReplayCarriesTheGitReadReferenceAndIssuesNothing(t *testing.T) {
 			t.Errorf("request %d credentials = %v, want %v", i, got, want)
 		}
 	}
-	if rows := h.credentialRows(w.WorkspaceId); len(rows) != 2 {
+	if rows := h.credentialRows(w.WorkspaceId); len(rows) != 1 {
 		t.Errorf("credential rows = %+v: the replay issued something", rows)
 	}
 }
@@ -135,7 +135,6 @@ func TestAReplayOfASuccessfulCreateCarriesTheIdenticalCredentialSet(t *testing.T
 		t.Error("the replay made a Session or issued a credential")
 	}
 	short := row.createRequest()
-	short.Credentials = replay.Credentials[:1]
 	if _, err := h.client.CreateSession(bg, short); err == nil {
 		t.Error("kagent accepted a replay without the git reference")
 	}
@@ -150,7 +149,7 @@ func TestDeletingAWorkspaceRevokesItsGitReadCredential(t *testing.T) {
 		t.Fatal(err)
 	}
 	rows := h.credentialRows(w.WorkspaceId)
-	if len(rows) != 2 {
+	if len(rows) != 1 {
 		t.Fatalf("credential rows = %+v", rows)
 	}
 	for _, r := range rows {
