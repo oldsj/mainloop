@@ -1,9 +1,7 @@
 /**
  * Component tests ported from the frozen `frontend/src/lib/hitl.test.ts`:
- *   - "shared renderer: read-only states, escaped metadata, provider reasons and merge slots"
+ *   - "shared renderer: read-only states, escaped metadata and provider reasons"
  *   - "renders observer/API-created requests from the isolated PostgreSQL integration"
- *   - "renders verified merge evidence from the integrated observer and owner API"
- *   - "merge display handles batches, stale evidence, and missing or untrusted facts"
  * and from `frontend/scripts/hitl-reactivity.mjs` (visiblePolling test 1, approval feedback).
  * The two integration tests read JSON files from the Python backend there; here the same states
  * are built in code, since the Go endpoints are not merged yet.
@@ -12,32 +10,14 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { buildHITLResponse, hitlStatus, reasonNotice, type HITLDraft } from '@/lib/hitl';
-import type { HITLMergeDetails, HITLView, ToolApprovalRequest } from '@/lib/contract';
-import {
-  approvalRequest,
-  decisionReceipt,
-  hitlView,
-  mergeContext,
-  mergeSummary
-} from '@/test/fixtures/hitl';
+import type { HITLView } from '@/lib/contract';
+import { approvalRequest, decisionReceipt, hitlView } from '@/test/fixtures/hitl';
 import { statusTone } from './evidence';
 import { HITLRequest } from './hitl-request';
 import { renderRouted, requestProps, snapshotOf } from './test-utils';
 
 const show = (view: HITLView, extra: Parameters<typeof snapshotOf>[0] = {}) =>
   renderRouted(<HITLRequest {...requestProps({ snapshot: snapshotOf({ view, ...extra }) })} />);
-
-const mergeTools = (ids = ['a', 'b']): ToolApprovalRequest => ({
-  type: 'tool_approval_request',
-  hint: '',
-  nested: null,
-  tools: ids.map((id) => ({
-    id,
-    call_id: id,
-    name: 'unverified.merge_pull_request_with_approval',
-    args: { merge: { ci: { green: true } } }
-  }))
-});
 
 function withPayload(payload: unknown, overrides: Partial<HITLView> = {}): HITLView {
   const base = hitlView();
@@ -83,17 +63,41 @@ describe('shared renderer (frozen: shared renderer test)', () => {
     expect(screen.queryByRole('button', { name: 'Send response' })).not.toBeInTheDocument();
   });
 
-  it('never links to a javascript: repository and shows no Merge action', () => {
-    const view = hitlView('request', {
-      merge: [{ tool_id: 'a', repository: 'javascript:alert(1)' }] as unknown as HITLView['merge']
-    });
-    const { container } = show(view);
-    expect(screen.getByRole('region', { name: 'Merge context unavailable' })).toBeInTheDocument();
-    expect(container.innerHTML).not.toMatch(/href="javascript/);
-    expect(screen.queryByRole('button', { name: /^Merge$/ })).not.toBeInTheDocument();
+  it('words a stale observation as stale', () => {
     expect(
       hitlStatus({ ...hitlView(), request: { ...hitlView().request, availability: 'stale' } })
     ).toMatch(/stale/);
+  });
+
+  it('shows a merge call like any other tool call: its arguments, Approve and Reject', async () => {
+    const user = userEvent.setup();
+    const onRespond = vi.fn();
+    const view = withPayload(
+      approvalRequest({
+        tools: [
+          {
+            id: 'm',
+            call_id: 'native-m',
+            name: 'merge_pull_request_with_approval',
+            args: { project_id: 'p1', pr_number: 7, expected_sha: 'b'.repeat(40) }
+          }
+        ]
+      })
+    );
+    renderRouted(<HITLRequest {...requestProps({ snapshot: snapshotOf({ view }), onRespond })} />);
+    const call = screen.getByRole('group', { name: 'merge_pull_request_with_approval' });
+    expect(within(call).getByText(/"expected_sha": "b{40}"/)).toBeInTheDocument();
+    await user.click(
+      screen.getByRole('button', {
+        name: 'Approve merge_pull_request_with_approval, call native-m'
+      })
+    );
+    await user.click(screen.getByRole('button', { name: 'Send response' }));
+    expect(onRespond).toHaveBeenCalledWith({
+      decisions: { m: 'approve' },
+      reasons: {},
+      answers: []
+    });
   });
 });
 
@@ -206,176 +210,6 @@ describe('observer and API-created requests (frozen: isolated PostgreSQL integra
     expect(onRespond).toHaveBeenCalledWith(
       expect.objectContaining({ answers: [['Linux', 'macOS'], ['Keep tests']] })
     );
-  });
-});
-
-describe('verified merge evidence (frozen: integrated observer and owner API test)', () => {
-  it('shows the verified context with both SHAs and the protected path', () => {
-    const facts = mergeContext({
-      summary: mergeSummary({
-        head_sha: 'a'.repeat(40),
-        base_sha: 'b'.repeat(40),
-        approval_reasons: [{ type: 'protected_path', glob: 'k8s/**', path: 'k8s/protected.yaml' }]
-      }),
-      head_sha: 'a'.repeat(40),
-      base_sha: 'b'.repeat(40)
-    });
-    show(withPayload(mergeTools(['a']), { merge: [facts] as HITLView['merge'] }));
-    const region = screen.getByRole('region', { name: 'Verified merge context' });
-    expect(screen.getByTitle('a'.repeat(40))).toHaveTextContent('aaaaaaa');
-    expect(screen.getByTitle('b'.repeat(40))).toHaveTextContent('bbbbbbb');
-    expect(region).toHaveTextContent('Protected path matched k8s/**: k8s/protected.yaml.');
-    expect(screen.getByRole('button', { name: /^Approve/ })).toBeEnabled();
-  });
-});
-
-describe('merge display batches (frozen: merge display test)', () => {
-  it('shows unavailable evidence, never an approve, when two merge calls carry no facts', () => {
-    show(withPayload(mergeTools(), { merge: null }));
-    expect(screen.getAllByRole('region', { name: 'Merge context unavailable' })).toHaveLength(2);
-    expect(screen.getAllByText(/Merge evidence unavailable · call/)).toHaveLength(2);
-    expect(screen.queryByText(/Checks passed/)).not.toBeInTheDocument();
-    for (const approve of screen.getAllByRole('button', { name: /^Approve/ }))
-      expect(approve).toBeDisabled();
-    for (const reject of screen.getAllByRole('button', { name: /^Reject/ }))
-      expect(reject).toBeEnabled();
-  });
-
-  it('handles stale and unavailable evidence in one batch, with escaped text', () => {
-    const a = mergeContext({
-      tool_id: 'a',
-      proposal_id: 'proposal-a',
-      stale: true,
-      state: 'evaluating',
-      deadline: '2026-10-09T23:00:00Z',
-      freshness_reason: 'The proposal is no longer current.',
-      summary: mergeSummary({
-        proposal_id: 'proposal-a',
-        title: 'Update workspace defaults',
-        approval_reasons: [{ type: 'protected_path', glob: 'k8s/**', path: 'k8s/<script>.yaml' }],
-        ci: {
-          complete: true,
-          captured_at: '2026-10-09T20:00:00Z',
-          result_count: 3,
-          passed_count: 3,
-          failed_count: 0,
-          pending_count: 0,
-          green_at_preparation: true,
-          inventory_digest: 'f'.repeat(64)
-        }
-      })
-    });
-    const b = mergeContext({
-      tool_id: 'b',
-      proposal_id: 'proposal-b',
-      pr_number: 18,
-      availability: 'unavailable',
-      freshness_reason: 'CI evidence unavailable',
-      summary: mergeSummary({
-        proposal_id: 'proposal-b',
-        pr_number: 18,
-        ci: null,
-        availability: 'unavailable',
-        unavailable_reasons: ['CI evidence unavailable']
-      })
-    });
-    const { container } = show(withPayload(mergeTools(), { merge: [a, b] as HITLView['merge'] }));
-    expect(screen.getByText('Update workspace defaults')).toBeInTheDocument();
-    expect(screen.getAllByText('Approval required because:')).toHaveLength(2);
-    expect(screen.getByText(/Protected path matched k8s\/\*\*/)).toBeInTheDocument();
-    expect(screen.getByText(/owner\/repo #7/)).toBeInTheDocument();
-    expect(screen.getByText(/owner\/repo #18/)).toBeInTheDocument();
-    expect(screen.getByText(/The proposal is no longer current/)).toBeInTheDocument();
-    expect(screen.getByText(/Evaluation deadline:/)).toBeInTheDocument();
-    expect(screen.getByText(/3 results recorded at/)).toBeInTheDocument();
-    expect(screen.getByText(/Recorded CI evidence is unavailable/)).toBeInTheDocument();
-    expect(screen.getAllByText(/CI evidence unavailable/).length).toBeGreaterThan(0);
-    const approves = screen.getAllByRole('button', { name: /^Approve/ });
-    expect(approves).toHaveLength(2);
-    for (const approve of approves) expect(approve).toBeDisabled();
-    for (const reject of screen.getAllByRole('button', { name: /^Reject/ }))
-      expect(reject).toBeEnabled();
-    expect(container.querySelector('script')).toBeNull();
-    expect(container).toHaveTextContent('k8s/<script>.yaml');
-    expect(screen.queryByRole('button', { name: /^Merge$/ })).not.toBeInTheDocument();
-  });
-
-  it('treats duplicate entries for one call as ambiguous and shows both as unavailable', () => {
-    const a = mergeContext({ tool_id: 'a' });
-    show(withPayload(mergeTools(), { merge: [a, a] as HITLView['merge'] }));
-    expect(screen.queryByText(/owner\/repo #7/)).not.toBeInTheDocument();
-    expect(screen.getAllByRole('region', { name: 'Merge context unavailable' })).toHaveLength(2);
-  });
-});
-
-describe('evidence that is missing at summary level', () => {
-  it('summary null renders unavailable with Approve disabled and Reject available', () => {
-    const facts = mergeContext({ tool_id: 'a', summary: null, availability: 'unavailable' });
-    show(withPayload(mergeTools(['a']), { merge: [facts] as HITLView['merge'] }));
-    const region = screen.getByRole('region', { name: 'Merge context unavailable' });
-    expect(region).toHaveTextContent('Merge evidence unavailable · call a');
-    expect(screen.getByRole('button', { name: /^Approve/ })).toBeDisabled();
-    expect(screen.getByRole('button', { name: /^Reject/ })).toBeEnabled();
-  });
-
-  it('says the page checks SHAs, digests and the repository more strictly than the API', () => {
-    const facts = mergeContext({ tool_id: 'a', head_sha: 'not-a-sha' });
-    show(withPayload(mergeTools(['a']), { merge: [facts] as HITLView['merge'] }));
-    const region = screen.getByRole('region', { name: 'Merge context unavailable' });
-    expect(within(region).getByText(/stricter than the API schema/)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /^Approve/ })).toBeDisabled();
-  });
-
-  it('shows the server note as text when the entry is unambiguous', () => {
-    const entry = { tool_id: 'a', freshness_reason: '<b>Summary was withdrawn.</b>' };
-    const { container } = show(
-      withPayload(mergeTools(['a']), { merge: [entry] as unknown as HITLView['merge'] })
-    );
-    expect(container.querySelector('b')).toBeNull();
-    expect(container).toHaveTextContent('Server note: <b>Summary was withdrawn.</b>');
-  });
-
-  it('a stale summary is shown but cannot be approved', async () => {
-    const user = userEvent.setup();
-    const onRespond = vi.fn();
-    const facts = mergeContext({ tool_id: 'a', stale: true, freshness_reason: 'Head moved.' });
-    renderRouted(
-      <HITLRequest
-        {...requestProps({
-          snapshot: snapshotOf({
-            view: withPayload(mergeTools(['a']), { merge: [facts] as HITLView['merge'] })
-          }),
-          onRespond
-        })}
-      />
-    );
-    expect(screen.getByRole('region', { name: 'Verified merge context' })).toHaveTextContent(
-      'Head moved. Approve is disabled; Reject stays available.'
-    );
-    expect(screen.getByRole('button', { name: /^Approve/ })).toBeDisabled();
-    await user.click(screen.getByRole('button', { name: /^Reject/ }));
-    await user.click(screen.getByRole('button', { name: 'Send response' }));
-    expect(onRespond).toHaveBeenCalledTimes(1);
-    expect(onRespond.mock.calls[0]?.[0].reviewedContext).toEqual({});
-  });
-
-  it('an approval of ready evidence carries the reviewed summary digest', async () => {
-    const user = userEvent.setup();
-    const onRespond = vi.fn();
-    const facts = mergeContext({ tool_id: 'a' });
-    renderRouted(
-      <HITLRequest
-        {...requestProps({
-          snapshot: snapshotOf({
-            view: withPayload(mergeTools(['a']), { merge: [facts] as HITLView['merge'] })
-          }),
-          onRespond
-        })}
-      />
-    );
-    await user.click(screen.getByRole('button', { name: /^Approve/ }));
-    await user.click(screen.getByRole('button', { name: 'Send response' }));
-    expect(onRespond.mock.calls[0]?.[0].reviewedContext).toEqual({ a: 'a'.repeat(64) });
   });
 });
 
@@ -493,144 +327,16 @@ describe('loading, errors and refresh', () => {
   });
 });
 
-describe('follow-up 1: evidence identity', () => {
-  const OLD = 'a'.repeat(64);
-  const NEW = 'f'.repeat(64);
-  const viewWith = (facts: ReturnType<typeof mergeContext>, over: Partial<HITLView> = {}) =>
-    withPayload(mergeTools(['a']), { merge: [facts] as HITLView['merge'], ...over });
-  const detailsPage = (digest: string, filename: string): HITLMergeDetails => ({
-    request_id: 'request',
-    proposal_id: 'proposal-1',
-    section: 'files',
-    summary_digest: digest,
-    head: 'feature',
-    head_sha: 'b'.repeat(40),
-    base: 'main',
-    base_sha: 'c'.repeat(40),
-    captured_at: '2026-10-09T20:00:00Z',
-    cursor: 0,
-    next_cursor: null,
-    truncated: false,
-    items: [{ filename }]
-  });
-
-  it('a new digest drops the loaded pages and clears the Approve made against the old one', async () => {
-    const user = userEvent.setup();
-    const onRespond = vi.fn();
-    const load = vi.fn(async () => detailsPage(OLD, 'old-page.ts'));
-    const props = (view: HITLView) =>
-      requestProps({ snapshot: snapshotOf({ view }), onRespond, onLoadMergeDetails: load });
-    const { rerender } = renderRouted(
-      <HITLRequest {...props(viewWith(mergeContext({ summary_digest: OLD })))} />
-    );
-    await user.click(screen.getByText('Changed paths'));
-    expect(await screen.findByText('old-page.ts')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: /^Approve/ }));
-    expect(screen.getByRole('button', { name: /^Approve/ })).toHaveAttribute(
-      'aria-pressed',
-      'true'
-    );
-
-    rerender(<HITLRequest {...props(viewWith(mergeContext({ summary_digest: NEW })))} />);
-    expect(screen.queryByText('old-page.ts')).not.toBeInTheDocument();
-    expect(screen.getByText('Expand to load captured paths.')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /^Approve/ })).toHaveAttribute(
-      'aria-pressed',
-      'false'
-    );
-    expect(screen.getByRole('button', { name: 'Send response' })).toBeDisabled();
-    expect(onRespond).not.toHaveBeenCalled();
-  });
-
-  it('a Reject survives a changed digest and never carries one', async () => {
-    const user = userEvent.setup();
-    const onRespond = vi.fn();
-    const props = (view: HITLView) => requestProps({ snapshot: snapshotOf({ view }), onRespond });
-    const { rerender } = renderRouted(
-      <HITLRequest {...props(viewWith(mergeContext({ summary_digest: OLD })))} />
-    );
-    await user.click(screen.getByRole('button', { name: /^Reject/ }));
-    rerender(<HITLRequest {...props(viewWith(mergeContext({ summary_digest: NEW })))} />);
-    await user.click(screen.getByRole('button', { name: 'Send response' }));
-    expect(onRespond.mock.calls[0]?.[0].reviewedContext).toEqual({});
-  });
-
-  it('shows the digested repository and PR, not the context copy, and treats a mismatch as unavailable', () => {
-    const { unmount } = show(viewWith(mergeContext()));
-    expect(screen.getByRole('region', { name: 'Verified merge context' })).toHaveTextContent(
-      'owner/repo #7'
-    );
-    unmount();
-    show(viewWith(mergeContext({ pr_number: 8 })));
-    expect(screen.queryByRole('region', { name: 'Verified merge context' })).toBeNull();
-    expect(screen.getByRole('region', { name: 'Merge context unavailable' })).toHaveTextContent(
-      'different pull requests'
-    );
-    expect(screen.getByRole('button', { name: /^Approve/ })).toBeDisabled();
-    expect(screen.queryByText(/Server note/)).toBeNull();
-    expect(
-      screen.getByText('The summary and the request context name different pull requests.')
-    ).toBeInTheDocument();
-  });
-
-  it('an Approve dropped by a changed digest is not restored when the digest comes back', async () => {
-    const user = userEvent.setup();
-    const onRespond = vi.fn();
-    const props = (view: HITLView) => requestProps({ snapshot: snapshotOf({ view }), onRespond });
-    const approve = () => screen.getByRole('button', { name: /^Approve/ });
-    const { rerender } = renderRouted(
-      <HITLRequest {...props(viewWith(mergeContext({ summary_digest: OLD })))} />
-    );
-    await user.click(approve());
-    expect(approve()).toHaveAttribute('aria-pressed', 'true');
-
-    rerender(<HITLRequest {...props(viewWith(mergeContext({ summary_digest: NEW })))} />);
-    expect(screen.getByRole('alert')).toHaveTextContent(
-      'The merge evidence changed. Review it and approve again.'
-    );
-    expect(approve()).toHaveAttribute('aria-pressed', 'false');
-
-    rerender(<HITLRequest {...props(viewWith(mergeContext({ summary_digest: OLD })))} />);
-    expect(approve()).toHaveAttribute('aria-pressed', 'false');
-    expect(screen.getByRole('alert')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Send response' })).toBeDisabled();
-
-    await user.click(approve());
-    expect(approve()).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.queryByRole('alert')).toBeNull();
-  });
-
+describe('follow-up 1: request problems', () => {
   it('a malformed recorded response is a request problem, not a render crash', () => {
     show({ ...hitlView(), response: { response: { type: 'tool_approval_response' } } as never });
     expect(screen.getByText('Request cannot be shown')).toBeInTheDocument();
     expect(screen.getByText(/the recorded approvals are malformed/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Send response' })).toBeNull();
   });
-
-  it('drops a PR link that does not point at the summary repository and number', () => {
-    const { unmount } = show(viewWith(mergeContext()));
-    expect(screen.getByRole('link', { name: 'Open PR' })).toHaveAttribute(
-      'href',
-      'https://github.com/owner/repo/pull/7'
-    );
-    unmount();
-    show(viewWith(mergeContext({ pr_url: 'https://github.com/other/repo/pull/7' })));
-    expect(screen.queryByRole('link', { name: 'Open PR' })).toBeNull();
-  });
 });
 
 describe('follow-up 1: copy, links and guards', () => {
-  it('names the merge-nav link differently from the header link', () => {
-    const facts = mergeContext();
-    const view = withPayload(mergeTools(['a']), {
-      merge: [facts] as HITLView['merge'],
-      context: { session_id: 's1', role: 'worker' }
-    });
-    show(view);
-    expect(screen.getByRole('link', { name: 'Open original conversation' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Open agent conversation' })).toBeInTheDocument();
-  });
-
   it.each([null, 'something-new'])(
     'a receipt with transport state %s is worded and toned as recorded, not bad',
     (state) => {
@@ -651,16 +357,6 @@ describe('follow-up 1: copy, links and guards', () => {
       ).toBe('bad');
     }
   );
-
-  it('does not repeat the leading unavailable reason', () => {
-    const facts = mergeContext({
-      stale: true,
-      summary: mergeSummary({ unavailable_reasons: ['Checks are missing.', 'Paths are missing.'] })
-    });
-    show(withPayload(mergeTools(['a']), { merge: [facts] as HITLView['merge'] }));
-    expect(screen.getAllByText(/Checks are missing\./)).toHaveLength(1);
-    expect(screen.getAllByText(/Paths are missing\./)).toHaveLength(1);
-  });
 
   it('after a clean re-read with no decision, says what to do and keeps the lock', () => {
     const { container } = show(hitlView(), {
@@ -714,7 +410,7 @@ describe('follow-up 1: copy, links and guards', () => {
   });
 });
 
-describe('decision state and merge SHAs (UI-C)', () => {
+describe('decision state (UI-C)', () => {
   it('a selected Reject fills as strongly as a selected Approve, with a check and its label', async () => {
     const user = userEvent.setup();
     show(hitlView());
@@ -735,24 +431,5 @@ describe('decision state and merge SHAs (UI-C)', () => {
     // Each tool has its own decision: choosing Approve for one does not clear a Reject on another.
     expect(reject).toHaveTextContent(/^Rejected$/);
     expect(reject.querySelector('svg')).not.toBeNull();
-  });
-
-  it('shows a merge SHA as 7 characters, with the full value in the title and a copy button', async () => {
-    const user = userEvent.setup();
-    const head = 'a'.repeat(40);
-    const base = 'b'.repeat(40);
-    const facts = mergeContext({
-      summary: mergeSummary({ head_sha: head, base_sha: base }),
-      head_sha: head,
-      base_sha: base
-    });
-    show(withPayload(mergeTools(['a']), { merge: [facts] as HITLView['merge'] }));
-    const code = screen.getByTitle(head);
-    expect(code).toHaveTextContent(/^aaaaaaa$/);
-    expect(code).toHaveClass('break-all');
-    const copy = screen.getByRole('button', { name: `Copy full SHA ${head}` });
-    await user.click(copy);
-    expect(await navigator.clipboard.readText()).toBe(head);
-    expect(copy).toHaveTextContent('Copied');
   });
 });

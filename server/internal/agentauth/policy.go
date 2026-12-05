@@ -49,7 +49,6 @@ const (
 	ToolLoopArm                   = "loop_arm"
 	ToolLoopList                  = "loop_list"
 	ToolLoopStop                  = "loop_stop"
-	ToolPreparePullRequestMerge   = "prepare_pull_request_merge"
 	ToolMergePullRequest          = "merge_pull_request"
 	ToolMergePullRequestApproval  = "merge_pull_request_with_approval"
 	ToolGetPullRequestMergeStatus = "get_pull_request_merge_status"
@@ -74,7 +73,7 @@ var AllTools = []string{
 	ToolProjectContext, ToolRemember, ToolForget, ToolOwnerMemory, ToolProjectPropose,
 	ToolTaskGet, ToolTaskList, ToolTaskHistory, ToolTaskTranscript, ToolTranscriptSearch, ToolDelegate, ToolListModels, ToolTaskCancel, ToolTaskRetry, ToolTaskReassign,
 	ToolTaskHold, ToolSteer, ToolFollowUp, ToolSupervisorSend, ToolProjectSettings, ToolReport, ToolLoopArm, ToolLoopList, ToolLoopStop,
-	ToolPreparePullRequestMerge, ToolMergePullRequest, ToolMergePullRequestApproval,
+	ToolMergePullRequest, ToolMergePullRequestApproval,
 	ToolGetPullRequestMergeStatus,
 	ToolDevLeaseAcquire, ToolDevLeaseRelease, ToolDevSync, ToolDevStatus,
 	ToolWebFetch,
@@ -156,7 +155,7 @@ var (
 	scheduleTools  = []string{ToolScheduleList, ToolScheduleCreate, ToolScheduleUpdate, ToolScheduleDelete}
 	workspaceTools = []string{ToolWhoami, ToolOpenPullRequest}
 	mergeTools     = []string{
-		ToolPreparePullRequestMerge, ToolMergePullRequest, ToolMergePullRequestApproval,
+		ToolMergePullRequest, ToolMergePullRequestApproval,
 		ToolGetPullRequestMergeStatus,
 	}
 	devLoopTools = []string{

@@ -1515,42 +1515,8 @@
       }
     },
     {
-      "name": "prepare_pull_request_merge",
-      "description": "Prepare immutable PR merge facts and required route; creates no approval card. Workspace sessions give project_id and expected_sha; the main thread may give repository instead and omit expected_sha.",
-      "input_schema": {
-        "additionalProperties": false,
-        "properties": {
-          "expected_sha": {
-            "pattern": "^[0-9a-f]{40}$",
-            "type": "string"
-          },
-          "pr_number": {
-            "exclusiveMinimum": 0,
-            "type": "integer"
-          },
-          "project_id": {
-            "maxLength": 100,
-            "minLength": 1,
-            "type": "string"
-          },
-          "repository": {
-            "maxLength": 200,
-            "minLength": 3,
-            "type": "string"
-          },
-          "request_id": {
-            "maxLength": 100,
-            "minLength": 1,
-            "type": "string"
-          }
-        },
-        "required": ["pr_number", "request_id"],
-        "type": "object"
-      }
-    },
-    {
       "name": "merge_pull_request",
-      "description": "Merge an auto-policy unprotected PR or return an approval proposal. Reuse request_id to reconcile. Workspace sessions give project_id and expected_sha; the main thread may give repository instead and omit expected_sha.",
+      "description": "Squash-merge a PR once every check on its exact head is green, under the project's auto merge policy. Refuses a stale head (stale_head), a red or running head, and approval-policy projects (approval_required). Workspace sessions give project_id and expected_sha; the main thread may give repository instead and omit expected_sha.",
       "input_schema": {
         "additionalProperties": false,
         "properties": {
@@ -1571,56 +1537,63 @@
             "maxLength": 200,
             "minLength": 3,
             "type": "string"
-          },
-          "request_id": {
-            "maxLength": 100,
-            "minLength": 1,
-            "type": "string"
           }
         },
-        "required": ["pr_number", "request_id"],
+        "required": ["pr_number"],
         "type": "object"
       }
     },
     {
       "name": "merge_pull_request_with_approval",
-      "description": "Evaluate an exact approved merge once; Mainloop continues pending CI under that consent. Do not call again while evaluating; read get_pull_request_merge_status instead.",
+      "description": "Squash-merge a PR after the owner approves this call, once every check on its exact head is green. Use it when the project's merge policy is approval. Same arguments as merge_pull_request.",
       "input_schema": {
         "additionalProperties": false,
         "properties": {
-          "proposal_id": {
+          "expected_sha": {
+            "pattern": "^[0-9a-f]{40}$",
+            "type": "string"
+          },
+          "pr_number": {
+            "exclusiveMinimum": 0,
+            "type": "integer"
+          },
+          "project_id": {
             "maxLength": 100,
             "minLength": 1,
             "type": "string"
           },
-          "request_id": {
-            "maxLength": 100,
-            "minLength": 1,
+          "repository": {
+            "maxLength": 200,
+            "minLength": 3,
             "type": "string"
           }
         },
-        "required": ["proposal_id", "request_id"],
+        "required": ["pr_number"],
         "type": "object"
       }
     },
     {
       "name": "get_pull_request_merge_status",
-      "description": "Read stored merge state using the original proposal_id and request_id, without approval or execution.",
+      "description": "Read a PR's merge state: the project's merge policy, the PR state and head, the CI verdict on that head, and the merge commit once merged.",
       "input_schema": {
         "additionalProperties": false,
         "properties": {
-          "proposal_id": {
+          "pr_number": {
+            "exclusiveMinimum": 0,
+            "type": "integer"
+          },
+          "project_id": {
             "maxLength": 100,
             "minLength": 1,
             "type": "string"
           },
-          "request_id": {
-            "maxLength": 100,
-            "minLength": 1,
+          "repository": {
+            "maxLength": 200,
+            "minLength": 3,
             "type": "string"
           }
         },
-        "required": ["proposal_id", "request_id"],
+        "required": ["pr_number"],
         "type": "object"
       }
     },
@@ -2327,7 +2300,6 @@
         "owner_memory",
         "pending_add",
         "pending_done",
-        "prepare_pull_request_merge",
         "project_context",
         "project_propose",
         "project_settings",
@@ -2387,7 +2359,6 @@
         "owner_memory",
         "pending_add",
         "pending_done",
-        "prepare_pull_request_merge",
         "project_context",
         "project_propose",
         "project_settings",
@@ -2452,7 +2423,6 @@
         "owner_memory",
         "pending_add",
         "pending_done",
-        "prepare_pull_request_merge",
         "project_context",
         "project_propose",
         "project_settings",
@@ -2516,7 +2486,6 @@
         "owner_memory",
         "pending_add",
         "pending_done",
-        "prepare_pull_request_merge",
         "project_context",
         "project_propose",
         "project_settings",
@@ -3073,7 +3042,6 @@
         "merge_pull_request",
         "open_pull_request",
         "owner_memory",
-        "prepare_pull_request_merge",
         "project_context",
         "remember",
         "report",
@@ -3118,7 +3086,6 @@
         "merge_pull_request",
         "open_pull_request",
         "owner_memory",
-        "prepare_pull_request_merge",
         "project_context",
         "remember",
         "report",
@@ -3168,7 +3135,6 @@
         "merge_pull_request",
         "open_pull_request",
         "owner_memory",
-        "prepare_pull_request_merge",
         "project_context",
         "remember",
         "report",
@@ -3217,7 +3183,6 @@
         "merge_pull_request",
         "open_pull_request",
         "owner_memory",
-        "prepare_pull_request_merge",
         "project_context",
         "remember",
         "report",
@@ -3631,7 +3596,6 @@
         "merge_pull_request",
         "open_pull_request",
         "owner_memory",
-        "prepare_pull_request_merge",
         "project_context",
         "remember",
         "report",
@@ -3666,7 +3630,6 @@
         "merge_pull_request",
         "open_pull_request",
         "owner_memory",
-        "prepare_pull_request_merge",
         "project_context",
         "remember",
         "report",
@@ -3706,7 +3669,6 @@
         "merge_pull_request",
         "open_pull_request",
         "owner_memory",
-        "prepare_pull_request_merge",
         "project_context",
         "remember",
         "report",
@@ -3745,7 +3707,6 @@
         "merge_pull_request",
         "open_pull_request",
         "owner_memory",
-        "prepare_pull_request_merge",
         "project_context",
         "remember",
         "report",
@@ -3895,7 +3856,6 @@
         "merge_pull_request",
         "open_pull_request",
         "owner_memory",
-        "prepare_pull_request_merge",
         "project_context",
         "remember",
         "share_file",
@@ -3924,7 +3884,6 @@
         "merge_pull_request",
         "open_pull_request",
         "owner_memory",
-        "prepare_pull_request_merge",
         "project_context",
         "remember",
         "share_file",
@@ -3958,7 +3917,6 @@
         "merge_pull_request",
         "open_pull_request",
         "owner_memory",
-        "prepare_pull_request_merge",
         "project_context",
         "remember",
         "share_file",
@@ -3991,7 +3949,6 @@
         "merge_pull_request",
         "open_pull_request",
         "owner_memory",
-        "prepare_pull_request_merge",
         "project_context",
         "remember",
         "share_file",

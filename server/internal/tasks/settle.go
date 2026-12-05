@@ -515,7 +515,7 @@ func (s *Service) moveOp(ctx context.Context, c reconcile.Claim, op dbq.TaskOper
 
 // CompleteSweep completes a coordination task whose supervisor reported completion once its
 // children have all ended and its report has reached its recipients, and a code task whose own
-// pull request the merge service merged. It also decides a code task whose pull request was closed
+// pull request merged. It also decides a code task whose pull request was closed
 // without merging (see closure.go). Only the task moves; its attempt is stopped by the settle
 // sweep.
 func (s *Service) CompleteSweep() reconcile.Sweep {
@@ -538,8 +538,8 @@ func (s *Service) runComplete(ctx context.Context) error {
 	if err != nil {
 		return errors.Join(append(errs, err)...)
 	}
-	for _, m := range merged {
-		if err := s.completeMerged(ctx, m.ID); err != nil {
+	for _, id := range merged {
+		if err := s.completeMerged(ctx, id); err != nil {
 			errs = append(errs, err)
 		}
 	}
@@ -555,10 +555,9 @@ func (s *Service) runComplete(ctx context.Context) error {
 	return errors.Join(errs...)
 }
 
-// completeMerged completes a code task that reported completed once the merge service has merged
-// its own pull request: the verified merged publication is the completion gate. A pull request
-// merged by anyone else, or at another head, is only observed and never completes the task. The
-// task moves alone; the settle sweep then drains and stops its attempt and releases its slot.
+// completeMerged completes a code task that reported completed once its own pull request is
+// observed merged at the head it published, whoever merged it: the merged publication is the
+// completion gate. The task moves alone; the settle sweep then drains and stops its attempt and releases its slot.
 // The match is re-read under the task's lock, so a concurrent report, cancel or new projection
 // is seen.
 func (s *Service) completeMerged(ctx context.Context, id string) error {
@@ -580,7 +579,7 @@ func (s *Service) completeMerged(ctx context.Context, id string) error {
 		if err := TransitionTask(TaskState{Status: t.Status, Reason: *t.Reason}, TaskState{Status: dbstate.TaskCompleted}); err != nil {
 			return nil, err
 		}
-		after, err := q.CompleteTaskMerged(ctx, dbq.CompleteTaskMergedParams{ID: t.ID, Version: t.Version, MergeProposalID: &rows[0].ProposalID})
+		after, err := q.CompleteTaskMerged(ctx, dbq.CompleteTaskMergedParams{ID: t.ID, Version: t.Version})
 		if err != nil {
 			return nil, err
 		}

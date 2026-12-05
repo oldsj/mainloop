@@ -185,7 +185,6 @@ export const EMPTY_PROJECTION: TaskProjection = {
   ci_state: 'unknown',
   ci_head_sha: null,
   merge_state: null,
-  merge_proposal_id: null,
   publication_state: null,
   pending_approval_ids: [],
   observed_at: null

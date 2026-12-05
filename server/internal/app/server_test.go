@@ -114,7 +114,7 @@ func detail(t *testing.T, r result) any {
 func TestUnimplementedOperationReturns501WithErrorShape(t *testing.T) {
 	t.Parallel()
 	h := newUnimplementedHandler(t, nil)
-	for _, path := range []string{"/hitl/r1/merge/p1/details?section=files"} {
+	for _, path := range []string{"/schedules"} {
 		r := send(h, "GET", path, "", nil)
 		if r.status != http.StatusNotImplemented {
 			t.Fatalf("%s: status = %d, body %s", path, r.status, r.body)
@@ -270,14 +270,14 @@ func TestGuardsApplyToTheAPI(t *testing.T) {
 	})
 	t.Run("dev allows loopback host", func(t *testing.T) {
 		dev := newUnimplementedHandler(t, map[string]string{"DEV_MODE": "true"})
-		if r := send(dev, "GET", "/hitl/r1/merge/p1/details?section=files", "", map[string]string{"Host": "localhost:8000"}); r.status != 501 {
+		if r := send(dev, "GET", "/schedules", "", map[string]string{"Host": "localhost:8000"}); r.status != 501 {
 			t.Fatalf("got %d", r.status)
 		}
 		live := newHandler(t, map[string]string{"DEV_MODE": "true"}, up())
 		if r := send(live, "GET", "/schedules", "", map[string]string{"Host": "localhost:8000"}); r.status != http.StatusServiceUnavailable {
 			t.Fatalf("implemented route got %d: %s", r.status, r.body)
 		}
-		if r := send(h, "GET", "/hitl/r1/merge/p1/details?section=files", "", map[string]string{"Host": "localhost:8000"}); r.status != 404 {
+		if r := send(h, "GET", "/schedules", "", map[string]string{"Host": "localhost:8000"}); r.status != 404 {
 			t.Fatalf("prod loopback got %d", r.status)
 		}
 	})

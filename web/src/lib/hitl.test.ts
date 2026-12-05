@@ -1,13 +1,7 @@
 import { expect, test } from 'vitest';
-import {
-  buildHITLResponse,
-  createHITLChannel,
-  mergeContexts,
-  parseHITL,
-  type HITLState
-} from './hitl';
+import { buildHITLResponse, createHITLChannel, parseHITL, type HITLState } from './hitl';
 import type { HITLView } from './contract';
-import { approvalRequest, decisionReceipt, hitlView, mergeContext } from '../test/fixtures/hitl';
+import { approvalRequest, decisionReceipt, hitlView } from '../test/fixtures/hitl';
 
 const payload = approvalRequest();
 const draft = () => ({
@@ -32,19 +26,6 @@ test('complete per-call choices, exact nested IDs, and no contradictory reasons'
       { id: 'a', approved: true },
       { id: 'b', approved: false, rejection_reason: 'Keep tests' }
     ]
-  });
-  expect(
-    buildHITLResponse(payload, {
-      ...input,
-      reviewedContext: { a: 'f'.repeat(64) }
-    })
-  ).toStrictEqual({
-    type: 'tool_approval_response',
-    approvals: [
-      { id: 'a', approved: true },
-      { id: 'b', approved: false, rejection_reason: 'Keep tests' }
-    ],
-    reviewed_context: { a: 'f'.repeat(64) }
   });
   expect(() => buildHITLResponse(payload, { ...input, decisions: { a: 'approve' } })).toThrow(
     /every call/
@@ -209,7 +190,7 @@ test('4xx refusals show the server detail and end recording even if refresh fail
       },
       async () => {
         failRead = true;
-        throw Object.assign(new Error('Merge proposal expired; prepare a fresh operation'), {
+        throw Object.assign(new Error('Request expired; refresh it'), {
           status
         });
       },
@@ -222,7 +203,7 @@ test('4xx refusals show the server detail and end recording even if refresh fail
     expect(latest.busy).toBe(false);
     expect(latest.uncertain).toBe(false);
     expect(latest.stale).toBe(true);
-    expect(latest.error!).toMatch(/Merge proposal expired; prepare a fresh operation/);
+    expect(latest.error!).toMatch(/Request expired; refresh it/);
   }
 });
 
@@ -312,18 +293,4 @@ test('intentional read cancellation preserves state; a read timeout disables sta
   deadline.abort(new DOMException('Timed out', 'TimeoutError'));
   await channel.refresh('request', deadline.signal);
   expect(latest.stale).toBe(true);
-});
-
-test('merge evidence counts only when the fields it checks are present', () => {
-  expect(mergeContexts(hitlView('request', { merge: [mergeContext()] }))).toStrictEqual([
-    { toolId: 'a', facts: mergeContext() }
-  ]);
-  // The contract marks these fields nullable. A null is not evidence, so it must not read as verified.
-  expect(
-    mergeContexts(hitlView('request', { merge: [mergeContext({ repository: null })] }))
-  ).toStrictEqual([{ toolId: 'a', facts: null }]);
-  expect(
-    mergeContexts(hitlView('request', { merge: [mergeContext({ summary: null })] }))
-  ).toStrictEqual([{ toolId: 'a', facts: null }]);
-  expect(mergeContexts(hitlView('request', { merge: null }))).toStrictEqual([]);
 });

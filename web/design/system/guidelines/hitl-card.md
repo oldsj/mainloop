@@ -26,7 +26,7 @@ The structured input card for a native agent's request: tool-call approvals and 
 - **Unconfirmed:** the submission timed out (after 90 seconds) or the network failed, so it may or may not have been recorded. The card locks, says "do not submit again", and re-reads the request. It unlocks only when the re-read shows a recorded decision.
 - **Stale:** the request was replaced. Show the new request in its own card with fresh controls. The old card is read-only.
 - **Unavailable:** the continuation cannot run, or writes are off on the server. Say so on the card ("Responding disabled by the server."); do not show enabled controls. A refused send (503) with writes off, proven by a re-read, shows the same state and says nothing was recorded.
-- **Merge call:** a call that merges a pull request shows the merge review above its decision (see `merge-review.md`). Approve stays disabled until that evidence is reviewable.
+- **Merge call:** under the Approval merge policy, a call that merges a pull request is an ordinary tool call: the card shows its arguments (the repository or project, the PR number and the expected head SHA) with Approve and Reject.
 - **Loading and error:** show the request title and a retry control. Refreshing reads status only and never resubmits a decision.
 
 The card refreshes while it is mounted and visible, about every four seconds.

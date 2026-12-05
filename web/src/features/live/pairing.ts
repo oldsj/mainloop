@@ -1,7 +1,7 @@
 import { useQueries } from '@tanstack/react-query';
 import { keys } from '@/api/keys';
 import { hitlClient, readHITL, respondHITL } from '@/features/hitl/hitl-client';
-import { mergeContexts, parseHITL, requestTools, type HITLState } from '@/lib/hitl';
+import { parseHITL, requestTools, type HITLState } from '@/lib/hitl';
 import type { HITLView } from '@/lib/contract';
 
 /** While a prompt waits for its request, the session's requests are re-read this often. */
@@ -17,8 +17,8 @@ export interface PermPair {
  * Finds the session request behind a permission prompt the runner shows live. A prompt in a turn
  * Mainloop sent is also the A2A task's input-required request, which kagent raises with the
  * runner's permission id as the call's id and the SDK's tool_use_id as its call id. Only a direct,
- * unanswered request with that one call pairs: a merge review needs its card, and a request with
- * several calls is answered as a whole there.
+ * unanswered request with that one call pairs: a request with several calls is answered as a whole
+ * on its card.
  */
 export function pairOf(
   views: readonly (HITLView | undefined)[],
@@ -29,7 +29,7 @@ export function pairOf(
     const p = parseHITL(view.request.payload);
     if (!p || p.type !== 'tool_approval_request' || p.nested) continue;
     const tools = requestTools(p);
-    if (tools.length !== 1 || mergeContexts(view).length) continue;
+    if (tools.length !== 1) continue;
     const [tool] = tools;
     if (tool && (tool.id === perm.id || (perm.toolUseID && tool.call_id === perm.toolUseID))) {
       return { requestId: view.request.id, toolId: tool.id };

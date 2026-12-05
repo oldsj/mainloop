@@ -3,13 +3,7 @@
  * digests are invented. Each factory returns a complete generated type, so a contract change
  * fails tsc here rather than in a test that happens to read the missing field.
  */
-import type {
-  DecisionReceipt,
-  HITLView,
-  MergeSummary,
-  ToolApprovalRequest,
-  VerifiedMergeContext
-} from '@/lib/contract';
+import type { DecisionReceipt, HITLView, ToolApprovalRequest } from '@/lib/contract';
 
 export function approvalRequest(overrides: Partial<ToolApprovalRequest> = {}): ToolApprovalRequest {
   return {
@@ -52,7 +46,6 @@ export function hitlView(id = 'request', overrides: Partial<HITLView> = {}): HIT
     unavailable_reason: null,
     context: {},
     writes_enabled: true,
-    merge: null,
     ...overrides
   };
 }
@@ -76,63 +69,5 @@ export function decisionReceipt(request: HITLView['request']): DecisionReceipt {
     calls: [],
     associations: [],
     outbound_message_id: 'outbound'
-  };
-}
-
-export function mergeSummary(overrides: Partial<MergeSummary> = {}): MergeSummary {
-  return {
-    version: 1,
-    proposal_id: 'proposal-1',
-    repository: 'owner/repo',
-    pr_number: 7,
-    title: 'Add retry button',
-    description_excerpt: 'Adds a retry button.',
-    description_truncated: false,
-    description_digest: 'd'.repeat(64),
-    description_length: 20,
-    file_count: 2,
-    additions: 10,
-    deletions: 1,
-    paths_digest: 'e'.repeat(64),
-    paths_preview: ['src/a.ts', 'src/b.ts'],
-    paths_preview_truncated: false,
-    protected_matches: [],
-    approval_reasons: [{ type: 'project_policy' }],
-    policy: 'approval',
-    policy_version: 1,
-    globs_version: 1,
-    head: 'feature',
-    head_sha: 'b'.repeat(40),
-    base: 'main',
-    base_sha: 'c'.repeat(40),
-    ci: null,
-    mapping_evidence: null,
-    availability: 'ready',
-    unavailable_reasons: [],
-    ...overrides
-  };
-}
-
-export function mergeContext(overrides: Partial<VerifiedMergeContext> = {}): VerifiedMergeContext {
-  return {
-    tool_id: 'a',
-    proposal_id: 'proposal-1',
-    summary: mergeSummary(),
-    summary_digest: 'a'.repeat(64),
-    availability: 'ready',
-    freshness_reason: null,
-    details_url: null,
-    pr_url: 'https://github.com/owner/repo/pull/7',
-    repository: 'owner/repo',
-    pr_number: 7,
-    head: 'feature',
-    head_sha: 'b'.repeat(40),
-    base: 'main',
-    base_sha: 'c'.repeat(40),
-    protected_matches: [],
-    stale: false,
-    state: null,
-    deadline: null,
-    ...overrides
   };
 }

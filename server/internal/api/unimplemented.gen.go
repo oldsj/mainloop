@@ -164,11 +164,6 @@ func (Unimplemented) GetHITL(context.Context, GetHITLRequestObject) (GetHITLResp
 	return nil, apierr.NotImplemented
 }
 
-// GetHITLMergeDetails is not implemented yet.
-func (Unimplemented) GetHITLMergeDetails(context.Context, GetHITLMergeDetailsRequestObject) (GetHITLMergeDetailsResponseObject, error) {
-	return nil, apierr.NotImplemented
-}
-
 // GetHITLObserverStatus is not implemented yet.
 func (Unimplemented) GetHITLObserverStatus(context.Context, GetHITLObserverStatusRequestObject) (GetHITLObserverStatusResponseObject, error) {
 	return nil, apierr.NotImplemented
