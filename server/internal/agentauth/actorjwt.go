@@ -90,7 +90,7 @@ func NewActorJWT(issuer, jwksURL, audience, caFile string) (*ActorJWT, error) {
 
 // rootsWith is the system roots plus the PEM certificates in caFile.
 func rootsWith(caFile string) (*x509.CertPool, error) {
-	pem, err := os.ReadFile(caFile)
+	pem, err := os.ReadFile(caFile) //nolint:gosec // the operator-configured MCP_ACTOR_JWT_CA_FILE
 	if err != nil {
 		return nil, fmt.Errorf("agentauth: read MCP_ACTOR_JWT_CA_FILE: %w", err)
 	}
