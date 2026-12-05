@@ -380,11 +380,9 @@ func (e *env) makeWorkspace(sessionID, branch string) {
 	}
 	if _, err := e.pool.Exec(ctx,
 		`INSERT INTO workspaces
-		    (id,user_id,project_id,repo_url,ref,branch,agent_kind,agent_namespace,agent_name,ports,idle_timeout_minutes,environment,request_id)
+		    (id,user_id,project_id,repo_url,ref,branch,agent_kind,agent_namespace,agent_name,ports,idle_timeout_minutes,request_id)
 		 VALUES ($1,$2,$3,'https://github.com/o/n','main',$4,'claude','kagent','mainloop-main',
-		         '[{"name":"app","number":3000}]',45,
-		         '{"environment_id":"e1","version_id":"v1","platform":"linux/arm64","image":"img@sha256:x","policy_identity":"v1:val"}',
-		         $5)`,
+		         '[{"name":"app","number":3000}]',45,$5)`,
 		sessionID, owner, projectID, branch, "req-"+sessionID); err != nil {
 		e.t.Fatal(err)
 	}
@@ -392,16 +390,16 @@ func (e *env) makeWorkspace(sessionID, branch string) {
 
 // workspaceManifest reads back the fields the fork's workspace row should have copied, and
 // reports whether the row exists at all.
-func (e *env) workspaceManifest(id string) (repoURL, branch, agentKind, agentNamespace string, idleMinutes int32, ports, environment string, ok bool) {
+func (e *env) workspaceManifest(id string) (repoURL, branch, agentKind, agentNamespace string, idleMinutes int32, ports string, ok bool) {
 	e.t.Helper()
 	row := e.pool.QueryRow(context.Background(),
-		`SELECT repo_url, branch, agent_kind, agent_namespace, idle_timeout_minutes, ports, environment
+		`SELECT repo_url, branch, agent_kind, agent_namespace, idle_timeout_minutes, ports
 		 FROM workspaces WHERE id=$1`, id)
-	var portsJSON, envJSON []byte
-	if err := row.Scan(&repoURL, &branch, &agentKind, &agentNamespace, &idleMinutes, &portsJSON, &envJSON); err != nil {
-		return "", "", "", "", 0, "", "", false
+	var portsJSON []byte
+	if err := row.Scan(&repoURL, &branch, &agentKind, &agentNamespace, &idleMinutes, &portsJSON); err != nil {
+		return "", "", "", "", 0, "", false
 	}
-	return repoURL, branch, agentKind, agentNamespace, idleMinutes, string(portsJSON), string(envJSON), true
+	return repoURL, branch, agentKind, agentNamespace, idleMinutes, string(portsJSON), true
 }
 
 func (e *env) workspaceOpCount(id string) int {
@@ -432,23 +430,23 @@ func TestForkOfAWorkspaceCreatesAWorkspaceRow(t *testing.T) {
 		t.Fatal("fork did not return a new session id")
 	}
 
-	srcRepoURL, srcBranch, srcKind, srcNamespace, srcIdle, srcPorts, srcEnv, ok := e.workspaceManifest(id)
+	srcRepoURL, srcBranch, srcKind, srcNamespace, srcIdle, srcPorts, ok := e.workspaceManifest(id)
 	if !ok {
 		t.Fatal("the source workspace row is missing")
 	}
-	repoURL, branch, agentKind, agentNamespace, idleMinutes, ports, environment, ok := e.workspaceManifest(out.NewSessionId)
+	repoURL, branch, agentKind, agentNamespace, idleMinutes, ports, ok := e.workspaceManifest(out.NewSessionId)
 	if !ok {
 		t.Fatal("the fork has no workspace row")
 	}
 	// branch is the one field makeWorkspace gave the fork's source deliberately different from a
 	// fresh default, so it is compared against that literal; everything else is compared against
-	// the source's own row, read back the same way (jsonb re-serializes ports and environment in
+	// the source's own row, read back the same way (jsonb re-serializes ports in
 	// its own canonical form, so a literal here would be comparing against the wrong thing).
 	if repoURL != srcRepoURL || branch != "feature-x" || agentKind != srcKind ||
-		agentNamespace != srcNamespace || idleMinutes != srcIdle || ports != srcPorts || environment != srcEnv {
-		t.Fatalf("manifest not copied from source (repo=%s branch=%s kind=%s ns=%s idle=%d ports=%s env=%s):\ngot  repo=%s branch=%s kind=%s ns=%s idle=%d ports=%s env=%s",
-			srcRepoURL, srcBranch, srcKind, srcNamespace, srcIdle, srcPorts, srcEnv,
-			repoURL, branch, agentKind, agentNamespace, idleMinutes, ports, environment)
+		agentNamespace != srcNamespace || idleMinutes != srcIdle || ports != srcPorts {
+		t.Fatalf("manifest not copied from source (repo=%s branch=%s kind=%s ns=%s idle=%d ports=%s):\ngot  repo=%s branch=%s kind=%s ns=%s idle=%d ports=%s",
+			srcRepoURL, srcBranch, srcKind, srcNamespace, srcIdle, srcPorts,
+			repoURL, branch, agentKind, agentNamespace, idleMinutes, ports)
 	}
 	if e.bindingKsid(out.NewSessionId) == "" {
 		t.Fatal("the forked workspace's binding has no kagent session id")
@@ -469,7 +467,7 @@ func TestForkOfAPlainSessionGetsNoWorkspaceRow(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, _, _, _, _, _, _, ok := e.workspaceManifest(out.NewSessionId); ok {
+	if _, _, _, _, _, _, ok := e.workspaceManifest(out.NewSessionId); ok {
 		t.Fatal("a fork of a non-workspace session should not get a workspace row")
 	}
 }

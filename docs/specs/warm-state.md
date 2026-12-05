@@ -5,8 +5,11 @@ the measure-then-design output for [#288](https://github.com/oldsj/mainloop/issu
 Mainloop-held toolchain config and a per-project warm seed so that the second session in a
 repository is as fast as a warmed laptop checkout, for any language, with nothing committed to the
 repository. See [ROADMAP.md](../../ROADMAP.md#durable-project-warm-state) for how this fits the
-rest of the product direction, and [environments.md](environments.md) for the environment
-registration and selection this extends.
+rest of the product direction, and [project Harness](harness.md) for how a project picks its
+image today. This design was written against registered development environments, which are
+removed: a project now picks a kagent Harness, and the measurements below that name the "cache
+environment" are a record of that earlier setup. Where the design says `base_environment`, read the
+project's Harness.
 
 One piece is implemented, experimental and owner-only, ahead of the rest: a checkpoint and fork API
 directly over kagent's `CheckpointService`, built so the owner can run the live fork-vs-cache-image
@@ -195,7 +198,7 @@ safety numbers would violate the project's own evidence rule (AGENTS.md: "never 
 fixture, mocked integration, or agent claim as live proof").
 
 The cache archive also generalizes a pattern this project already runs in production: `cache-main`
-(`environments.md`, "Following a watched tag"; `docs/github-automation.md`, "Workspace cache image") is
+(then followed through a registered environment's watched tag, since removed; `docs/github-automation.md`, "Workspace cache image") was
 exactly a warm-state archive today, just baked into an image, built on a fixed schedule, for one
 project only, with a recipe that lives in the repository. This design keeps the same shape —
 checkout plus cache directories, captured after a successful warm-up, restored at workspace
@@ -219,7 +222,7 @@ here, dropping the ones that assume a devcontainer runtime:
 
 | Field                | Meaning                                                                                                                                          | Source                                                                     |
 | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------- |
-| `base_environment`   | The registered `Environment`/`version_id` to start from (`environments.md`)                                                                      | existing environment registration                                          |
+| `base_environment`   | The project's [Harness](harness.md) to start from                                                                                                | existing project Harness                                                   |
 | `setup_script`       | Run once, from a clean checkout on `base_environment`, to produce the warm state (`go mod download`, `pnpm install --frozen-lockfile`, …)        | new                                                                        |
 | `maintenance_script` | Run on each scheduled refresh before re-archiving; optional, defaults to `setup_script`                                                          | new, mirrors devcontainer's `updateContentCommand`                         |
 | `cache_paths`        | Directories under `/data` the archive preserves beyond the checkout itself (e.g. `/opt/cache` today; project-declared, not hardcoded to Go/pnpm) | new, generalizes the `/opt/cache` env vars `agentcontext.go` already names |
@@ -228,17 +231,16 @@ here, dropping the ones that assume a devcontainer runtime:
 
 No feature/customization layer (devcontainer's `features`) is proposed yet: #288 asks for a
 language-agnostic warm-state mechanism, not a devcontainer-compatible runtime, and adding one
-without a concrete need would be speculative. `base_environment` continues to go through the
-existing single-registry-allowlisted, digest-pinned, statically-validated path in
-`environments.md`; this config adds the setup/maintenance/cache/env fields next to it, scoped to
+without a concrete need would be speculative. `base_environment` is the project's Harness, which
+the infrastructure repository declares ([project Harness](harness.md)); this config adds the setup/maintenance/cache/env fields next to it, scoped to
 one project, editable without a repository change or a new PR.
 
 ## Seed refresh as a reconciled intent row
 
 Refreshing a project's warm state (producing a new archive, or re-checkpointing a seed session
 if fork is adopted later) is a durable side effect and follows the reconciler rule already used
-elsewhere in this codebase (AGENTS.md; `server/internal/reconcile`; `environments.md`'s
-watched-tag follow sweep; `devloop.md`'s `devloop_operations`): a `warm_seed_refresh` row with
+elsewhere in this codebase (AGENTS.md; `server/internal/reconcile`; `devloop.md`'s
+`devloop_operations`): a `warm_seed_refresh` row with
 an explicit state (`planned`, `running`, `succeeded`, `failed`) and an idempotency key of
 `(project_id, default_branch_commit, config_revision)`, so a merge to the default branch, a
 config edit, and a scheduled sweep that all land on the same commit and config collapse into one
@@ -273,8 +275,8 @@ never flow into the archive path at all.
 
 ## Owner visibility and attention
 
-The project page shows the toolchain build and seed state next to the existing environment
-selection (`environments.md`'s "Implemented project UI"): default-branch commit the seed is warm
+The project page shows the toolchain build and seed state next to the project's
+Harness ([project Harness](harness.md)): default-branch commit the seed is warm
 for, its age, its size, when it last refreshed, and the last failure's log if any. A failed
 build or refresh, or a seed past `max_seed_age`, raises one persistent owner attention item with
 a one-line ask (ROADMAP.md: "Repeated unchanged blockers produce one persistent attention item
@@ -286,7 +288,7 @@ age limit) works exactly as workspace creation does today, just without the warm
 ## Single registry allowlist
 
 Issue #288 names a real, already-observed failure mode: Mainloop's `ENVIRONMENT_REGISTRY_ALLOWLIST`
-(`server/internal/config/config.go:34`, `environments.md`), kagent's `developmentEnvironmentRegistries`,
+(since removed with registered environments), kagent's `developmentEnvironmentRegistries`,
 and zot's own access rules are three independently edited lists that drifted and broke every
 zot-image session with `PermissionDenied` (in the private deployment repository). Both kagent's control-auth
 config and zot's access rules live outside this repository (`oldsj/kagent`, the private deployment repository),
@@ -318,8 +320,8 @@ Mainloop-held, project-scoped (or project-plus-person-scoped), non-repository co
 feeds workspace creation. Rather than a second config path, #100's personal layer should be
 modeled as an optional override merged onto this spec's project-level `setup_script`/`environment`/
 `cache_paths` fields for one person's sessions, resolved at workspace creation the same way
-environment selection already resolves once per workspace (`environments.md`, "Workspace
-environment resolution"). This spec does not implement that merge; it is named here so the two
+a project's Harness already resolves once per workspace (`workspaces.md`, "Workspace
+Harness resolution"). This spec does not implement that merge; it is named here so the two
 issues are not built as competing mechanisms.
 
 ## Dev harness snapshot policy

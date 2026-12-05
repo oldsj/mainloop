@@ -20,7 +20,9 @@ effort are chosen per turn on top of it. See [provider profiles](docs/specs/prov
 
 The kagent resource that says how an agent runs: runtime, image, CPU and memory, idle timeout and
 snapshots. A project's dev environment is a Harness whose image is built `FROM` the upstream
-harness image and declared in the infrastructure repository; a project picks one.
+harness image and declared in the infrastructure repository. A project picks one from the
+operator's `WORKSPACE_HARNESSES` list; null means the provider profile's own workspace Agent. See
+[project Harness](docs/specs/harness.md).
 
 ## Safety baseline
 

@@ -100,46 +100,6 @@ func (q *Queries) DecideAnsweredProjectProposals(ctx context.Context, ownerID st
 	return items, nil
 }
 
-const findOwnedEnvironmentVersionByImage = `-- name: FindOwnedEnvironmentVersionByImage :one
-SELECT v.environment_id, v.id AS version_id
-FROM environment_versions v
-JOIN dev_environments e ON e.id = v.environment_id
-WHERE e.owner_id = $1 AND v.validation_status = 'static_validated'
-  AND v.registry = $2 AND v.repository = $3
-  AND v.architecture = $4
-  AND (v.index_digest = $5 OR v.platform_manifest_digest = $5)
-ORDER BY v.created_at, v.id
-LIMIT 1
-`
-
-type FindOwnedEnvironmentVersionByImageParams struct {
-	OwnerID      string
-	Registry     *string
-	Repository   *string
-	Architecture *string
-	Digest       *string
-}
-
-type FindOwnedEnvironmentVersionByImageRow struct {
-	EnvironmentID string
-	VersionID     string
-}
-
-// The owner's statically validated environment version of an image: same registry, repository
-// and architecture, and the digest is the version's index or platform manifest digest.
-func (q *Queries) FindOwnedEnvironmentVersionByImage(ctx context.Context, arg FindOwnedEnvironmentVersionByImageParams) (FindOwnedEnvironmentVersionByImageRow, error) {
-	row := q.db.QueryRow(ctx, findOwnedEnvironmentVersionByImage,
-		arg.OwnerID,
-		arg.Registry,
-		arg.Repository,
-		arg.Architecture,
-		arg.Digest,
-	)
-	var i FindOwnedEnvironmentVersionByImageRow
-	err := row.Scan(&i.EnvironmentID, &i.VersionID)
-	return i, err
-}
-
 const finishProjectProposal = `-- name: FinishProjectProposal :execrows
 UPDATE project_proposals
 SET state = $1, project_id = $2, last_error = $3,

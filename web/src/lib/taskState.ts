@@ -176,7 +176,6 @@ export const EMPTY_PROJECTION: TaskProjection = {
   agent_activity: null,
   delivery_state: null,
   workspace_health: null,
-  environment_version_id: null,
   repository: null,
   branch: null,
   pr_url: null,
@@ -443,7 +442,6 @@ function humanize(value: string): string {
 export interface Workspace {
   repository: string | null;
   branch: string | null;
-  environmentVersionId: string | null;
   workspaceId: string | null;
   sessionId: string | null;
 }
@@ -454,7 +452,6 @@ export function workspaceFacts(view: TaskView): Workspace {
   return {
     repository: view.projection.repository ?? null,
     branch: view.projection.branch ?? view.task.checkout?.branch ?? null,
-    environmentVersionId: view.projection.environment_version_id ?? null,
     workspaceId: attempt?.workspace_id ?? null,
     sessionId: attempt?.session_id ?? null
   };

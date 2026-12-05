@@ -353,7 +353,7 @@ func (s *Service) check(ctx context.Context, c capability, skip string) (authori
 func sameAuthority(a, b authority) bool {
 	// Activity timestamps are deliberately excluded: a turn may update them without changing scope.
 	return a.W.ID == b.W.ID && a.W.UserID == b.W.UserID && a.W.ProjectID == b.W.ProjectID && a.W.Repository == b.W.Repository && a.W.Branch == b.W.Branch && a.W.Ref == b.W.Ref && a.W.Depth == b.W.Depth && a.W.AgentNamespace == b.W.AgentNamespace && a.W.AgentName == b.W.AgentName &&
-		a.W.NativeSessionID == b.W.NativeSessionID && a.W.Generation == b.W.Generation && reflect.DeepEqual(a.W.Environment, b.W.Environment) && reflect.DeepEqual(a.G, b.G) && reflect.DeepEqual(a.P, b.P) && a.PolicyVersion == b.PolicyVersion
+		a.W.NativeSessionID == b.W.NativeSessionID && a.W.Generation == b.W.Generation && reflect.DeepEqual(a.G, b.G) && reflect.DeepEqual(a.P, b.P) && a.PolicyVersion == b.PolicyVersion
 }
 
 // Enroll freezes the held writer generation and confirmed native runtime, then publishes a push

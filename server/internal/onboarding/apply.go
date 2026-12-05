@@ -5,7 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"strings"
+	"net/http"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -15,9 +15,9 @@ import (
 	"github.com/oldsj/mainloop/server/internal/apierr"
 	"github.com/oldsj/mainloop/server/internal/attention"
 	"github.com/oldsj/mainloop/server/internal/ci"
+	"github.com/oldsj/mainloop/server/internal/config"
 	"github.com/oldsj/mainloop/server/internal/db/dbq"
 	"github.com/oldsj/mainloop/server/internal/db/dbstate"
-	"github.com/oldsj/mainloop/server/internal/environments"
 	"github.com/oldsj/mainloop/server/internal/events"
 	"github.com/oldsj/mainloop/server/internal/github"
 	"github.com/oldsj/mainloop/server/internal/reconcile"
@@ -37,13 +37,6 @@ type ProjectWriter interface {
 	Import(ctx context.Context, text string) (dbq.Project, error)
 }
 
-// EnvironmentWriter is the environment API the apply step uses.
-type EnvironmentWriter interface {
-	Register(ctx context.Context, owner string, req api.RegisterEnvironment) (api.RegisteredEnvironment, error)
-	Select(ctx context.Context, owner, projectID string, req api.SelectEnvironment) (api.ProjectEnvironmentSelection, error)
-	Selection(ctx context.Context, owner, projectID string) (api.ProjectEnvironmentSelection, bool, error)
-}
-
 // VerificationWriter sets a project's checks mode.
 type VerificationWriter interface {
 	SetVerificationMode(ctx context.Context, ownerID, projectID string, mode dbstate.VerificationMode) (ci.Verification, error)
@@ -56,16 +49,12 @@ type Applier struct {
 	Pool         *pgxpool.Pool
 	OwnerID      string
 	Projects     ProjectWriter
-	Environments EnvironmentWriter
 	Verification VerificationWriter
+	// Harnesses are the operator's WORKSPACE_HARNESSES; a proposed Harness is checked again here.
+	Harnesses config.WorkspaceHarnesses
 	// GitHub re-checks the App's installation when applying; nil skips the check.
 	GitHub InstallChecker
-	// RegistryAllowlist parses a proposed image to find an environment already registered for it.
-	RegistryAllowlist []string
-	// Resolver finds the environment of a proposal that names no image, when the project has
-	// none: the repository's devcontainer.json, else the operator's default.
-	Resolver Resolver
-	Log      *slog.Logger
+	Log    *slog.Logger
 }
 
 func (a *Applier) log() *slog.Logger {
@@ -181,14 +170,9 @@ func (a *Applier) apply(ctx context.Context, p Proposal) (string, error) {
 			return "", err
 		}
 	}
-	if p.Spec.EnvironmentImage == "" {
-		if err := a.defaultEnvironment(ctx, &p, project); err != nil {
-			return "", fmt.Errorf("environment: %w", err)
-		}
-	}
-	if p.Spec.EnvironmentImage != "" {
-		if err := a.environment(ctx, p, project.ID); err != nil {
-			return "", fmt.Errorf("environment: %w", err)
+	if p.Spec.Harness != "" {
+		if err := a.harness(ctx, p, project.ID); err != nil {
+			return "", fmt.Errorf("harness: %w", err)
 		}
 	}
 	if m := p.Spec.VerificationMode; m != "" {
@@ -202,76 +186,23 @@ func (a *Applier) apply(ctx context.Context, p Proposal) (string, error) {
 	return project.ID, nil
 }
 
-// defaultEnvironment gives a project whose proposal named no image the environment its repository
-// declares, else the operator's default, so that its first code task does not fail. It changes
-// nothing for a project that already has an environment. When nothing names one it records that
-// and asks the owner in Needs you. A declaration's checks mode applies when the proposal named none.
-func (a *Applier) defaultEnvironment(ctx context.Context, p *Proposal, project dbq.Project) error {
-	_, selected, err := a.Environments.Selection(ctx, a.OwnerID, project.ID)
-	if err != nil {
+// harness sets the project's Harness to the proposed one, which must still be declared.
+func (a *Applier) harness(ctx context.Context, p Proposal, projectID string) error {
+	if _, ok := a.Harnesses.Find(p.Spec.Harness); !ok {
+		return apierr.New(http.StatusUnprocessableEntity, fmt.Sprintf("harness %q is no longer declared; declared: %s", p.Spec.Harness, declared(a.Harnesses)))
+	}
+	q := dbq.New(a.Pool)
+	current, err := q.GetProjectHarness(ctx, projectID)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return err
 	}
-	if selected {
-		return a.event(ctx, p.ID, "environment", "unchanged: the project already has one")
+	if current == p.Spec.Harness {
+		return a.event(ctx, p.ID, "harness", "already "+current)
 	}
-	choice := a.Resolver.Resolve(ctx, github.Repo{Owner: project.Owner, Name: project.Name})
-	if choice.Image == "" {
-		detail := "no environment: " + strings.Join(choice.Notes, "; ")
-		if err := a.event(ctx, p.ID, "environment", detail+"; asked the owner to pick one"); err != nil {
-			return err
-		}
-		return events.InTxPublish(ctx, a.Pool, func(tx pgx.Tx) ([]events.Draft, error) {
-			return attention.Open(ctx, tx, a.OwnerID, environments.NeededItem(project.ID, project.FullName,
-				"Onboarding found none: "+strings.Join(choice.Notes, "; ")+"."))
-		})
-	}
-	p.Spec.EnvironmentImage, p.Spec.EnvironmentArchitecture = choice.Image, choice.Architecture
-	if p.Spec.VerificationMode == "" {
-		p.Spec.VerificationMode = choice.VerificationMode
-	}
-	return a.event(ctx, p.ID, "environment", fmt.Sprintf("from %s: %s (%s)", choice.Source, choice.Image, choice.Architecture))
-}
-
-// environment selects the proposed image for the project: an environment version the owner
-// already has for it, or a new environment registered for it.
-func (a *Applier) environment(ctx context.Context, p Proposal, projectID string) error {
-	ref, err := environments.ParseReference(p.Spec.EnvironmentImage, a.RegistryAllowlist)
-	if err != nil {
-		return apierr.Invalid(err.Error())
-	}
-	envID, versionID, how := "", "", "reused"
-	found, err := dbq.New(a.Pool).FindOwnedEnvironmentVersionByImage(ctx, dbq.FindOwnedEnvironmentVersionByImageParams{
-		OwnerID: a.OwnerID, Registry: &ref.Registry, Repository: &ref.Repository,
-		Architecture: &p.Spec.EnvironmentArchitecture, Digest: &ref.Digest,
-	})
-	switch {
-	case err == nil:
-		envID, versionID = found.EnvironmentID, found.VersionID
-	case errors.Is(err, pgx.ErrNoRows):
-		arch := api.RegisterEnvironmentArchitecture(p.Spec.EnvironmentArchitecture)
-		reg, err := a.Environments.Register(ctx, a.OwnerID, api.RegisterEnvironment{
-			Name: p.Repository, Image: &p.Spec.EnvironmentImage, Architecture: &arch,
-		})
-		if err != nil {
-			return err
-		}
-		envID, versionID, how = reg.Environment.Id, reg.Version.Id, "registered"
-	default:
+	if err := q.SetProjectHarness(ctx, dbq.SetProjectHarnessParams{ProjectID: projectID, Harness: p.Spec.Harness}); err != nil {
 		return err
 	}
-	current, ok, err := a.Environments.Selection(ctx, a.OwnerID, projectID)
-	if err != nil {
-		return err
-	}
-	if ok && current.EnvironmentId == envID && !current.FollowDefault && current.VersionId != nil && *current.VersionId == versionID {
-		return a.event(ctx, p.ID, "environment", fmt.Sprintf("already selected: environment %s version %s", envID, versionID))
-	}
-	if _, err := a.Environments.Select(ctx, a.OwnerID, projectID, api.SelectEnvironment{
-		EnvironmentId: envID, VersionId: &versionID, ExpectedVersion: current.Revision,
-	}); err != nil {
-		return err
-	}
-	return a.event(ctx, p.ID, "environment", fmt.Sprintf("%s environment %s version %s and selected it", how, envID, versionID))
+	return a.event(ctx, p.ID, "harness", "set to "+p.Spec.Harness)
 }
 
 func (a *Applier) event(ctx context.Context, id, step, detail string) error {

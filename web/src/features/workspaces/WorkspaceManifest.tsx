@@ -1,16 +1,14 @@
 import type { ReactNode } from 'react';
 import { httpUrl } from '@/lib/url';
-import { declaredPorts, digestPrefix, lastActivity, type WorkspaceLifecycle } from './model';
+import { declaredPorts, lastActivity, type WorkspaceLifecycle } from './model';
 
 /**
  * The facts the workspace was declared with. Every value is shown as the server sent it; the only
- * derived values are the short image digest (`digestPrefix`) and the port list, which skips rows it
- * cannot read and says how many it skipped.
+ * derived value is the port list, which skips rows it cannot read and says how many it skipped.
  */
 export function WorkspaceManifest({ workspace }: { workspace: WorkspaceLifecycle }) {
   const { manifest } = workspace;
   const { ports, dropped } = declaredPorts(manifest.dev.ports);
-  const environment = manifest.development_environment;
   const repoHref = httpUrl(manifest.repo_url);
 
   return (
@@ -36,15 +34,6 @@ export function WorkspaceManifest({ workspace }: { workspace: WorkspaceLifecycle
           )}
         </Fact>
         <Fact label="Branch">{manifest.branch}</Fact>
-        <Fact label="Development environment">
-          {environment ? (
-            <span title={environment.image}>
-              {digestPrefix(environment.image) ?? 'unknown'} · {environment.platform}
-            </span>
-          ) : (
-            'Not declared'
-          )}
-        </Fact>
         <Fact label="Base ref">{manifest.ref || 'Default'}</Fact>
         <Fact label="Agent">{manifest.agent_kind}</Fact>
         <Fact label="Idle timeout">{`${manifest.dev.idle_timeout_minutes} minutes`}</Fact>

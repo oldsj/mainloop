@@ -219,11 +219,10 @@ RETURNING *;
 -- name: NextAttemptNumber :one
 SELECT (coalesce(max(number), 0) + 1)::int FROM task_attempts WHERE task_id = $1;
 
--- The native session of a code attempt, once the workspace exists. The environment is filled once.
+-- The native session of a code attempt, once the workspace exists.
 -- name: AttachAttemptSession :one
 UPDATE task_attempts
-SET session_id = $2, binding_id = $2, workspace_id = $2,
-    environment = coalesce(environment, sqlc.narg(environment)::jsonb), updated_at = now()
+SET session_id = $2, binding_id = $2, workspace_id = $2, updated_at = now()
 WHERE id = $1 AND state = 'creating' AND (session_id IS NULL OR session_id = $2)
 RETURNING *;
 
@@ -317,7 +316,6 @@ LIMIT $1;
 -- name: SetTaskAttempt :one
 UPDATE tasks
 SET current_attempt_id = sqlc.narg(current_attempt_id), status = sqlc.arg(status), reason = sqlc.narg(reason),
-    accepted_environment = coalesce(accepted_environment, sqlc.narg(accepted_environment)::jsonb),
     decision_attempt_id = CASE WHEN sqlc.arg(status) = 'blocked' THEN decision_attempt_id END,
     decision_report_id = CASE WHEN sqlc.arg(status) = 'blocked' THEN decision_report_id END,
     decision_action = CASE WHEN sqlc.arg(status) = 'blocked' THEN decision_action END,
@@ -647,9 +645,6 @@ SELECT full_name FROM projects WHERE id = $1;
 
 -- name: ListOpenOperationsForSource :many
 SELECT * FROM task_operations WHERE source_attempt_id = $1 AND state NOT IN ('completed', 'blocked');
-
--- name: GetWorkspaceEnvironment :one
-SELECT environment FROM workspaces WHERE id = $1;
 
 -- Coordination tasks whose supervisor reported completion and that wait for reconciliation.
 -- name: ListReconcilingCoordinationTasks :many

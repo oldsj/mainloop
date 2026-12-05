@@ -8,7 +8,6 @@ import { BACK_LINK, BackIcon, PageHeader } from '@/components/shared/page-header
 import { SkeletonHeader, SkeletonRows } from '@/components/shared/skeleton';
 import { StatusBadge } from '@/components/shared/status-badge';
 import { cn } from '@/components/ui/cn';
-import { EnvironmentSection } from '@/features/environments/EnvironmentSection';
 import { SessionRow } from '@/features/sessions/SessionRow';
 import { relativeTime, workspaceFor } from '@/features/sessions/model';
 import {
@@ -18,6 +17,7 @@ import {
 import { agentLabel } from '@/lib/agentLabel';
 import { avatarUrl, httpsUrl } from '@/lib/url';
 import type { StuckState } from '@/lib/taskState';
+import { HarnessSection } from './HarnessSection';
 import { InstructionsSection } from './InstructionsSection';
 import { MemorySection } from './MemorySection';
 import { MergePolicySection } from './MergePolicySection';
@@ -358,7 +358,7 @@ export function ProjectPage({ id, tasks, stuckSessions }: ProjectPageProps) {
             <SupervisorSettingsSection projectId={id} />
             <WorkerLimitSection projectId={id} />
             <VerificationSection projectId={id} />
-            <EnvironmentSection projectId={id} />
+            <HarnessSection projectId={id} />
             <PreviewPortsSection projectId={id} />
           </div>
         </div>

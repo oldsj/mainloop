@@ -93,8 +93,7 @@ export function TaskFacts({ view }: { view: TaskView }) {
   const published = !notPublishedYet(view.projection);
   const checkout: [string, string | null][] = [
     ['Repository', workspace.repository],
-    ['Branch', workspace.branch],
-    ['Environment', workspace.environmentVersionId]
+    ['Branch', workspace.branch]
   ];
   const reported = checkout.filter((row): row is [string, string] => row[1] !== null);
 

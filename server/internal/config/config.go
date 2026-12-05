@@ -35,18 +35,6 @@ type Config struct {
 	Auth        Auth
 	MCPActorJWT MCPActorJWT
 
-	// EnvironmentRegistryAllowlist limits OCI registries for development environments.
-	EnvironmentRegistryAllowlist RegistryAllowlist `env:"ENVIRONMENT_REGISTRY_ALLOWLIST" envDefault:"[\"ghcr.io\"]"`
-	// EnvironmentDefaultImage is the digest-pinned image a project gets at onboarding when neither
-	// its proposal nor its repository's devcontainer.json names one. Empty means there is no
-	// default, and the owner is asked. It is used for WorkspaceDevelopmentPlatform's architecture.
-	EnvironmentDefaultImage string `env:"ENVIRONMENT_DEFAULT_IMAGE"`
-	// EnvironmentFollowInterval is the least time between two images a following environment
-	// accepts from its watched tag. The first image is always accepted.
-	EnvironmentFollowInterval Seconds `env:"ENVIRONMENT_FOLLOW_MIN_INTERVAL_SECONDS" envDefault:"3600"`
-	// WorkspaceDevelopmentPlatform is the deployment's workspace image platform.
-	WorkspaceDevelopmentPlatform string `env:"WORKSPACE_DEVELOPMENT_PLATFORM" envDefault:"linux/arm64"`
-
 	// Feature flags that were read straight from os.environ in the Python backend. Each is on
 	// only for the exact value "true".
 	OwnerHITLWritesEnabled   ExactTrue `env:"MAINLOOP_OWNER_HITL_WRITES_ENABLED"`
@@ -143,6 +131,11 @@ type Kagent struct {
 	// none: such a task runs on the workspace Agent.
 	WorkspaceClaudeOverflowAgent string `env:"KAGENT_WORKSPACE_CLAUDE_OVERFLOW_AGENT"`
 	WorkspaceCodexOverflowAgent  string `env:"KAGENT_WORKSPACE_CODEX_OVERFLOW_AGENT"`
+
+	// WorkspaceHarnesses are the Harnesses a project may pick (docs/specs/harness.md), each with the
+	// workspace Agents that pair the workspace AgentTemplate with it. Empty, the default, is none:
+	// every project runs on its provider profile's own workspace Agent.
+	WorkspaceHarnesses WorkspaceHarnesses `env:"WORKSPACE_HARNESSES"`
 }
 
 // Tasks limits delegated work.
@@ -596,12 +589,6 @@ func (c *Config) validate() error {
 	}
 	if c.Sessions.DeliveryConcurrency < 1 || c.Sessions.DeliveryConcurrency > 256 {
 		fail("SESSION_DELIVERY_CONCURRENCY must be between 1 and 256")
-	}
-	if i := c.EnvironmentFollowInterval.Duration(); i < time.Minute || i > 7*24*time.Hour {
-		fail("ENVIRONMENT_FOLLOW_MIN_INTERVAL_SECONDS must be between 60 and 604800")
-	}
-	if c.WorkspaceDevelopmentPlatform != "linux/arm64" && c.WorkspaceDevelopmentPlatform != "linux/amd64" {
-		fail("WORKSPACE_DEVELOPMENT_PLATFORM must be linux/arm64 or linux/amd64")
 	}
 	w := c.Workspaces
 	if w.CreateRetryMax.Duration() < w.CreateRetryInitial.Duration() {

@@ -16,11 +16,9 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/oldsj/mainloop/server/internal/api"
-	"github.com/oldsj/mainloop/server/internal/attention"
 	"github.com/oldsj/mainloop/server/internal/config"
 	"github.com/oldsj/mainloop/server/internal/db/dbq"
 	"github.com/oldsj/mainloop/server/internal/db/dbstate"
-	"github.com/oldsj/mainloop/server/internal/environments"
 	"github.com/oldsj/mainloop/server/internal/events"
 	"github.com/oldsj/mainloop/server/internal/gitref"
 	"github.com/oldsj/mainloop/server/internal/providers"
@@ -41,6 +39,9 @@ type Service struct {
 	Pool *pgxpool.Pool
 	// Providers resolves profile identifiers.
 	Providers Resolver
+	// Harnesses are the operator's WORKSPACE_HARNESSES: a code attempt in a project with a Harness
+	// runs on its Agent.
+	Harnesses config.WorkspaceHarnesses
 	// DefaultProfile is the installation default provider profile.
 	DefaultProfile string
 	// MergeTools is whether the merge tools are on; see [Service.Auth].
@@ -409,35 +410,9 @@ func (s *Service) Create(ctx context.Context, p Principal, in CreateInput) (api.
 	})
 	if err != nil {
 		s.noteRefusal(ctx, err)
-		s.askForEnvironment(ctx, err, in.ProjectID)
 		return api.TaskOperation{}, err
 	}
 	return toOperation(op)
-}
-
-// askForEnvironment turns the refusal of a code task in a project with no environment into one
-// Needs-you item for the owner, whoever hit it. It runs after the refused transaction rolled back,
-// in one of its own; a failure to ask is only logged, and the refusal still reaches the caller.
-func (s *Service) askForEnvironment(ctx context.Context, err error, projectID string) {
-	var e *Error
-	if !errors.As(err, &e) || e.Reason != ReasonEnvironmentRequired || projectID == "" {
-		return
-	}
-	ctx = context.WithoutCancel(ctx)
-	name, nerr := dbq.New(s.Pool).GetProjectFullName(ctx, projectID)
-	if nerr == nil {
-		nerr = events.InTxPublish(ctx, s.Pool, func(tx pgx.Tx) ([]events.Draft, error) {
-			var owner string
-			if owner, nerr = dbq.New(tx).GetProjectOwner(ctx, projectID); nerr != nil {
-				return nil, nerr
-			}
-			return attention.Open(ctx, tx, owner, environments.NeededItem(projectID, name,
-				"A task was refused because the project has no environment."))
-		})
-	}
-	if nerr != nil {
-		s.log().WarnContext(ctx, "ask for a project environment", "project", projectID, "error", nerr)
-	}
 }
 
 // createTx records a new task and its create operation, and wakes the operation loop.
@@ -533,16 +508,6 @@ func (s *Service) insertTask(ctx context.Context, q *dbq.Queries, p Principal, i
 		}
 		if err != nil || owner != p.OwnerID {
 			return dbq.Task{}, refusal(404, ReasonProjectNotFound)
-		}
-		if in.Mode == dbstate.TaskModeCode {
-			// A code task pushes its branch, and the push gate attests only a workspace pinned to a
-			// development environment. Refuse now, with an action the owner can take, rather than start a
-			// workspace that can never push.
-			if _, err := q.GetWorkspaceEnvironmentVersion(ctx, *project); errors.Is(err, pgx.ErrNoRows) {
-				return dbq.Task{}, refusal(409, ReasonEnvironmentRequired)
-			} else if err != nil {
-				return dbq.Task{}, err
-			}
 		}
 	}
 	if topic != nil {
@@ -1313,7 +1278,7 @@ func WithLivenessObserver(o LivenessObserver) Option { return func(s *Service) {
 func NewService(cfg *config.Config, pool *pgxpool.Pool, reg Resolver, log *slog.Logger, opts ...Option) *Service {
 	s := &Service{
 		Pool: pool, Providers: reg, Log: log, DefaultProfile: cfg.Tasks.DefaultProviderProfileID,
-		MergeTools: bool(cfg.MergeToolsEnabled), CodeHandoff: cfg.GitHub.AppID != "",
+		MergeTools: bool(cfg.MergeToolsEnabled), CodeHandoff: cfg.GitHub.AppID != "", Harnesses: cfg.Kagent.WorkspaceHarnesses,
 		Limits: Limits{
 			MaxChildrenPerParent: cfg.Tasks.MaxChildrenPerParent, MaxChildrenGlobal: cfg.Tasks.MaxChildrenGlobal,
 			MaxWorkersPerProject: cfg.Tasks.MaxWorkersPerProject,
