@@ -81,6 +81,23 @@ func TestGuardWithoutRulesAndOnAFailedRead(t *testing.T) {
 	}
 }
 
+// An exempted repository (GIT_RULESET_EXEMPT_REPOS) counts as guarded without a ruleset, even when
+// its plan refuses the rules read; every other repository still needs one.
+func TestGuardExemptRepositoryCountsAsGuarded(t *testing.T) {
+	ctx := context.Background()
+	fake, remote := newGitHub(t)
+	fake.Update("oldsj", "mainloop", func(r *githubtest.Repository) { r.RulesStatus = http.StatusForbidden })
+	svc := newService(t, remote, false)
+	svc.RulesetExempt = func(owner, name string) bool { return owner == "oldsj" && name == "mainloop" }
+	p, err := svc.Import(ctx, "oldsj/mainloop")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if g := guardedOf(t, svc, p.ID); g == nil || !*g {
+		t.Fatalf("exempt: guarded = %v, want true", g)
+	}
+}
+
 func TestGuardsNeedsAPullRequestAndAStatusCheck(t *testing.T) {
 	pull := github.BranchRule{Type: "pull_request", Parameters: []byte(`{}`)}
 	checks := github.BranchRule{Type: "required_status_checks", Parameters: []byte(`{"required_status_checks":[{"context":"ci"}],"strict_required_status_checks_policy":false}`)}

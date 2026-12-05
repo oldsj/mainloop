@@ -78,6 +78,9 @@ type Service struct {
 	OwnerID string
 	// PolicyWrites is MAINLOOP_OWNER_POLICY_WRITES_ENABLED.
 	PolicyWrites bool
+	// RulesetExempt reports whether a repository's default branch needs no ruleset
+	// (GIT_RULESET_EXEMPT_REPOS); nil exempts none.
+	RulesetExempt func(owner, name string) bool
 	// MetadataTimeout bounds the best-effort GitHub fetch during import; zero means
 	// [defaultMetadataTimeout].
 	MetadataTimeout time.Duration
@@ -437,6 +440,7 @@ func NewService(cfg *config.Config, pool *pgxpool.Pool, remote Remote,
 	return &Service{
 		Pool: pool, Remote: remote, OwnerID: cfg.Identity.OwnerID,
 		PolicyWrites: bool(cfg.OwnerPolicyWritesEnabled), NeedsOwner: needsOwner, Log: log,
+		RulesetExempt: cfg.GitToken.Exempt,
 	}
 }
 

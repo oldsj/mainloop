@@ -1016,14 +1016,17 @@ func TestTheAPNsKeyIsMountedIntoTheAPIOnly(t *testing.T) {
 // (docs/specs/agent-git.md), and the server reads the same name, namespace and key.
 func TestGitTokenRoleIsLimitedToTheOneSecret(t *testing.T) {
 	for path, secret := range map[string]string{
-		"defaults": "mainloop-github-token", "production": "mainloop-github-token", "live-dev": "mainloop-dev-github-token",
+		"defaults": "mainloop-github-app-token", "production": "mainloop-github-app-token", "live-dev": "mainloop-dev-github-token",
 	} {
 		t.Run(path, func(t *testing.T) {
 			r := render(t, path)
 			ns := installs[path].namespace
 			data := r.configMaps["mainloop-config"].Data
-			if data["GIT_TOKEN_SECRET_NAME"] != secret || data["GIT_TOKEN_NAMESPACE"] != "kagent" || data["GIT_TOKEN_KEY"] != "token" {
-				t.Errorf("git token config = %q/%q/%q", data["GIT_TOKEN_NAMESPACE"], data["GIT_TOKEN_SECRET_NAME"], data["GIT_TOKEN_KEY"])
+			if data["GIT_TOKEN_SECRET_NAME"] != secret || data["GIT_TOKEN_NAMESPACE"] != "kagent" || data["GIT_TOKEN_KEY"] != "token" || data["GIT_TOKEN_BASIC_KEY"] != "git-basic" {
+				t.Errorf("git token config = %q/%q/%q/%q", data["GIT_TOKEN_NAMESPACE"], data["GIT_TOKEN_SECRET_NAME"], data["GIT_TOKEN_KEY"], data["GIT_TOKEN_BASIC_KEY"])
+			}
+			if exempt, ok := data["GIT_RULESET_EXEMPT_REPOS"]; ok {
+				t.Errorf("GIT_RULESET_EXEMPT_REPOS = %q, want unset by default", exempt)
 			}
 			want := []rbacv1.PolicyRule{{APIGroups: []string{""}, Resources: []string{"secrets"}, ResourceNames: []string{secret}, Verbs: []string{"get", "update", "patch"}}}
 			if len(r.roles) != 1 || r.roles[0].Name != "mainloop-git-token-"+ns || r.roles[0].Namespace != "kagent" || !reflect.DeepEqual(r.roles[0].Rules, want) {

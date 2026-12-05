@@ -13,6 +13,7 @@ package gittoken
 
 import (
 	"context"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -191,7 +192,10 @@ type SecretStore struct {
 	Client    kubernetes.Interface
 	Namespace string
 	Name      string
-	Key       string
+	// Key gets the raw token (Bearer, for api.github.com); BasicKey gets
+	// base64("x-access-token:<token>") (Basic, for Git on github.com).
+	Key      string
+	BasicKey string
 }
 
 // NewInCluster builds the store from the pod's service account and the configured Secret.
@@ -204,12 +208,12 @@ func NewInCluster(cfg config.GitToken) (*SecretStore, error) {
 	if err != nil {
 		return nil, fmt.Errorf("gittoken: build client: %w", err)
 	}
-	return &SecretStore{Client: client, Namespace: cfg.Namespace, Name: cfg.SecretName, Key: cfg.Key}, nil
+	return &SecretStore{Client: client, Namespace: cfg.Namespace, Name: cfg.SecretName, Key: cfg.Key, BasicKey: cfg.BasicKey}, nil
 }
 
-// Write sets the token on the Secret, keeping its other keys, labels and annotations. The update
-// carries the read's resourceVersion, so a concurrent writer makes it fail and the next sweep
-// writes again. Errors never include the token.
+// Write sets both forms of the token on the Secret in one update, keeping its other keys, labels
+// and annotations. The update carries the read's resourceVersion, so a concurrent writer makes it
+// fail and the next sweep writes again. Errors never include the token.
 func (s *SecretStore) Write(ctx context.Context, token string) error {
 	secrets := s.Client.CoreV1().Secrets(s.Namespace)
 	cur, err := secrets.Get(ctx, s.Name, metav1.GetOptions{})
@@ -224,8 +228,17 @@ func (s *SecretStore) Write(ctx context.Context, token string) error {
 		next.Data = map[string][]byte{}
 	}
 	next.Data[s.Key] = []byte(token)
+	if s.BasicKey != "" {
+		next.Data[s.BasicKey] = []byte(BasicCredential(token))
+	}
 	if _, err := secrets.Update(ctx, next, metav1.UpdateOptions{}); err != nil {
 		return fmt.Errorf("gittoken: write %s/%s: %w", s.Namespace, s.Name, err)
 	}
 	return nil
+}
+
+// BasicCredential is the Basic credential GitHub accepts for an App installation token over Git
+// smart HTTP: base64("x-access-token:<token>"), without the "Basic " prefix the gateway adds.
+func BasicCredential(token string) string {
+	return base64.StdEncoding.EncodeToString([]byte("x-access-token:" + token))
 }

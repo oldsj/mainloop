@@ -177,7 +177,10 @@ ruleset rules on the default branch through the GitHub App. The branch is **guar
 rules include `pull_request` and `required_status_checks` with at least one check. A plan without
 rulesets counts as unguarded; classic branch protection does not count.
 `projects.default_branch_guarded` records the answer and is unknown until the first read. A failed
-read keeps the last answer, is logged, and never fails the refresh.
+read keeps the last answer, is logged, and never fails the refresh. A repository listed in
+`GIT_RULESET_EXEMPT_REPOS` (chart `gitToken.rulesetExempt`) counts as guarded without a read, for a
+plan that has no rulesets; production lists `oldsj/infrastructure`
+([exemption](agent-git.md#the-default-branch-guard)).
 
 An unguarded project gets one `owner_decision` attention item, `ruleset:<project id>` (source
 `git_ruleset`): "Add a ruleset to <branch> that requires a pull request and status checks. Until

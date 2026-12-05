@@ -14,10 +14,13 @@ data:
   {{- if and .Values.screenshots.enabled (not (hasKey $data "MAINLOOP_SCREENSHOT_BROWSER_URL")) }}
   {{- $_ := set $data "MAINLOOP_SCREENSHOT_BROWSER_URL" (printf "http://mainloop-screenshots.%s.svc.cluster.local:9222" .Release.Namespace) }}
   {{- end }}
-  {{- range $k, $v := dict "GIT_TOKEN_SECRET_NAME" .Values.gitToken.secretName "GIT_TOKEN_NAMESPACE" .Values.gitToken.namespace "GIT_TOKEN_KEY" .Values.gitToken.key }}
+  {{- range $k, $v := dict "GIT_TOKEN_SECRET_NAME" .Values.gitToken.secretName "GIT_TOKEN_NAMESPACE" .Values.gitToken.namespace "GIT_TOKEN_KEY" .Values.gitToken.key "GIT_TOKEN_BASIC_KEY" .Values.gitToken.basicKey }}
   {{- if not (hasKey $data $k) }}
   {{- $_ := set $data $k $v }}
   {{- end }}
+  {{- end }}
+  {{- if and .Values.gitToken.rulesetExempt (not (hasKey $data "GIT_RULESET_EXEMPT_REPOS")) }}
+  {{- $_ := set $data "GIT_RULESET_EXEMPT_REPOS" (join "," .Values.gitToken.rulesetExempt) }}
   {{- end }}
   {{- if not (hasKey $data "DB_HOST") }}
   {{- $_ := set $data "DB_HOST" (include "mainloop.dbHost" .) }}

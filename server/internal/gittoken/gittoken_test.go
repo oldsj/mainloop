@@ -190,15 +190,15 @@ func TestRefresherWritesOnDueOrChangeOnly(t *testing.T) {
 	}
 }
 
-// The store sets one key of the existing Secret and keeps the rest; a missing Secret is an error,
-// since the Role cannot create one.
-func TestSecretStoreUpdatesTheOneKey(t *testing.T) {
+// The store sets the raw token and its Git Basic form on the existing Secret and keeps the rest; a
+// missing Secret is an error, since the Role cannot create one.
+func TestSecretStoreUpdatesBothKeys(t *testing.T) {
 	ctx := context.Background()
 	cl := fake.NewClientset(&corev1.Secret{
 		ObjectMeta: metav1.ObjectMeta{Name: "mainloop-github-token", Namespace: "kagent", Labels: map[string]string{"keep": "me"}},
 		Data:       map[string][]byte{"other": []byte("x")},
 	})
-	s := &gittoken.SecretStore{Client: cl, Namespace: "kagent", Name: "mainloop-github-token", Key: "token"}
+	s := &gittoken.SecretStore{Client: cl, Namespace: "kagent", Name: "mainloop-github-token", Key: "token", BasicKey: "git-basic"}
 	for _, tok := range []string{"ghs_1", "ghs_2"} {
 		if err := s.Write(ctx, tok); err != nil {
 			t.Fatal(err)
@@ -207,6 +207,10 @@ func TestSecretStoreUpdatesTheOneKey(t *testing.T) {
 	got, err := cl.CoreV1().Secrets("kagent").Get(ctx, "mainloop-github-token", metav1.GetOptions{})
 	if err != nil || string(got.Data["token"]) != "ghs_2" || string(got.Data["other"]) != "x" || got.Labels["keep"] != "me" {
 		t.Fatalf("secret = %+v, %v", got, err)
+	}
+	// base64("x-access-token:ghs_2"), GitHub's Basic form for an App token over Git.
+	if b := string(got.Data["git-basic"]); b != "eC1hY2Nlc3MtdG9rZW46Z2hzXzI=" || b != gittoken.BasicCredential("ghs_2") {
+		t.Fatalf("git-basic = %q", b)
 	}
 	missing := &gittoken.SecretStore{Client: cl, Namespace: "kagent", Name: "absent", Key: "token"}
 	if err := missing.Write(ctx, "ghs_3"); !errors.Is(err, gittoken.ErrSecretMissing) {

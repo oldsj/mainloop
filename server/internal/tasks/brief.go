@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"strings"
 
-
 	"github.com/oldsj/mainloop/server/internal/agentcontext"
 	"github.com/oldsj/mainloop/server/internal/db/dbq"
 	"github.com/oldsj/mainloop/server/internal/db/dbstate"
@@ -89,7 +88,7 @@ const StandingGuidance = "## Standing supervisor\n" +
 // project also carries the project's instructions and active memory as of the version and memory
 // sequence pinned the same way, so a resend of the brief carries the same text. A retry's or
 // reassign's attempt also gets a continuation note after the brief; see [continuation].
-func attemptBrief(ctx context.Context, q *dbq.Queries, a dbq.TaskAttempt, t dbq.Task) (string, error) {
+func (s *Service) attemptBrief(ctx context.Context, q *dbq.Queries, a dbq.TaskAttempt, t dbq.Task) (string, error) {
 	instructions, err := ownerinstructions.ForAttempt(ctx, q, a.ID, t.OwnerID)
 	if err != nil {
 		return "", err
@@ -126,7 +125,8 @@ func attemptBrief(ctx context.Context, q *dbq.Queries, a dbq.TaskAttempt, t dbq.
 		if t.CheckoutRef != nil && *t.CheckoutRef != "" {
 			base = *t.CheckoutRef
 		}
-		brief += "\n\n" + CheckoutSection(p.HTMLURL, *t.CheckoutBranch, base)
+		exempt := s.RulesetExempt != nil && s.RulesetExempt(p.Owner, p.Name)
+		brief += "\n\n" + CheckoutSection(p.HTMLURL, *t.CheckoutBranch, base, p.DefaultBranch, exempt)
 	}
 	if t.Standing {
 		brief += "\n\n" + StandingGuidance
@@ -151,12 +151,20 @@ func ownerSections(instructions, memory string) string {
 // CheckoutSection tells a code task's agent to clone the repository and make its branch on its
 // first turn (docs/specs/agent-git.md). Git reaches GitHub with the App installation token infra's
 // egress adds, so the agent sets up no credentials; the default branch's ruleset refuses a direct
-// push, so the work lands only through a pull request.
-func CheckoutSection(repoURL, branch, base string) string {
+// push, so the work lands only through a pull request. A ruleset-exempt project (exempt) has no
+// such ruleset, and its agent may push straight to its default branch.
+func CheckoutSection(repoURL, branch, base, defaultBranch string, exempt bool) string {
+	land := "Commit and push only to that branch; the default branch takes changes only through a pull request. "
+	refused := "A push refused for permission means the project's Git is read-only until its default branch has a ruleset; report it as a blocker.\n"
+	if exempt {
+		land = "This project is exempt from the default-branch ruleset: you may push straight to `" + defaultBranch +
+			"` when the task asks for it; otherwise commit and push to that branch. "
+		refused = "Report a push refused for permission as a blocker.\n"
+	}
 	return "## Repository\n" +
 		"On your first turn, clone `" + repoURL + ".git` into `/data/workspace` unless it is already checked out there, " +
 		"then check out branch `" + branch + "`: fetch it if it exists on GitHub, otherwise create it from `" + base + "`. " +
-		"Commit and push only to that branch; the default branch takes changes only through a pull request. " +
+		land +
 		"Git reaches GitHub with a token the workspace's egress adds: do not configure credentials or remotes for it. " +
-		"A push refused for permission means the project's Git is read-only until its default branch has a ruleset; report it as a blocker.\n"
+		refused
 }

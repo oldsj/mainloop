@@ -272,6 +272,12 @@ networkPolicy:
 gitToken:
   # Off renders no Role (a local stack with no kagent namespace).
   enabled: true
-  secretName: mainloop-github-token
+  secretName: mainloop-github-app-token
   namespace: kagent
+  # key holds the raw token (Bearer, api.github.com); basicKey holds base64("x-access-token:<token>")
+  # (Basic, Git on github.com). Both are written in one update.
   key: token
+  basicKey: git-basic
+  # Repositories (owner/name) whose default branch needs no ruleset, for a plan without rulesets.
+  # Each counts as guarded and its agents may push straight to the default branch.
+  rulesetExempt: []
