@@ -21,10 +21,10 @@ The bar is the same as a laptop running Claude, with no extra enforcement layers
 
 - a sandboxed kagent Actor per workspace;
 - secrets injected at the gateway, never held by the agent;
-- a ruleset on each project's default branch (pull request plus real CI checks); and
+- a ruleset on a project's default branch (pull request plus real CI checks) where its GitHub plan allows one; and
 - [approval cards](CONTEXT.md#approval-card) for tools marked `requireApproval`.
 
-There is no privileged executor, push gate, Git proxy, approval receipt or protected-path glob. A project whose default branch has no ruleset gets one attention item, and its agents get read-only Git until it has one.
+There is no privileged executor, push gate, Git proxy, approval receipt or protected-path glob. The agent Git token can push to every project; a ruleset, where a repository has one, is enforced by GitHub, and the brief tells agents to land through a pull request.
 
 ## Vision
 
@@ -115,7 +115,7 @@ Status: decided. These record the owner's settled choices; they are not open for
 - **No privileged executor.** Ops writes become `requireApproval` tools on the ops-tools MCP server, declared in the infrastructure repository. Supersedes [privileged actions](docs/specs/privileged-actions.md) and [approval gates](docs/specs/approval-gates.md).
 - **MCP identity is the kagent Actor JWT.** A RemoteMCPServer sets `spec.actorJwt`; the token's claim names the Actor `session-<id>`, which Mainloop maps to its binding. It replaces the `ml_` bearer outright, landing together with the infrastructure repository's RemoteMCPServer change; there is no release that accepts both. The per-binding credential Secrets are deleted with it.
 - **Agent Git uses a GitHub App installation token.** Mainloop refreshes it about every 30 minutes into one Secret in the `kagent` namespace, and an upstream EgressPolicy injects it for `https://github.com` and `api.github.com`. Agents clone the repository and create their branch on their first turn; the brief names the repository and branch. No push gate and no Git proxies. Supersedes [Git read transport](docs/specs/git-transport.md) and [Git publication authority](docs/specs/push-gate.md).
-- **Each project's default branch needs a ruleset** (pull request plus real CI checks). Without one, the project gets one attention item and its agents get read-only Git.
+- **The agent Git token is write-capable on every project** (2026-12-05). One Secret serves the whole `https://github.com` origin and one installation token carries one permission set, so per-repository read or write is impossible. A ruleset on the default branch (pull request plus real CI checks) still protects it where the repository has one, enforced by GitHub; Mainloop neither reads nor requires it, and the brief tells agents never to push to the default branch.
 - **Merge policy is per project:** `auto` (merge when the exact head SHA is green) or `approval` (a kagent human-in-the-loop card through `requireApproval`). `auto` is the default. No decision receipts and no protected-path globs; the exact-head CI check stays.
 - **Dev environments become Harnesses:** images built `FROM` the upstream harness image and declared in the infrastructure repository. A project picks a Harness.
 - **Dotfiles delivery:** owner instructions render into the brief; skills and subagents ship as an Agent Plugins bundle on AgentTemplates.
@@ -129,7 +129,7 @@ These are numbered separately from the [delivery phases](#delivery-phases) below
 
 - **Phase 0 (this change):** the thesis, safety baseline and decisions in the docs; superseded specs marked.
 - **Privileged executor removed:** the executor, privileged actions, the `command.exec` toolbox image and the device approval key are deleted, with their tables.
-- **Git transport and push gate removed:** the Git read transport, the push gate, the `serve-git` listener and the per-Session Git credentials are deleted, with their tables. Agent Git uses the refreshed GitHub App token and the default-branch ruleset guard ([Agent Git](docs/specs/agent-git.md)).
+- **Git transport and push gate removed:** the Git read transport, the push gate, the `serve-git` listener and the per-Session Git credentials are deleted, with their tables. Agent Git uses the refreshed GitHub App token ([Agent Git](docs/specs/agent-git.md)).
 - **Later phases** move each piece above onto kagent and delete the Mainloop code it replaces (the approval-gate proxy, per-binding credential Secrets, receipts and protected-path globs), dropping its tables in the same pull request.
 - **Phase 6 (released 2026-12-05):** Claude runs on upstream kagent's `claude -p` process driver. Main is no longer always warm: it sleeps when idle and wakes on the next message. The live view and steering are gone; a message to a busy session queues and runs as the next turn. Previews work only while a workspace is awake, during a turn. The permission lock is removed. Per-turn model and effort stay.
 

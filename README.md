@@ -25,8 +25,8 @@ been proven live):
   push to the owner's phone through ntfy or Apple push ([inbox](docs/specs/inbox.md),
   [push notifications](docs/specs/push-notifications.md)).
 - **Publishing.** Agents clone and push their own branch straight to GitHub with a GitHub App
-  token that kagent's gateway injects, so they never see it. Each project's default-branch ruleset
-  is the guard. Agents open and merge pull requests through tools that apply the project's merge
+  token that kagent's gateway injects, so they never see it. A default-branch ruleset, where the
+  repository has one, is GitHub's guard. Agents open and merge pull requests through tools that apply the project's merge
   policy ([agent Git](docs/specs/agent-git.md),
   [pull requests](docs/specs/pull-requests.md), [merge policy](docs/specs/merge-policy.md),
   [CI checks](docs/specs/ci.md)).
@@ -134,14 +134,14 @@ flowchart LR
   tools -->|"merge policy:<br/>auto or approval"| gh
 ```
 
-A coding agent runs with Claude Code's permission prompts skipped (kagent's managed profile uses `bypassPermissions`), because the sandbox is the boundary. The agent clones and pushes straight to GitHub; kagent's gateway injects a GitHub App token that Mainloop refreshes, so the agent never sees it. The default branch's ruleset (pull request plus status checks) keeps pushes off it; a project without one gets read-only Git ([agent Git](docs/specs/agent-git.md)). The agent opens and merges pull requests through MCP tools that apply the project's merge policy.
+A coding agent runs with Claude Code's permission prompts skipped (kagent's managed profile uses `bypassPermissions`), because the sandbox is the boundary. The agent clones and pushes straight to GitHub; kagent's gateway injects a GitHub App token that Mainloop refreshes, so the agent never sees it. The token can push to every project; the brief keeps the agent on its branch, and a default-branch ruleset (pull request plus status checks), where the repository has one, makes GitHub refuse a direct push ([agent Git](docs/specs/agent-git.md)). The agent opens and merges pull requests through MCP tools that apply the project's merge policy.
 
 Mainloop runs no credentialed actions for an agent: the privileged executor is gone. Ops writes
 become `requireApproval` tools on the ops-tools MCP server ([re-scope decisions](ROADMAP.md#decisions)).
 
 This follows the [safety baseline](ROADMAP.md#safety-baseline) of the
 [re-scope onto kagent](ROADMAP.md#re-scope-onto-kagent-2026-12-05): a gateway-injected GitHub App
-token, a ruleset on each default branch, and approval cards for tools marked `requireApproval`.
+token, a ruleset on each default branch where the plan allows one, and approval cards for tools marked `requireApproval`.
 
 ### A turn's life
 

@@ -155,26 +155,6 @@ are still refreshed. There is no owner refresh route; the sweep replaces it.
 A refresh writes only if the project's metadata is still as old as when it was read: if another
 refresh stored newer metadata during the GitHub read, the older answer writes nothing.
 
-### Default-branch guard
-
-Agents push straight to GitHub ([Agent Git](agent-git.md)), so the default branch's ruleset is
-what keeps their pushes off it. On import and on every metadata refresh, Mainloop reads the active
-ruleset rules on the default branch through the GitHub App. The branch is **guarded** when the
-rules include `pull_request` and `required_status_checks` with at least one check. A plan without
-rulesets counts as unguarded; classic branch protection does not count.
-`projects.default_branch_guarded` records the answer and is unknown until the first read. A failed
-read keeps the last answer, is logged, and never fails the refresh. A repository listed in
-`GIT_RULESET_EXEMPT_REPOS` (chart `gitToken.rulesetExempt`) counts as guarded without a read, for a
-plan that has no rulesets; production lists `oldsj/infrastructure`
-([exemption](agent-git.md#the-default-branch-guard)).
-
-An unguarded project gets one `owner_decision` attention item, `ruleset:<project id>` (source
-`git_ruleset`): "Add a ruleset to <branch> that requires a pull request and status checks. Until
-then agents have read-only Git." It links to `/projects/<id>`, resolves once the branch is guarded or
-the project is gone, and reopens unread if the guard is lost again. While any project the agent
-Git token covers is unguarded or unknown, that token is read-only for all of them. Not yet proven
-against live GitHub.
-
 ## React status (migration F7)
 
 The React projects list, project page, merge policy section and new workspace from a repository

@@ -119,9 +119,9 @@ flowchart TB
   (`go/harness/claude/internal/driver/sdk.go` in the kagent fork). Codex runs with native approvals
   off.
 - The actor sees no GitHub credential. Git to GitHub carries a GitHub App installation token that
-  Mainloop refreshes into one Secret and the gateway injects. The token can write only while every
-  covered project's default branch has a ruleset requiring a pull request and status checks (or is
-  explicitly exempt), so the ruleset, not Mainloop, keeps pushes off the default branch. See
+  Mainloop refreshes into one Secret and the gateway injects. The token can write to every covered
+  project. The brief keeps the agent on its branch, and a default-branch ruleset, where the
+  repository has one, makes GitHub refuse a direct push; Mainloop enforces nothing. See
   [Agent Git](../specs/agent-git.md).
 - The actor reaches MCP with the Substrate Actor JWT and holds no `ml_` bearer. See
   [credentials](../specs/credentials.md).

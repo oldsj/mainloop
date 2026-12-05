@@ -41,10 +41,9 @@ func StatusOf(err error) (int, bool) {
 	return 0, false
 }
 
-// ErrPlanUnavailable means GitHub answered a branch-protection or ruleset read with its
-// "upgrade to enable this feature" refusal: the repository's plan has no such feature, so there
-// are no requirements to read. It is returned only for the first page of a read and only for
-// GitHub's exact refusal text; every other 403 is a [*StatusError] and means the requirements
+// ErrPlanUnavailable means GitHub answered a branch-protection read with its "upgrade to enable
+// this feature" refusal: the repository's plan has no such feature, so there are no requirements
+// to read. It is returned only for GitHub's exact refusal text; every other 403 is a [*StatusError] and means the requirements
 // could not be read.
 var ErrPlanUnavailable = errors.New("github: feature unavailable on the repository's plan")
 
@@ -173,15 +172,6 @@ type Annotation struct {
 type Protection struct {
 	Present bool
 	Raw     json.RawMessage
-}
-
-// BranchRule is one active ruleset rule that applies to a branch, as GitHub returned it.
-// Parameters is nil when the rule has none. Malformed marks an entry that is not an object with a
-// string type; nothing else about it is known.
-type BranchRule struct {
-	Type       string
-	Parameters json.RawMessage
-	Malformed  bool
 }
 
 // CompareCommit is one commit of a comparison with the commits it descends from.
@@ -851,53 +841,6 @@ func (a *App) BranchProtection(ctx context.Context, repo Repo, branch string) (*
 		return &Protection{}, nil
 	}
 	return nil, err
-}
-
-// BranchRules reads the active ruleset rules that apply to a branch, as GitHub returned them. The
-// plan refusal is [ErrPlanUnavailable] on the first page only; anywhere else it is a status error.
-func (a *App) BranchRules(ctx context.Context, repo Repo, branch string) ([]BranchRule, error) {
-	p, err := branchPath(branch)
-	if err != nil || strings.Contains(p, "/") {
-		return nil, ErrBranchName
-	}
-	var all []BranchRule
-	for page := 1; page <= listMaxPages+1; page++ {
-		var got []json.RawMessage
-		path := repoPath(repo, "rules", "branches", p) + fmt.Sprintf("?per_page=%d&page=%d", listPerPage, page)
-		err := a.callRaw(ctx, repo, Permissions{"metadata": Read}, http.MethodGet, path, nil, &got)
-		switch {
-		case err == nil:
-		case page == 1 && planRefusal(err):
-			return nil, ErrPlanUnavailable
-		default:
-			return nil, a.opaque(err)
-		}
-		if len(got) > listPerPage {
-			return nil, ErrUnavailable
-		}
-		for _, raw := range got {
-			var r struct {
-				Type       *string         `json:"type"`
-				Parameters json.RawMessage `json:"parameters"`
-			}
-			if json.Unmarshal(raw, &r) != nil || r.Type == nil || *r.Type == "" {
-				all = append(all, BranchRule{Malformed: true})
-				continue
-			}
-			rule := BranchRule{Type: *r.Type}
-			if len(r.Parameters) > 0 && string(r.Parameters) != "null" {
-				rule.Parameters = r.Parameters
-			}
-			all = append(all, rule)
-		}
-		if len(all) > maxChecks {
-			return nil, ErrUnavailable
-		}
-		if len(got) < listPerPage {
-			return all, nil
-		}
-	}
-	return nil, ErrIncomplete
 }
 
 // Compare compares two commits, base...head, reading one page of the commits in between. Files

@@ -46,9 +46,6 @@ type Service struct {
 	DefaultProfile string
 	// MergeTools is whether the merge tools are on; see [Service.Auth].
 	MergeTools bool
-	// RulesetExempt reports whether a repository's default branch needs no ruleset
-	// (GIT_RULESET_EXEMPT_REPOS); the brief then lets the agent push to it. Nil exempts none.
-	RulesetExempt func(owner, name string) bool
 	// Now is the clock for event timestamps; time.Now when nil.
 	Now func() time.Time
 
@@ -1282,7 +1279,6 @@ func NewService(cfg *config.Config, pool *pgxpool.Pool, reg Resolver, log *slog.
 	s := &Service{
 		Pool: pool, Providers: reg, Log: log, DefaultProfile: cfg.Tasks.DefaultProviderProfileID,
 		MergeTools: bool(cfg.MergeToolsEnabled), CodeHandoff: cfg.GitHub.AppID != "", Harnesses: cfg.Kagent.WorkspaceHarnesses,
-		RulesetExempt: cfg.GitToken.Exempt,
 		Limits: Limits{
 			MaxChildrenPerParent: cfg.Tasks.MaxChildrenPerParent, MaxChildrenGlobal: cfg.Tasks.MaxChildrenGlobal,
 			MaxWorkersPerProject: cfg.Tasks.MaxWorkersPerProject,

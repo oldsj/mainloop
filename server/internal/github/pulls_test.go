@@ -181,12 +181,11 @@ func TestMergeSendsSquashAtTheHeadAndRefusalsCarryTheirStatus(t *testing.T) {
 	}
 }
 
-func TestCIAndRuleReadsReportTheirStatus(t *testing.T) {
-	app, fake := pullApp(t, func(r *githubtest.Repository) {
+func TestCIAndProtectionReadsReportTheirStatus(t *testing.T) {
+	app, _ := pullApp(t, func(r *githubtest.Repository) {
 		r.Runs = map[string][]githubtest.CheckRun{tipSHA: {{ID: 1, AppID: 9, Name: "ci", Conclusion: "success"}}}
 		r.Statuses = map[string][]githubtest.Status{tipSHA: {{ID: 1, Context: "legacy", State: "success"}}}
 		r.Protection = &githubtest.Protection{RequiredChecks: []string{"ci"}}
-		r.Rules = []githubtest.Rule{{Type: "required_status_checks", RequiredChecks: []string{"ci"}}}
 	})
 	ctx := context.Background()
 	if runs, err := app.CheckRuns(ctx, repoON, tipSHA); err != nil || len(runs) != 1 || runs[0].Name != "ci" || runs[0].Conclusion != "success" {
@@ -198,20 +197,9 @@ func TestCIAndRuleReadsReportTheirStatus(t *testing.T) {
 	if p, err := app.BranchProtection(ctx, repoON, "main"); err != nil || !p.Present || !strings.Contains(string(p.Raw), `"ci"`) {
 		t.Fatalf("protection = %+v, %v", p, err)
 	}
-	rules, err := app.BranchRules(ctx, repoON, "main")
-	if err != nil || len(rules) != 1 || rules[0].Type != "required_status_checks" || !strings.Contains(string(rules[0].Parameters), `"ci"`) {
-		t.Fatalf("rules = %+v, %v", rules, err)
-	}
-	// A 403 is the plan's refusal only with GitHub's exact message; any other 403 stays a status
-	// error, so a permission failure can never be read as "no requirements".
-	fake.Fail("GET", "/repos/o/n/rules/branches/main", http.StatusForbidden)
-	_, err = app.BranchRules(ctx, repoON, "main")
-	if st, ok := github.StatusOf(err); !ok || st != http.StatusForbidden || errors.Is(err, github.ErrPlanUnavailable) {
-		t.Errorf("rules 403 = %d, %v (%v)", st, ok, err)
-	}
 }
 
-func TestPlanRefusalNeedsTheExactMessageOnTheFirstPage(t *testing.T) {
+func TestPlanRefusalNeedsTheExactMessage(t *testing.T) {
 	const plan = "Upgrade to GitHub Pro or make this repository public to enable this feature."
 	for name, c := range map[string]struct {
 		message string
@@ -225,33 +213,16 @@ func TestPlanRefusalNeedsTheExactMessageOnTheFirstPage(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			app, _ := pullApp(t, func(r *githubtest.Repository) {
 				r.ProtectionStatus, r.ProtectionMessage = http.StatusForbidden, c.message
-				r.RulesStatus, r.RulesMessage = http.StatusForbidden, c.message
 			})
 			ctx := context.Background()
-			_, perr := app.BranchProtection(ctx, repoON, "main")
-			_, rerr := app.BranchRules(ctx, repoON, "main")
-			for _, err := range []error{perr, rerr} {
-				if got := errors.Is(err, github.ErrPlanUnavailable); got != c.plan {
-					t.Errorf("plan unavailable = %v, want %v (%v)", got, c.plan, err)
-				}
-				if st, ok := github.StatusOf(err); c.plan == (ok && st == http.StatusForbidden) {
-					t.Errorf("status = %d, %v: a plan refusal must not look like a status error, nor the reverse", st, ok)
-				}
+			_, err := app.BranchProtection(ctx, repoON, "main")
+			if got := errors.Is(err, github.ErrPlanUnavailable); got != c.plan {
+				t.Errorf("plan unavailable = %v, want %v (%v)", got, c.plan, err)
+			}
+			if st, ok := github.StatusOf(err); c.plan == (ok && st == http.StatusForbidden) {
+				t.Errorf("status = %d, %v: a plan refusal must not look like a status error, nor the reverse", st, ok)
 			}
 		})
-	}
-}
-
-func TestPlanRefusalOnALaterRulesPageIsNotThePlan(t *testing.T) {
-	app, _ := pullApp(t, func(r *githubtest.Repository) {
-		for range 101 {
-			r.Rules = append(r.Rules, githubtest.Rule{Type: "deletion"})
-		}
-		r.RulesLaterStatus = http.StatusForbidden
-		r.RulesMessage = "Upgrade to GitHub Pro or make this repository public to enable this feature."
-	})
-	if _, err := app.BranchRules(context.Background(), repoON, "main"); err == nil || errors.Is(err, github.ErrPlanUnavailable) {
-		t.Fatalf("a later page's plan message was taken for no rules: %v", err)
 	}
 }
 

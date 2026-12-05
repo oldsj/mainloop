@@ -514,7 +514,7 @@ func TestCodeBriefNamesTheRepositoryAndBranch(t *testing.T) {
 	_, session := r.attemptOf(child)
 	msg := r.str(`SELECT content FROM session_messages WHERE session_id = $1`, session)
 	url := r.str(`SELECT html_url FROM projects WHERE id = 'p1'`)
-	if want := tasks.CheckoutSection(url, "feat", "trunk", "trunk", false); !strings.Contains(msg, want) {
+	if want := tasks.CheckoutSection(url, "feat", "trunk"); !strings.Contains(msg, want) {
 		t.Fatalf("code brief lacks the checkout section %q:\n%s", want, msg)
 	}
 	_, rootSession := r.attemptOf(root)

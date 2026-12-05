@@ -46,7 +46,7 @@ the same value at the current version is a no-op.
 The policy is read when a merge tool is called. There are no protected-path globs and no
 recorded owner decision ("receipt") behind a merge: under `approval`, Mainloop relies on the
 kagent approval card that guards `/mcp/merge-approval`. GitHub's ruleset on the default branch
-(a pull request plus real CI checks) stays the enforcement boundary; changes to the merge code
+(a pull request plus real CI checks), where the repository has one, stays the enforcement boundary; changes to the merge code
 itself merge under the same policy as any other change.
 
 The owner API uses the existing configured-owner/network-isolation boundary. It does not

@@ -27,7 +27,7 @@ operator's `WORKSPACE_HARNESSES` list; null means the provider profile's own wor
 ## Safety baseline
 
 The safety bar, equal to a laptop running Claude: a sandboxed Actor per workspace, secrets injected
-at the gateway, a ruleset on each default branch, and approval cards for tools marked
+at the gateway, a ruleset on each default branch where the plan allows one, and approval cards for tools marked
 `requireApproval`. Mainloop adds no enforcement layers beyond it. See
 [ROADMAP.md](ROADMAP.md#safety-baseline).
 
@@ -41,5 +41,5 @@ owner's answer goes back to kagent. "Card" means an approval request, not a work
 
 A per-project setting for how an agent's pull request merges: `auto` (the default) merges once
 every required check is green on the exact head commit; `approval` asks the owner with an approval
-card first. The branch ruleset still applies either way. See
+card first. The branch ruleset, where the repository has one, still applies either way. See
 [ROADMAP.md](ROADMAP.md#decisions) and [merge policy](docs/specs/merge-policy.md).
