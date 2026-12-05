@@ -1,0 +1,31 @@
+{{- if .Values.gitToken.enabled }}
+{{- with .Values.gitToken }}
+# The backend writes the GitHub App installation token into this one Secret and nothing else
+# (docs/specs/agent-git.md). resourceNames cannot limit create, so the Secret must exist first: the
+# infrastructure repository creates it alongside the EgressPolicy that injects it.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: mainloop-git-token-{{ $.Release.Namespace }}
+  namespace: {{ .namespace }}
+rules:
+  - apiGroups: ['']
+    resources: [secrets]
+    resourceNames: [{{ .secretName | quote }}]
+    verbs: [get, update, patch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: mainloop-git-token-{{ $.Release.Namespace }}
+  namespace: {{ .namespace }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: mainloop-git-token-{{ $.Release.Namespace }}
+subjects:
+  - kind: ServiceAccount
+    name: mainloop-backend
+    namespace: {{ $.Release.Namespace }}
+{{- end }}
+{{- end }}

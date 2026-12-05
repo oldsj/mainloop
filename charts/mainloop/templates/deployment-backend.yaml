@@ -131,22 +131,7 @@ spec:
           "liveness" (dict "httpGet" (dict "path" "/health" "port" 8002) "initialDelaySeconds" 30 "periodSeconds" 10)
           "readiness" (dict "httpGet" (dict "path" "/health" "port" 8002) "initialDelaySeconds" 5 "periodSeconds" 5)
         ) | nindent 8 }}
-        {{- /* The read listener answers /health only when the process is up; a failing push
-               listener ends the process, so one probe covers both ports. */}}
-        {{- include "mainloop.listener" (dict
-          "root" .
-          "name" "git"
-          "subcommand" "serve-git"
-          "ports" (list (dict "name" "git-read" "containerPort" 8003) (dict "name" "git-push" "containerPort" 8004))
-          "mounts" (list (dict "name" "git-spool" "mountPath" "/var/lib/mainloop/git"))
-          "resources" .Values.server.git.resources
-          "liveness" (dict "httpGet" (dict "path" "/health" "port" "git-read") "initialDelaySeconds" 30 "periodSeconds" 10)
-          "readiness" (dict "httpGet" (dict "path" "/health" "port" "git-read") "initialDelaySeconds" 5 "periodSeconds" 5)
-        ) | nindent 8 }}
       volumes:
-        - name: git-spool
-          emptyDir:
-            sizeLimit: 3Gi
         {{- if .Values.auth.serviceAccounts.enabled }}
         # Read scope on the owner API, for `mainloop smoke --read-only` in the pod.
         {{- include "mainloop.apiTokenVolume" . | nindent 8 }}

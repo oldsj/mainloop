@@ -37,3 +37,6 @@ frontend:
   env:
     - name: ORIGIN
       value: http://localhost:5173
+
+gitToken:
+  enabled: false
