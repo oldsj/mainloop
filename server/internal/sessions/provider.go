@@ -472,9 +472,8 @@ func (s *Service) confirmAbandonable(ctx context.Context, b dbq.GetMainBindingRo
 	return b.KagentSessionID, nil
 }
 
-// createRequest is the frozen create contract of the binding's current identity. The credential
-// reference is a function of the binding, so a replay carries the original's; the dotfiles are the
-// ones its pin recorded, none before the first attempt pins them.
+// createRequest is the frozen create contract of the binding's current identity. The dotfiles are
+// the ones its pin recorded, none before the first attempt pins them.
 func (s *Service) createRequest(ctx context.Context, b dbq.GetMainBindingRow) (*kagentapi.CreateSessionRequest, error) {
 	agent := s.agentOf(b)
 	dots, err := dotfiles.Sent(ctx, dbq.New(s.Pool), derefStr(b.KagentRequestID))
@@ -482,11 +481,10 @@ func (s *Service) createRequest(ctx context.Context, b dbq.GetMainBindingRow) (*
 		return nil, err
 	}
 	return &kagentapi.CreateSessionRequest{
-		Agent:       &kagentapi.ResourceReference{Namespace: agent.Namespace, Name: agent.Name},
-		RequestId:   derefStr(b.KagentRequestID),
-		Name:        "Mainloop main thread",
-		Credentials: s.Credentials.ReplayCredentialsFor(b.SessionID, derefStr(b.CredentialIdentity), s.MCPOrigin, b.Role, b.MCPGrantKind),
-		Dotfiles:    dots,
+		Agent:     &kagentapi.ResourceReference{Namespace: agent.Namespace, Name: agent.Name},
+		RequestId: derefStr(b.KagentRequestID),
+		Name:      "Mainloop main thread",
+		Dotfiles:  dots,
 	}, nil
 }
 
@@ -514,13 +512,8 @@ func (s *Service) prepare(ctx context.Context, b dbq.GetMainBindingRow) error {
 		if err != nil {
 			return fmt.Errorf("read the create request: %w", err)
 		}
-		creds, err := s.Credentials.SessionCredentialsFor(ctx, b.SessionID, derefStr(b.CredentialIdentity), s.MCPOrigin)
-		if err != nil {
-			return fail("the MCP credential could not be published: "+err.Error(), false)
-		}
-		req.Credentials = creds
 		if s.Dotfiles != nil {
-			p, err := s.Dotfiles.Pin(ctx, b.SessionID, requestID, mcpOriginOf(creds, s.MCPOrigin))
+			p, err := s.Dotfiles.Pin(ctx, b.SessionID, requestID, noDotfilesOrigin)
 			if err != nil {
 				return fmt.Errorf("pin the agent dotfiles: %w", err)
 			}

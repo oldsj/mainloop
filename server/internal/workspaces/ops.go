@@ -285,7 +285,7 @@ func classify(err error) (permanent bool, reason string) {
 		return true, up.detail
 	case errors.Is(err, gittransport.ErrWorkspaceEnded):
 		return true, "the workspace has ended"
-	case errors.Is(err, agentauth.ErrBindingEnded), errors.Is(err, agentauth.ErrInvalidGrant):
+	case errors.Is(err, agentauth.ErrBindingEnded):
 		return true, "the workspace's agent credential cannot be issued"
 	case errors.Is(err, agentauth.ErrCleanupPending), errors.Is(err, agentauth.ErrRevoked):
 		return false, "the workspace's previous agent credential is still being cleaned up"
@@ -382,18 +382,10 @@ func (s *Service) doCreate(ctx context.Context, w wsRow) result {
 	if w.KagentSessionID != nil {
 		return result{state: dbstate.OpSucceeded, sess: s.observe(ctx, w.sessionID())}
 	}
-	// The agent's MCP credential is published first, outside any transaction. Issue is idempotent,
-	// so a retried create sends the same reference.
+	// The git credentials are published first, outside any transaction. Issue is idempotent, so a
+	// retried create sends the same references. The agent reaches MCP with its kagent Actor JWT and
+	// carries no MCP credential.
 	req := w.createRequest()
-	creds, err := s.Credentials.SessionCredentials(ctx, w.ID, s.Config.MCPOrigin())
-	if err != nil {
-		return result{err: err}
-	}
-	req.Credentials = creds
-	mcpOrigin := ""
-	if len(creds) > 0 {
-		mcpOrigin = s.Config.MCPOrigin()
-	}
 	ref, err := s.gitReadForCreate(ctx, w)
 	if err != nil {
 		return result{err: err}
@@ -409,9 +401,10 @@ func (s *Service) doCreate(ctx context.Context, w wsRow) result {
 		req.Credentials = append(req.Credentials, ref)
 	}
 	// The dotfiles are pinned to the workspace's request before it is sent, so a retry sends the
-	// same ones.
+	// same ones. No bundle origin is given, so the pin sends kagent no url: the download was
+	// authorized by the MCP credential agents no longer carry.
 	if s.Dotfiles != nil {
-		p, err := s.Dotfiles.Pin(ctx, w.ID, w.RequestID, mcpOrigin)
+		p, err := s.Dotfiles.Pin(ctx, w.ID, w.RequestID, "")
 		if err != nil {
 			return result{err: err}
 		}
@@ -470,14 +463,9 @@ func (s *Service) doDelete(ctx context.Context, w wsRow) result {
 		}
 		// A create may have reached kagent without the reply being recorded. The idempotent
 		// create returns that Session, so the delete removes it rather than leaking it.
-		// The replay carries the credential reference the original create did (kagent refuses a
-		// replay that differs), whether or not the credential is still live; it makes none.
+		// The replay carries the credential references the original create did (kagent refuses a
+		// replay that differs), whether or not the credentials are still live; it makes none.
 		req := w.createRequest()
-		b, err := q.GetAgentBinding(ctx, w.ID)
-		if err != nil {
-			return result{err: &transient{err}}
-		}
-		req.Credentials = s.Credentials.ReplayCredentials(w.ID, s.Config.MCPOrigin(), b.Role, b.MCPGrantKind)
 		if req.Dotfiles, err = dotfiles.Sent(ctx, q, w.RequestID); err != nil {
 			return result{err: &transient{err}}
 		}

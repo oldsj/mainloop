@@ -28,9 +28,13 @@ import (
 	"github.com/oldsj/mainloop/server/internal/webfetch"
 )
 
-// serveMCP runs the MCP listener. It reads the database and never touches Kubernetes: the API
-// process owns the credential Secrets.
+// serveMCP runs the MCP listener. It reads the database and never touches Kubernetes; agents
+// authenticate with the kagent Actor JWT, checked against kagent's key set.
 func serveMCP(ctx context.Context, cfg *config.Config, log *slog.Logger) error {
+	tokens, err := agentauth.NewActorJWT(cfg.MCPActorJWT.Issuer, cfg.MCPActorJWT.JWKSURL, cfg.MCPActorJWT.Audience, cfg.MCPActorJWT.Claim)
+	if err != nil {
+		return err
+	}
 	pool, err := db.NewPool(ctx, cfg)
 	if err != nil {
 		return err
@@ -70,7 +74,7 @@ func serveMCP(ctx context.Context, cfg *config.Config, log *slog.Logger) error {
 		DevLease:             &devloop.LeaseService{Pool: pool},
 		DevOps:               &devloop.OperationsService{Pool: pool},
 		DevTargets:           &devloop.TargetService{Pool: pool},
-		Auth:                 &agentauth.Authenticator{Q: q, Depth: taskSvc.AuthDepth},
+		Auth:                 &agentauth.Authenticator{Q: q, Depth: taskSvc.AuthDepth, Tokens: tokens},
 		Tasks:                taskSvc,
 		Transcripts:          transcripts.NewService(cfg, pool, transcripts.FromClient(kc), nil, log), // reads only; serve-api ingests
 		Policy:               agentauth.Policy{MergeTools: bool(cfg.MergeToolsEnabled), DevLoop: bool(cfg.DevloopEnabled), LockedAutoAgents: lockedAutoAgents(cfg)},
@@ -107,7 +111,7 @@ func serveMCP(ctx context.Context, cfg *config.Config, log *slog.Logger) error {
 // only writes rows) and reads kagent to refuse a send to a gone session, as the API does. It runs
 // no task loops: those are serve-api's.
 func newMCPTasks(cfg *config.Config, pool *pgxpool.Pool, reg *providers.Registry, kc *kagent.Client, log *slog.Logger) *tasks.Service {
-	sess := sessions.NewService(cfg, pool, kc, reg, nil, nil, nil, nil, log)
+	sess := sessions.NewService(cfg, pool, kc, reg, nil, nil, nil, log)
 	return tasks.NewService(cfg, pool, reg, log, tasks.WithSender(sess),
 		tasks.WithLivenessObserver(&tasks.KagentLiveness{Pool: pool, OwnerID: cfg.Identity.OwnerID, Sessions: sess, Kagent: kc}))
 }

@@ -297,15 +297,6 @@ func (t *turn) ensureKagentSession(ctx context.Context) (string, error) {
 			}
 		}
 	}
-	if t.ksid != "" && t.d.WorkspaceID == nil && dbstate.BindingRole(t.d.BindingRole) != dbstate.RoleMain {
-		// A task's Session outlives its attempt's credential: a finished task's revoke deleted it,
-		// and a follow-up reopens the attempt on the same Session. Issue is idempotent, so this is a
-		// read when the credential is published, and republishes it under the same Secret name (which
-		// the Session's credential reference names) when it was revoked.
-		if _, err := t.mcpCredentials(ctx); err != nil {
-			return "", err
-		}
-	}
 	for replaced := false; ; replaced = true {
 		if err := t.checkSendFence(ctx); err != nil {
 			return "", err
@@ -417,17 +408,10 @@ func (t *turn) createKagentSession(ctx context.Context) (*kagentapi.Session, err
 	if dbstate.BindingRole(t.d.BindingRole) != dbstate.RoleMain {
 		name = sessionName(t.d.SessionTitle)
 	}
-	// The binding's MCP credential is published first, outside any transaction, and referenced on
-	// the create. Issue is idempotent, so a retried or replayed create reuses it. It runs before the
-	// request is recorded so a failure here leaves no create marker behind.
-	creds, err := t.mcpCredentials(ctx)
-	if err != nil {
-		return nil, err
-	}
 	// The dotfiles are pinned to this request before it is sent, so a retry sends the same ones.
 	var dots *kagentapi.Dotfiles
 	if t.s.Dotfiles != nil {
-		p, err := t.s.Dotfiles.Pin(ctx, t.d.SessionID, reqID, mcpOriginOf(creds, t.s.MCPOrigin))
+		p, err := t.s.Dotfiles.Pin(ctx, t.d.SessionID, reqID, noDotfilesOrigin)
 		if err != nil {
 			return nil, err
 		}
@@ -446,11 +430,10 @@ func (t *turn) createKagentSession(ctx context.Context) (*kagentapi.Session, err
 		return nil, err
 	}
 	sess, err := t.s.Kagent.CreateSession(ctx, &kagentapi.CreateSessionRequest{
-		Agent:       &kagentapi.ResourceReference{Namespace: t.agent.Namespace, Name: t.agent.Name},
-		RequestId:   reqID,
-		Name:        name,
-		Credentials: creds,
-		Dotfiles:    dots,
+		Agent:     &kagentapi.ResourceReference{Namespace: t.agent.Namespace, Name: t.agent.Name},
+		RequestId: reqID,
+		Name:      name,
+		Dotfiles:  dots,
 	})
 	if err != nil {
 		// A create kagent refused before reserving anything leaves the first-use pin unproven, so
@@ -645,10 +628,10 @@ func (t *turn) send(ctx context.Context) (reconcile.Outcome, error) {
 		if errors.Is(err, agentauth.ErrCleanupPending) || errors.Is(err, agentauth.ErrRevoked) {
 			// The binding's previous credential Secret is still being deleted, or a revoke landed
 			// mid-publish. Both clear on their own, so this waits without using up an attempt.
-			t.s.log().WarnContext(ctx, "delivery is waiting for its MCP credential", "message_id", t.c.ID, "error", err)
+			t.s.log().WarnContext(ctx, "delivery is waiting for a credential", "message_id", t.c.ID, "error", err)
 			return reconcile.RetryAfter(t.s.opts().UncertainRecheck), nil
 		}
-		if errors.Is(err, agentauth.ErrBindingEnded) || errors.Is(err, agentauth.ErrInvalidGrant) {
+		if errors.Is(err, agentauth.ErrBindingEnded) {
 			return t.settle(ctx, dbstate.DeliveryFailed, NotSentPrefix+err.Error(), nil, false)
 		}
 		var cfg *kagent.ConfigError
@@ -1461,24 +1444,10 @@ func replyText(task *a2a.Task) string {
 	return statusText(task)
 }
 
-// mcpCredentials publishes the MCP credential of the delivery's binding when its role and grant
-// call for one (the main thread; workspace sessions get theirs from the workspace service). A
-// binding with none, or a process with no credential service, creates a Session without MCP.
-// mcpOriginOf is origin when creds carry the MCP credential, which authorizes the runtime's
-// download of the dotfiles bundle, and empty otherwise.
-func mcpOriginOf(creds []*kagentapi.SessionCredential, origin string) string {
-	if len(creds) == 0 {
-		return ""
-	}
-	return origin
-}
-
-func (t *turn) mcpCredentials(ctx context.Context) ([]*kagentapi.SessionCredential, error) {
-	if !agentauth.ValidPair(dbstate.BindingRole(t.d.BindingRole), dbstate.MCPGrantKind(t.d.BindingGrant)) {
-		return nil, nil
-	}
-	return t.s.Credentials.SessionCredentialsFor(ctx, t.d.SessionID, derefStr(t.d.CredentialIdentity), t.s.MCPOrigin)
-}
+// noDotfilesOrigin is the bundle origin a create's dotfiles pin is given: none. The bundle download
+// was authorized by the MCP credential, which agents no longer carry (they reach MCP with the kagent
+// Actor JWT), so a pin records the dotfiles chosen and sends kagent no url.
+const noDotfilesOrigin = ""
 
 // createRejectedBeforeReservation reports a create that kagent refused before it reserved the
 // request id: the Agent has no prepared revision (FAILED_PRECONDITION) or the request failed

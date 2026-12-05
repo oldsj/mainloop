@@ -36,9 +36,6 @@ type SecretStore interface {
 }
 
 var (
-	// ErrInvalidGrant means the binding's role and grant are not a valid pair, so no MCP
-	// credential may be issued for it.
-	ErrInvalidGrant = errors.New("agentauth: binding role and grant are not a valid pair")
 	// ErrCleanupPending means the binding's previous Secret is still owed a delete, so the name is
 	// not free yet. Try again after cleanup.
 	ErrCleanupPending = errors.New("agentauth: previous credential Secret is still being cleaned up")
@@ -76,52 +73,24 @@ type Issued struct {
 
 // SecretName is the name of the Secret for a binding's credential of a kind.
 func (c *Credentials) SecretName(kind dbstate.CredentialKind, bindingID string) string {
-	return c.SecretNameFor(kind, bindingID, "")
-}
-
-// SecretNameFor is SecretName for one native identity of a binding. A main thread gets a new
-// identity at every provider switch, so each identity has its own Secret and the previous one's
-// cleanup never holds the new one's name. The identity is a lowercase uuid (or empty, for a binding
-// that has only one).
-func (c *Credentials) SecretNameFor(kind dbstate.CredentialKind, bindingID, identity string) string {
-	name := c.Prefix + "-mcp-" + bindingID
-	switch kind {
-	case dbstate.CredentialGitRead:
-		name = c.Prefix + "-git-read-" + bindingID
-	case dbstate.CredentialGitPush:
-		name = c.Prefix + "-git-push-" + bindingID
-	}
-	if identity != "" {
-		name += "-" + identity
-	}
-	return name
+	return c.Prefix + "-" + purpose(kind) + "-" + bindingID
 }
 
 func purpose(kind dbstate.CredentialKind) string {
-	switch kind {
-	case dbstate.CredentialGitRead:
-		return "git-read"
-	case dbstate.CredentialGitPush:
+	if kind == dbstate.CredentialGitPush {
 		return "git-push"
 	}
-	return "mcp"
+	return "git-read"
 }
 
 // Issue publishes the binding's credential of a kind. It is idempotent: a published credential
 // is returned as it is, and one left planned by an interrupted publish is resumed. The database
 // holds the intent first; the Kubernetes call runs with no transaction open.
 func (c *Credentials) Issue(ctx context.Context, bindingID string, kind dbstate.CredentialKind) (Issued, error) {
-	return c.IssueFor(ctx, bindingID, kind, "")
-}
-
-// IssueFor is Issue for one native identity of the binding (see SecretNameFor). It refuses with
-// ErrRevoked when the binding has moved on to another identity, so a stale caller cannot revive a
-// retired identity's credential.
-func (c *Credentials) IssueFor(ctx context.Context, bindingID string, kind dbstate.CredentialKind, identity string) (Issued, error) {
 	if _, off := c.Secrets.(Unconfigured); off {
 		return Issued{}, ErrNotConfigured // before any intent row is written
 	}
-	row, err := c.plan(ctx, bindingID, kind, identity)
+	row, err := c.plan(ctx, bindingID, kind)
 	if err != nil {
 		return Issued{}, err
 	}
@@ -184,22 +153,10 @@ func (c *Credentials) IssueFor(ctx context.Context, bindingID string, kind dbsta
 	return Issued{CredentialID: row.ID, SecretName: row.SecretName, SecretUID: uid}, nil
 }
 
-func (c *Credentials) plan(ctx context.Context, bindingID string, kind dbstate.CredentialKind, identity string) (dbq.Credential, error) {
+func (c *Credentials) plan(ctx context.Context, bindingID string, kind dbstate.CredentialKind) (dbq.Credential, error) {
 	var row dbq.Credential
 	err := db.InTx(ctx, c.Pool, func(tx pgx.Tx) error {
 		q := dbq.New(tx)
-		// The binding is locked FOR SHARE before its identity is compared, so a switch that moves the
-		// identity on cannot commit between the comparison and the credential that follows.
-		b, err := q.LockAgentBinding(ctx, bindingID)
-		if err != nil {
-			return fmt.Errorf("agentauth: read binding: %w", err)
-		}
-		if kind == dbstate.CredentialMCP && !ValidPair(b.Role, b.MCPGrantKind) {
-			return ErrInvalidGrant
-		}
-		if deref(b.CredentialIdentity) != identity {
-			return ErrRevoked // the binding has a newer native identity
-		}
 		// The session row is locked FOR SHARE until this transaction commits: whatever ends the
 		// session updates that row, so it either waits for this plan (and then revokes it in its own
 		// transaction) or has committed already and is seen here.
@@ -219,7 +176,7 @@ func (c *Credentials) plan(ctx context.Context, bindingID string, kind dbstate.C
 		id := uuid.NewString()
 		row, err = q.CreateCredential(ctx, dbq.CreateCredentialParams{
 			ID: id, Kind: kind, BindingID: bindingID,
-			TokenHash: HashToken(Token(c.Key, id)), SecretName: c.SecretNameFor(kind, bindingID, identity),
+			TokenHash: HashToken(Token(c.Key, id)), SecretName: c.SecretName(kind, bindingID),
 		})
 		var pg *pgconn.PgError
 		if errors.As(err, &pg) && pg.ConstraintName == "credentials_secret_name" {

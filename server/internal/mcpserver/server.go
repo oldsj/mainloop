@@ -206,7 +206,7 @@ func (s *Server) authenticate(w http.ResponseWriter, r *http.Request) (agentauth
 		httpx.WriteError(w, http.StatusForbidden, "Forbidden")
 		return agentauth.Actor{}, false
 	}
-	token, err := agentauth.BearerToken(r.Header.Get("Authorization"))
+	token, err := agentauth.AuthorizationBearer(r.Header.Get("Authorization"))
 	if err != nil {
 		unauthorized(w)
 		return agentauth.Actor{}, false
@@ -250,9 +250,7 @@ func (s *Server) buildServer(st *requestState, tools map[string]Tool) *mcp.Serve
 // way the Python server did; anything else is logged and reported without detail.
 func (s *Server) call(actor agentauth.Actor, t Tool) mcp.ToolHandler {
 	return func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-		// Every transaction a tool opens re-checks the credential under a lock, so a revoke cannot
-		// slip in between the authentication and the write.
-		res, err := t.Handle(agentauth.Guarded(ctx, actor), actor, req.Params.Arguments)
+		res, err := t.Handle(ctx, actor, req.Params.Arguments)
 		if err != nil {
 			if errors.Is(err, agentauth.ErrUnauthorized) {
 				err = failure("unauthorized", "the credential is no longer valid")
