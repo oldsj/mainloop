@@ -41,11 +41,7 @@ been proven live):
 - **Workspaces.** Environments, previews, and a live dev loop on a staging target
   ([workspaces](docs/specs/workspaces.md), [environments](docs/specs/environments.md),
   [dev loop](docs/specs/devloop.md)).
-- **Privileged actions.** Off by default. An agent asks for a credentialed action it cannot run
-  itself, the owner approves that exact action, and Mainloop runs it once
-  ([privileged actions](docs/specs/privileged-actions.md)). Superseded: ops writes become
-  `requireApproval` tools on the ops-tools MCP server ([re-scope decisions](ROADMAP.md#decisions)).
-- **iPhone app.** The web app in a native shell that holds the device's keys
+- **iPhone app.** The web app in a native shell that holds the device's key
   ([iOS app](docs/specs/ios-app.md), [devices](docs/specs/devices.md)).
 
 **Proposed, not built:** goals with guardrails ([goals](docs/specs/goals.md)) and durable project
@@ -141,13 +137,11 @@ flowchart LR
 
 A coding agent runs with Claude Code's permission prompts skipped (kagent's managed profile uses `bypassPermissions`), because the sandbox is the boundary. The actor holds no GitHub credential: it fetches and pushes through Mainloop's Git proxy, which lets it push only its own branch, and it opens and merges pull requests through MCP tools that apply the project's merge policy.
 
-Anything that needs a credential the sandbox does not hold goes through a
-[privileged action](docs/specs/privileged-actions.md): a typed request the owner approves on a
-Needs-you card. A separate process, `serve-executor`, holds those credentials and runs the approved
-action once. Privileged actions are off unless the deployment turns them on.
+Mainloop runs no credentialed actions for an agent: the privileged executor is gone. Ops writes
+become `requireApproval` tools on the ops-tools MCP server ([re-scope decisions](ROADMAP.md#decisions)).
 
 This is the implementation today. The [re-scope onto kagent](ROADMAP.md#re-scope-onto-kagent-2026-12-05)
-replaces the Git proxy, push gate and executor with the [safety baseline](ROADMAP.md#safety-baseline):
+replaces the Git proxy and push gate with the [safety baseline](ROADMAP.md#safety-baseline):
 a gateway-injected GitHub App token, a ruleset on each default branch, and approval cards for tools
 marked `requireApproval`.
 
@@ -258,7 +252,7 @@ Existing GHCR packages must grant this repository Actions write access. New push
 older runs for the same ref; a cancelled run may have published only some images and no chart, so
 use a fully successful run for a pin update.
 
-The other images (the workspace development and cache images, the `command.exec` toolbox and the
+The other images (the workspace development and cache images and the
 workspace environment images under `images/`) have their own workflows; see
 [GitHub automation](docs/github-automation.md).
 
@@ -267,12 +261,12 @@ workspace environment images under `images/`) have their own workflows; see
 ```text
 mainloop/
 ├── api/           # OpenAPI contract shared by server/, web/ and ios/, and the MCP tool manifest
-├── server/        # Go server: API, MCP, Git transport, executor and migrations (one binary)
+├── server/        # Go server: API, MCP, Git transport and migrations (one binary)
 ├── web/           # React app and design system
 ├── ios/           # iPhone app (SwiftUI); its API client is generated from the contract
 ├── charts/        # Helm chart (charts/mainloop)
 ├── k8s/           # kagent integration example (integrations/kagent)
-├── images/        # Workspace cache, toolbox and workspace environment images
+├── images/        # Workspace cache and workspace environment images
 ├── examples/      # A sample workspace fixture (app, Postgres service, preview port)
 ├── docs/          # Specs, architecture and operations notes
 └── scripts/       # Development and CI helpers

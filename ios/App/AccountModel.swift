@@ -4,7 +4,7 @@ import MainloopCore
 import SwiftUI
 import UIKit
 
-/// This phone's pairing (docs/specs/devices.md): its request key and approval key, registered
+/// This phone's pairing (docs/specs/devices.md): its request key, registered
 /// with Mainloop through a Pocket ID sign-in.
 @MainActor @Observable
 final class AccountModel {
@@ -34,7 +34,7 @@ final class AccountModel {
         }
     }
 
-    /// Makes a new request key and approval key, signs in with Pocket ID in a private browser
+    /// Makes a new request key, signs in with Pocket ID in a private browser
     /// session for that key (the nonce is its thumbprint) and registers it. The Pocket ID token is
     /// used once and never stored. True when this iPhone is paired.
     func register(using session: WebAuthenticationSession) async -> Bool {
@@ -82,12 +82,6 @@ final class AccountModel {
     var requestKey: String? {
         guard case .signedIn = phase, let credential = account.credential else { return nil }
         return credential.keyKind == .secureEnclave ? "Secure Enclave" : "Software key (simulator)"
-    }
-
-    /// How this phone approves privileged actions; nil while signed out.
-    var approvals: String? {
-        guard case .signedIn = phase, let credential = account.credential, credential.approvalKeyData != nil else { return nil }
-        return credential.keyKind == .secureEnclave ? "Secure Enclave, Touch ID each time" : "Software key (simulator), no Touch ID"
     }
 
     func signOut() async {
