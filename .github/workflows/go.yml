@@ -145,6 +145,7 @@ jobs:
       - name: go test -race (excluding the sharded-out packages)
         run: |
           pkgs=$(go list ./... | grep -vE '/internal/(tasks|sessions|workspaces|deploytest)$')
+          set +e
           go test -race $pkgs 2>&1 | tee "$RUNNER_TEMP/go-test.log"; status=${PIPESTATUS[0]}
           # TEMP: surface failures as annotations; revert before merge.
           grep -E -- '^(--- FAIL|FAIL|panic:|\s+\S+_test\.go:[0-9]+:)' "$RUNNER_TEMP/go-test.log" | head -40 | while IFS= read -r l; do echo "::error::${l}"; done
