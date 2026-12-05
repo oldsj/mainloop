@@ -531,10 +531,6 @@ func TestAdversarialRequests(t *testing.T) {
 			e.exec(`UPDATE workspace_writer_claims SET held=true,generation=2`)
 			return b, nil
 		}, "stale_writer_generation"},
-		{"changed runtime", func(e *env, b []byte) ([]byte, func(*http.Request)) {
-			e.native.session.PreparedRevision = "replacement"
-			return b, nil
-		}, "runtime_changed"},
 		{"another repository", func(e *env, b []byte) ([]byte, func(*http.Request)) {
 			return b, func(r *http.Request) { r.URL.Path = "/oldsj/beta.git/git-receive-pack" }
 		}, "repository_mismatch"},

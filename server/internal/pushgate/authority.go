@@ -308,15 +308,12 @@ func (s *Service) check(ctx context.Context, c capability, skip string) (authori
 	if err != nil {
 		return a, err
 	}
-	digest, err := s.observe(ctx, a.W)
-	if err != nil {
+	// The Session must still be the attested, ready one, but its prepared revision may move:
+	// since Mainloop stopped sending fork-only workspace fields (#635) it changes between
+	// enrollment and push, and comparing it refused every agent push. The push gate itself is
+	// deleted by the kagent re-scope's phase 3.
+	if _, err := s.observe(ctx, a.W); err != nil {
 		return a, err
-	}
-	var runtime struct {
-		Digest string `json:"digest"`
-	}
-	if json.Unmarshal(a.G.Runtime, &runtime) != nil || runtime.Digest != digest {
-		return a, denial("runtime_changed")
 	}
 	err = db.InTx(ctx, s.Pool, func(tx pgx.Tx) error {
 		q := dbq.New(tx)
