@@ -129,8 +129,8 @@ through GitOps. For each project Harness:
 
 The superseded [push gate](push-gate.md) no longer compares a Session's development environment
 with a pinned one: this change removes the pin, and the upstream `CreateSession` change (phase 6b)
-removes the rest of the comparison. A Harness Session is attested on its Agent, workspace and
-runtime as before, so it keeps push authority. The push gate itself goes when the
+removed the rest of the comparison. A Harness Session is attested on its Agent and readiness as
+before, so it keeps push authority. The push gate itself goes when the
 [re-scope](../../ROADMAP.md#decisions) moves agent Git to the GitHub App installation token.
 
 ## Not in scope

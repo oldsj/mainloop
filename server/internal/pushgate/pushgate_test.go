@@ -239,8 +239,8 @@ func newEnvForRole(t *testing.T, role dbstate.BindingRole) *env {
 		t.Fatal(err)
 	}
 	e.native = &nativeFake{session: &ka.Session{Id: "native", ContextId: "native", State: ka.RuntimeState_RUNTIME_STATE_READY, Operation: ka.RuntimeOperation_RUNTIME_OPERATION_NONE, PreparedRevision: "revision",
-		Agent: &ka.AgentProvenance{Ref: &ka.ResourceReference{Namespace: "kagent", Name: "claude"}}, Workspace: &ka.Workspace{Repo: "https://github.com/oldsj/alpha", Ref: e.base, Branch: "feature/test"}, DevelopmentEnvironment: &ka.DevelopmentEnvironment{Image: "example.test/dev@sha256:abc", Platform: "linux/amd64", PolicyIdentity: "policy"},
-		RuntimeComposition: &ka.RuntimeComposition{PayloadImage: "example.test/harness@sha256:def", Provider: "claude", Schema: 1}, RuntimeAssociation: &ka.RuntimeAssociation{GenerationId: "runtime-g1", ActorUid: "actor-uid", ActorName: "actor", Atespace: "space", Phase: "active", CurrentActive: true}}}
+		Agent:              &ka.AgentProvenance{Ref: &ka.ResourceReference{Namespace: "kagent", Name: "claude"}},
+		RuntimeComposition: &ka.RuntimeComposition{PayloadImage: "example.test/harness@sha256:def", Provider: "claude", Schema: 1}}}
 	e.svc = &Service{Pool: e.pool, Native: e.native, Upstream: e.upstream, Credentials: e.creds}
 	ref := Reference(e.creds, "http://mainloop-git-push.mainloop.svc.cluster.local", "ws")
 	issued, err := e.svc.Enroll(context.Background(), "ws")
@@ -532,7 +532,7 @@ func TestAdversarialRequests(t *testing.T) {
 			return b, nil
 		}, "stale_writer_generation"},
 		{"changed runtime", func(e *env, b []byte) ([]byte, func(*http.Request)) {
-			e.native.session.RuntimeAssociation.ActorUid = "replacement"
+			e.native.session.PreparedRevision = "replacement"
 			return b, nil
 		}, "runtime_changed"},
 		{"another repository", func(e *env, b []byte) ([]byte, func(*http.Request)) {
@@ -665,7 +665,7 @@ func TestProbeRechecksAuthorityAndFence(t *testing.T) {
 				e.exec(`UPDATE workspace_writer_claims SET held=false`)
 				e.exec(`UPDATE workspace_writer_claims SET held=true,generation=2`)
 			case "runtime":
-				e.native.session.RuntimeAssociation.CurrentActive = false
+				e.native.session.Operation = ka.RuntimeOperation_RUNTIME_OPERATION_RESUME
 			case "fence":
 				e.exec(`INSERT INTO git_publications (id,workspace_id,request_id,owner_id,repository,branch,attempt,state) VALUES ('held','ws','held','owner','oldsj/alpha','feature/test','{}','unknown')`)
 			case "late writer fenced", "late revocation":
@@ -1096,7 +1096,7 @@ func TestFreshAuthorityBeforePublication(t *testing.T) {
 					e.exec(`UPDATE agent_bindings SET mcp_grant_kind='none' WHERE session_id='ws'`)
 				case "runtime":
 					e.native.mu.Lock()
-					e.native.session.RuntimeAssociation.ActorUid = "replacement"
+					e.native.session.PreparedRevision = "replacement"
 					e.native.mu.Unlock()
 				case "policy":
 					if err := e.svc.SetPolicy(context.Background(), "p", 1, Policy{DefaultBranch: "main", ProtectedPatterns: []string{"*"}}); err != nil {

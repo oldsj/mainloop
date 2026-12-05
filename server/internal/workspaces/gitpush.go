@@ -224,12 +224,6 @@ func (s *Service) enrollPush(ctx context.Context, c reconcile.Claim) (reconcile.
 	if n.GetState() != ka.RuntimeState_RUNTIME_STATE_READY || n.GetOperation() != ka.RuntimeOperation_RUNTIME_OPERATION_NONE {
 		return reconcile.Retry(), nil
 	}
-	// The push gate attests the runtime only while kagent has an Actor running for the Session, and
-	// kagent parks an idle Actor. Nothing here wakes it (kagent has no resume call): the workspace's
-	// preparation or its first message does, so look again until then.
-	if ra := n.GetRuntimeAssociation(); ra.GetGenerationId() == "" || ra.GetActorUid() == "" || !ra.GetCurrentActive() {
-		return reconcile.RetryAfter(preparationRecheck), nil
-	}
 	ref, err := frozenReference(w.GitPushCredential)
 	if err != nil {
 		return reconcile.Retry(), err

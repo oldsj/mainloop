@@ -58,7 +58,6 @@ func (h *harness) strayOn(namespace, name, requestID string) string {
 	h.t.Helper()
 	s, err := h.client.CreateSession(bg, &kagentapi.CreateSessionRequest{
 		Agent: &kagentapi.ResourceReference{Namespace: namespace, Name: name}, RequestId: requestID,
-		Workspace: &kagentapi.Workspace{Repo: "https://github.com/oldsj/stray", Ref: "main", Branch: "x"},
 	})
 	if err != nil {
 		h.t.Fatal(err)

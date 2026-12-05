@@ -222,22 +222,22 @@ export function workspaceFor<T extends { session_id: string }>(
 }
 
 /**
- * Tone for the workspace's observed state. A workspace that is up or asleep is at rest; one in
+ * Tone for the workspace's observed state. A workspace that is up is at rest; one in
  * motion (starting, stopping) is working; a failure needs the owner.
  */
 export function workspaceTone(state: WorkspaceLifecycle['observed_state']): Tone {
-  if (state === 'running' || state === 'suspended' || state === 'suspending') return 'muted';
+  if (state === 'running' || state === 'suspending') return 'muted';
   if (state === 'failed') return 'bad';
   return 'active';
 }
 
 /**
  * The word a workspace's observed state shows in rows and headers. Sleep is not shown: a workspace
- * kagent suspended (or is suspending) reads ready like a running one, and one resuming reads
+ * kagent is suspending reads ready like a running one, and one resuming reads
  * starting. The real state stays in the badge's tooltip and on the workspace page.
  */
 export function workspaceStateWord(state: WorkspaceLifecycle['observed_state']): string {
-  if (state === 'suspended' || state === 'suspending') return 'ready';
+  if (state === 'suspending') return 'ready';
   if (state === 'resuming') return 'starting';
   return state.replaceAll('_', ' ');
 }

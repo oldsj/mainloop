@@ -29,7 +29,6 @@ export const UNREADABLE_ACTION =
 const OBSERVED_STATES = contractEnum<ObservedState>()([
   'running',
   'suspending',
-  'suspended',
   'resuming',
   'failed',
   'unknown'
@@ -134,18 +133,14 @@ export function previewLinks(list: unknown[]): { links: PreviewLink[]; dropped: 
   return { links, dropped };
 }
 
-/** Shown for `suspended`. kagent puts an idle runtime to sleep by itself, and the next use wakes it. */
-export const ASLEEP = 'Asleep. It wakes when you send a message or open a preview.';
-
 /**
- * What the owner should know about a state that is not plainly running: asleep, waiting on the
+ * What the owner should know about a state that is not plainly running: waiting on the
  * runtime, or unconfirmed. Null when the state needs no explanation.
  */
 export function stateHint(state: ObservedState): string | null {
   if (state === 'suspending' || state === 'resuming') {
     return 'Changing state. Refresh status to see where it settles.';
   }
-  if (state === 'suspended') return ASLEEP;
   if (state === 'unknown') return UNCONFIRMED;
   return null;
 }

@@ -144,7 +144,7 @@ func additionalBranch(t *testing.T, e *env, id, branch string) (*Server, string)
 		t.Fatal(err)
 	}
 	n := proto.Clone(e.native.session).(*ka.Session)
-	n.Id, n.ContextId, n.Workspace.Branch = id, id, branch
+	n.Id, n.ContextId = id, id
 	svc := &Service{Pool: e.pool, Native: &nativeFake{session: n}, Upstream: e.upstream, Credentials: e.creds}
 	issued, err := svc.Enroll(context.Background(), id)
 	if err != nil {

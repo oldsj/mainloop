@@ -111,9 +111,6 @@ func TestAMessageForASleepingWorkspaceWakesItAndIsSentOnce(t *testing.T) {
 	h.runBoth(ss)
 	ksid := h.row(w.WorkspaceId).sessionID()
 	h.fake.Sleep(ksid)
-	if h.runtimeSessionState(w.WorkspaceId) != string(api.WorkspaceObservedStateSuspended) {
-		t.Fatal("a sleeping workspace does not show as suspended")
-	}
 
 	id := uuid.NewString()
 	if _, err := ss.SendTo(bg, w.WorkspaceId, id, "continue please"); err != nil {

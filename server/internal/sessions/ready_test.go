@@ -3,7 +3,6 @@ package sessions_test
 import (
 	"context"
 	"errors"
-	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -88,9 +87,8 @@ func TestReadySessionWaitsOutKagentSettling(t *testing.T) {
 	}
 }
 
-// kagent admits nothing to a prepared-workspace Session until it confirms the preparation, and
-// words the refusal as a bad reply; a send waits for it, and a failed preparation is final.
-func TestReadySessionWaitsForWorkspacePreparation(t *testing.T) {
+// A workspace Session needs no preparation: it is ready once kagent reports it ready.
+func TestReadySessionOfAWorkspaceWaitsForNoPreparation(t *testing.T) {
 	e := newEnv(t)
 	e.run()
 	e.waitState(e.send("one"), dbstate.DeliveryCompleted)
@@ -107,31 +105,8 @@ func TestReadySessionWaitsForWorkspacePreparation(t *testing.T) {
 		t.Fatal(err)
 	}
 	ws := "ws1"
-	// No preparation row: a workspace made without an environment has nothing to wait for.
+	// A workspace Session is ready once kagent reports it ready: there is nothing else to wait for.
 	if err := e.svc.ReadySession(ctx, "ws1", &ws, ksid); err != nil {
-		t.Fatalf("no preparation: %v", err)
-	}
-	if _, err := e.pool.Exec(ctx, `INSERT INTO workspace_preparations (id,idempotency_key,action_id) VALUES ('ws1','k','prep:req1')`); err != nil {
-		t.Fatal(err)
-	}
-	for _, state := range []string{dbstate.PreparationPlanned, dbstate.PreparationRequested} {
-		if _, err := e.pool.Exec(ctx, `UPDATE workspace_preparations SET state=$1`, state); err != nil {
-			t.Fatal(err)
-		}
-		if err := e.svc.ReadySession(ctx, "ws1", &ws, ksid); err == nil || !strings.Contains(err.Error(), "not prepared") {
-			t.Fatalf("%s: %v", state, err)
-		}
-	}
-	if _, err := e.pool.Exec(ctx, `UPDATE workspace_preparations SET state='failed', detail='the setup failed'`); err != nil {
-		t.Fatal(err)
-	}
-	if err := e.svc.ReadySession(ctx, "ws1", &ws, ksid); err == nil || !strings.Contains(err.Error(), "replace the session") || !strings.Contains(err.Error(), "the setup failed") {
-		t.Fatalf("failed: %v", err)
-	}
-	if _, err := e.pool.Exec(ctx, `UPDATE workspace_preparations SET state='confirmed'`); err != nil {
-		t.Fatal(err)
-	}
-	if err := e.svc.ReadySession(ctx, "ws1", &ws, ksid); err != nil {
-		t.Fatalf("confirmed: %v", err)
+		t.Fatalf("workspace session: %v", err)
 	}
 }

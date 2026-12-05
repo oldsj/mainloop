@@ -290,15 +290,11 @@ func (s *Service) observe(ctx context.Context, w dbq.GetPushWorkspaceRow) (strin
 	if err != nil {
 		return "", denial("runtime_unattested")
 	}
-	ra := n.GetRuntimeAssociation()
-	nw := n.GetWorkspace()
-	env := n.GetDevelopmentEnvironment()
 	if n.GetId() != w.NativeSessionID || n.GetContextId() != w.NativeSessionID || n.GetState() != ka.RuntimeState_RUNTIME_STATE_READY || n.GetOperation() != ka.RuntimeOperation_RUNTIME_OPERATION_NONE || n.GetPreparedRevision() == "" || n.GetRuntimeComposition() == nil ||
-		ra.GetGenerationId() == "" || ra.GetAtespace() == "" || ra.GetActorName() == "" || ra.GetActorUid() == "" || ra.GetPhase() != "active" || !ra.GetCurrentActive() ||
-		n.GetAgent().GetRef().GetNamespace() != w.AgentNamespace || n.GetAgent().GetRef().GetName() != w.AgentName || nw.GetRepo() != w.RepoURL || nw.GetRef() != w.Ref || nw.GetBranch() != w.Branch || nw.GetDepth() != w.Depth {
+		n.GetAgent().GetRef().GetNamespace() != w.AgentNamespace || n.GetAgent().GetRef().GetName() != w.AgentName {
 		return "", denial("runtime_unattested")
 	}
-	frozen := &ka.Session{Id: n.GetId(), ContextId: n.GetContextId(), Agent: n.GetAgent(), Workspace: nw, DevelopmentEnvironment: env, RuntimeComposition: n.GetRuntimeComposition(), PreparedRevision: n.GetPreparedRevision(), RuntimeAssociation: ra}
+	frozen := &ka.Session{Id: n.GetId(), ContextId: n.GetContextId(), Agent: n.GetAgent(), RuntimeComposition: n.GetRuntimeComposition(), PreparedRevision: n.GetPreparedRevision()}
 	b, err := (proto.MarshalOptions{Deterministic: true}).Marshal(frozen)
 	if err != nil {
 		return "", err

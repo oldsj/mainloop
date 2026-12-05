@@ -151,32 +151,6 @@ func (s *stuck) nativeDeleted() (attempt, binding bool) {
 	return attempt, binding
 }
 
-// Nothing suspends a runtime any more: kagent parks an idle Actor itself. A stop whose turn is no
-// longer working (here it waits for input) is not forced at the old suspend grace, and it settles
-// without a delete once kagent has put the runtime to sleep.
-func TestStopOfARuntimeWithNoOpenTurnSettlesWhenKagentParksIt(t *testing.T) {
-	s := stuckStop(t)
-	s.k.land(a2a.TaskStateInputRequired)
-	s.cancelAndWait(t)
-
-	s.waited(130) // past the old suspend grace, short of the delete grace
-	s.looked(8)
-	if d := s.native.deleteCount(); d != 0 {
-		t.Fatalf("deleted %d times before the delete grace", d)
-	}
-	s.held(t, "while the runtime is awake")
-
-	s.native.set(kagent.SessionLiveness{Exists: true, Asleep: true})
-	s.r.eventually("stop confirmed", func() bool { return s.r.attemptState(s.child) == "cancelled" })
-	s.released(t)
-	if d := s.native.deleteCount(); d != 0 {
-		t.Fatalf("deleted the session %d times although it was asleep", d)
-	}
-	if a, b := s.nativeDeleted(); a || b {
-		t.Fatalf("a sleeping runtime was recorded as deleted: attempt=%v binding=%v", a, b)
-	}
-}
-
 // Regression for five cancelled prod tasks that stayed "draining" for days: every CancelTask timed
 // out, so the stop was never confirmed and the owner was asked to reconcile it by hand. A turn that
 // is still working keeps its Actor awake, so once the delete grace has passed the native session is
@@ -222,18 +196,6 @@ func TestStopSettledByCancelJustBeforeTheGraceIsNotForced(t *testing.T) {
 	s.released(t)
 	if d := s.native.deleteCount(); d != 0 {
 		t.Fatalf("deleted %d times for a stop the cancel settled", d)
-	}
-}
-
-// A runtime that is already asleep is stopped: nothing is cancelled or deleted.
-func TestStopOfAnAlreadySleepingRuntimeForcesNothing(t *testing.T) {
-	s := stuckStop(t)
-	s.native.set(kagent.SessionLiveness{Exists: true, Asleep: true})
-	s.cancelAndWait(t)
-	s.r.eventually("stop confirmed", func() bool { return s.r.attemptState(s.child) == "cancelled" })
-	s.released(t)
-	if d := s.native.deleteCount(); d != 0 {
-		t.Fatalf("deleted %d times a runtime that was already asleep", d)
 	}
 }
 
