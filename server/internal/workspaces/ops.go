@@ -260,11 +260,6 @@ type unconfirmed struct{ detail string }
 
 func (e *unconfirmed) Error() string { return e.detail }
 
-// unpreparable is a create that could never carry what kagent needs to prepare the workspace.
-type unpreparable struct{ detail string }
-
-func (e *unpreparable) Error() string { return e.detail }
-
 // classify says whether an error will never succeed on retry, with a reason fit to show.
 func classify(err error) (permanent bool, reason string) {
 	var tr *transient
@@ -277,13 +272,10 @@ func classify(err error) (permanent bool, reason string) {
 	var un *kagent.Unreachable
 	var ou *kagent.OutcomeUnknown
 	var uc *unconfirmed
-	var up *unpreparable
 	switch {
-	case errors.As(err, &up):
-		return true, up.detail
 	case errors.Is(err, gittransport.ErrWorkspaceEnded):
 		return true, "the workspace has ended"
-	case errors.Is(err, agentauth.ErrBindingEnded), errors.Is(err, agentauth.ErrInvalidGrant):
+	case errors.Is(err, agentauth.ErrBindingEnded):
 		return true, "the workspace's agent credential cannot be issued"
 	case errors.Is(err, agentauth.ErrCleanupPending), errors.Is(err, agentauth.ErrRevoked):
 		return false, "the workspace's previous agent credential is still being cleaned up"
@@ -372,14 +364,10 @@ func (s *Service) doCreate(ctx context.Context, w wsRow) result {
 	if w.KagentSessionID != nil {
 		return result{state: dbstate.OpSucceeded, sess: s.observe(ctx, w.sessionID())}
 	}
-	// The agent's MCP credential is published first, outside any transaction. Issue is idempotent,
-	// so a retried create sends the same reference.
+	// The git credentials are published first, outside any transaction. Issue is idempotent, so a
+	// retried create sends the same references. The agent reaches MCP with its kagent Actor JWT and
+	// carries no MCP credential.
 	req := w.createRequest()
-	creds, err := s.Credentials.SessionCredentials(ctx, w.ID, s.Config.MCPOrigin())
-	if err != nil {
-		return result{err: err}
-	}
-	req.Credentials = creds
 	ref, err := s.gitReadForCreate(ctx, w)
 	if err != nil {
 		return result{err: err}
@@ -447,14 +435,9 @@ func (s *Service) doDelete(ctx context.Context, w wsRow) result {
 		}
 		// A create may have reached kagent without the reply being recorded. The idempotent
 		// create returns that Session, so the delete removes it rather than leaking it.
-		// The replay carries the credential reference the original create did (kagent refuses a
-		// replay that differs), whether or not the credential is still live; it makes none.
+		// The replay carries the credential references the original create did (kagent refuses a
+		// replay that differs), whether or not the credentials are still live; it makes none.
 		req := w.createRequest()
-		b, err := q.GetAgentBinding(ctx, w.ID)
-		if err != nil {
-			return result{err: &transient{err}}
-		}
-		req.Credentials = s.Credentials.ReplayCredentials(w.ID, s.Config.MCPOrigin(), b.Role, b.MCPGrantKind)
 		ref, err := gitReadForReplay(w)
 		if err != nil {
 			return result{err: &transient{err}}

@@ -38,8 +38,8 @@ been proven live):
   transcripts ([project context](docs/specs/project-context.md),
   [owner instructions](docs/specs/owner-instructions.md), [owner memory](docs/specs/owner-memory.md),
   [transcripts](docs/specs/transcripts.md)).
-- **Workspaces.** Environments, previews, and a live dev loop on a staging target
-  ([workspaces](docs/specs/workspaces.md), [environments](docs/specs/environments.md),
+- **Workspaces.** A Harness per project, previews, and a live dev loop on a staging target
+  ([workspaces](docs/specs/workspaces.md), [project Harness](docs/specs/harness.md),
   [dev loop](docs/specs/devloop.md)).
 - **iPhone app.** The web app in a native shell that holds the device's key
   ([iOS app](docs/specs/ios-app.md), [devices](docs/specs/devices.md)).
@@ -129,7 +129,7 @@ flowchart LR
     repo["/data/workspace<br/>checkout"]
   end
   cli -->|"ml_ bearer<br/>(no GitHub token)"| git["Mainloop Git proxy<br/>read: one repo<br/>push: own branch only"]
-  cli -->|"ml_ bearer"| tools["Mainloop MCP<br/>open PR, merge, report"]
+  cli -->|"kagent Actor JWT"| tools["Mainloop MCP<br/>open PR, merge, report"]
   cli -->|"allowlist"| reg["Package registries"]
   git -->|"GitHub App token"| gh["GitHub"]
   tools -->|"merge policy:<br/>auto or approval"| gh

@@ -49,7 +49,6 @@ func newEnv(t *testing.T) *env {
 	}
 	e.exec(`INSERT INTO projects (id, user_id, owner, name, full_name, html_url) VALUES ('foreign', 'someone-else', 'o', 'f', 'o/f', 'https://example.test/f')`)
 	e.exec(`INSERT INTO projects (id, user_id, owner, name, full_name, html_url) VALUES ('bare', $1, 'o', 'bare', 'o/bare', 'https://example.test/bare')`, owner)
-	d.SelectEnvironment(t, owner, "p1", "p2")
 	e.exec(`INSERT INTO topics (id, user_id, name) VALUES ('tp1', $1, 'Infra')`, owner)
 	return e
 }
@@ -224,14 +223,13 @@ func TestCreateValidation(t *testing.T) {
 		status int
 		reason string
 	}{
-		"code needs a project":      {tasks.CreateInput{Mode: dbstate.TaskModeCode, Checkout: &tasks.Checkout{Branch: "b"}}, 422, tasks.ReasonCodeNeedsProject},
-		"code needs a checkout":     {tasks.CreateInput{Mode: dbstate.TaskModeCode, ProjectID: "p1"}, 422, tasks.ReasonCodeNeedsCheckout},
-		"code needs an environment": {tasks.CreateInput{Mode: dbstate.TaskModeCode, ProjectID: "bare", Checkout: &tasks.Checkout{Branch: "b"}}, 409, tasks.ReasonEnvironmentRequired},
-		"coordination no checkout":  {tasks.CreateInput{ProjectID: "p1", Checkout: &tasks.Checkout{Branch: "b"}}, 422, tasks.ReasonCoordinationCheckout},
-		"foreign project":           {tasks.CreateInput{ProjectID: "foreign"}, 404, tasks.ReasonProjectNotFound},
-		"missing project":           {tasks.CreateInput{ProjectID: "nope"}, 404, tasks.ReasonProjectNotFound},
-		"missing topic":             {tasks.CreateInput{TopicID: "nope"}, 404, tasks.ReasonTopicNotFound},
-		"unknown provider":          {tasks.CreateInput{ProviderProfileID: "nope"}, 422, tasks.ReasonProviderUnknown},
+		"code needs a project":     {tasks.CreateInput{Mode: dbstate.TaskModeCode, Checkout: &tasks.Checkout{Branch: "b"}}, 422, tasks.ReasonCodeNeedsProject},
+		"code needs a checkout":    {tasks.CreateInput{Mode: dbstate.TaskModeCode, ProjectID: "p1"}, 422, tasks.ReasonCodeNeedsCheckout},
+		"coordination no checkout": {tasks.CreateInput{ProjectID: "p1", Checkout: &tasks.Checkout{Branch: "b"}}, 422, tasks.ReasonCoordinationCheckout},
+		"foreign project":          {tasks.CreateInput{ProjectID: "foreign"}, 404, tasks.ReasonProjectNotFound},
+		"missing project":          {tasks.CreateInput{ProjectID: "nope"}, 404, tasks.ReasonProjectNotFound},
+		"missing topic":            {tasks.CreateInput{TopicID: "nope"}, 404, tasks.ReasonTopicNotFound},
+		"unknown provider":         {tasks.CreateInput{ProviderProfileID: "nope"}, 422, tasks.ReasonProviderUnknown},
 		"brief over the byte limit": {
 			tasks.CreateInput{Brief: strings.Repeat("é", 8193)}, 422, tasks.ReasonBriefTooLong,
 		},
@@ -1098,33 +1096,14 @@ func TestAuthChecksTheAttemptScope(t *testing.T) {
 	}(), 403, tasks.ReasonInactivePrincipal)
 }
 
-// A code task refused for want of an environment becomes one Needs-you item for the owner, however
-// often it is refused and whoever asked, so the failure does not stay with an agent.
-func TestRefusalForWantOfAnEnvironmentAsksTheOwnerOnce(t *testing.T) {
+// A code task in a project with no Harness is accepted: it runs on the provider's own workspace
+// Agent, and nobody is asked to pick anything.
+func TestCodeTaskInAProjectWithoutAHarnessIsAccepted(t *testing.T) {
 	e := newEnv(t)
-	in := func(req string) tasks.CreateInput {
-		return tasks.CreateInput{RequestID: req, Mode: dbstate.TaskModeCode, ProjectID: "bare", Checkout: &tasks.Checkout{Branch: "b"}}
-	}
-	for _, req := range []string{"a", "b"} {
-		_, err := e.create(e.own, in(req))
-		wantRefusal(t, err, 409, tasks.ReasonEnvironmentRequired)
-	}
-	var title, kind string
-	if n := e.count(`SELECT count(*) FROM attention_items WHERE source_kind = 'queue' AND source_id = 'project_environment_bare'`); n != 1 {
-		t.Fatalf("Needs-you items = %d, want 1", n)
-	}
-	if err := e.pool.QueryRow(context.Background(),
-		`SELECT title, kind FROM attention_items WHERE source_id = 'project_environment_bare'`).Scan(&title, &kind); err != nil {
+	if _, err := e.create(e.own, tasks.CreateInput{RequestID: "a", Mode: dbstate.TaskModeCode, ProjectID: "bare", Checkout: &tasks.Checkout{Branch: "b"}}); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.HasPrefix(title, "Pick an environment for ") {
-		t.Fatalf("title = %q", title)
-	}
-	// And a project that has an environment asks nothing
-	if _, err := e.create(e.own, tasks.CreateInput{RequestID: "c", Mode: dbstate.TaskModeCode, ProjectID: "p1", Checkout: &tasks.Checkout{Branch: "b"}}); err != nil {
-		t.Fatal(err)
-	}
-	if n := e.count(`SELECT count(*) FROM attention_items WHERE source_id = 'project_environment_p1'`); n != 0 {
-		t.Fatalf("items for a project with an environment = %d", n)
+	if n := e.count(`SELECT count(*) FROM attention_items WHERE source_kind = 'queue'`); n != 0 {
+		t.Fatalf("Needs-you items = %d, want 0", n)
 	}
 }

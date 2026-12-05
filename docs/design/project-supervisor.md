@@ -128,7 +128,7 @@ account of them. Both are on the supervisor's tab and task page.
 ## Workers and caps
 
 The supervisor spawns workers and reviewers with `delegate` (its project is inherited; code tasks
-need the project's environment as today), and follows up, cancels, retries and reads them
+run on the project's [Harness](../specs/harness.md), if any), and follows up, cancels, retries and reads them
 with the tools it already has. `TASK_MAX_CHILDREN_PER_PARENT` and `TASK_MAX_CHILDREN_GLOBAL` (and
 the overflow tier) apply unchanged; supervisors are root tasks, so they hold no worker slot. One
 consequence: every code task becomes a child, so the global cap now counts work main used to start

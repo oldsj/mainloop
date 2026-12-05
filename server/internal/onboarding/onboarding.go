@@ -1,6 +1,6 @@
 // Package onboarding turns "make this repository a Mainloop project" into one owner decision
 // (docs/specs/projects.md#onboarding-proposals). Main or a project supervisor proposes; Mainloop
-// checks what it can (the GitHub App's installation, the environment image, whether the repository
+// checks what it can (the GitHub App's installation, the proposed Harness, whether the repository
 // is already a project), stores the proposal as a durable intent row and puts one approval card in
 // Needs you, in the same transaction.
 package onboarding
@@ -22,8 +22,8 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/oldsj/mainloop/server/internal/attention"
+	"github.com/oldsj/mainloop/server/internal/config"
 	"github.com/oldsj/mainloop/server/internal/db/dbq"
-	"github.com/oldsj/mainloop/server/internal/environments"
 	"github.com/oldsj/mainloop/server/internal/events"
 	"github.com/oldsj/mainloop/server/internal/github"
 )
@@ -58,14 +58,11 @@ const (
 	MaxServices     = 8
 	MaxServiceLen   = 100
 	MaxSizeLen      = 40
-	MaxImageLen     = 512
+	MaxHarnessLen   = 63
 )
 
 // VerificationModes are the project checks settings a proposal may name.
 var VerificationModes = []string{"auto", "ci", "hybrid", "local"}
-
-// Architectures an environment image may be checked for.
-var Architectures = []string{"amd64", "arm64"}
 
 // QueueIDPrefix starts the Needs-you queue item id of a proposal's card; the rest is the proposal id.
 const QueueIDPrefix = "project_proposal_"
@@ -80,13 +77,12 @@ var (
 // Spec is what the proposer asks for. Services and WorkspaceSize are recorded and shown to the
 // owner, but nothing applies them: Mainloop has no declared services or workspace sizes yet.
 type Spec struct {
-	Repository              string   `json:"repository"`
-	Why                     string   `json:"why"`
-	EnvironmentImage        string   `json:"environment_image,omitempty"`
-	EnvironmentArchitecture string   `json:"environment_architecture,omitempty"`
-	VerificationMode        string   `json:"verification_mode,omitempty"`
-	Services                []string `json:"services,omitempty"`
-	WorkspaceSize           string   `json:"workspace_size,omitempty"`
+	Repository       string   `json:"repository"`
+	Why              string   `json:"why"`
+	Harness          string   `json:"harness,omitempty"`
+	VerificationMode string   `json:"verification_mode,omitempty"`
+	Services         []string `json:"services,omitempty"`
+	WorkspaceSize    string   `json:"workspace_size,omitempty"`
 }
 
 // Facts are what Mainloop found when the proposal was made.
@@ -94,14 +90,8 @@ type Facts struct {
 	GitHubApp       string `json:"github_app"`
 	GitHubAppDetail string `json:"github_app_detail,omitempty"`
 	// ProjectID is set when the repository is already one of the owner's projects.
-	ProjectID *string `json:"project_id,omitempty"`
-	// EnvironmentDigest is the image's platform manifest digest, set when an image was proposed
-	// and passed the static check.
-	EnvironmentDigest string `json:"environment_digest,omitempty"`
-	// Environment is where the project's environment comes from when the proposal names no image:
-	// the repository's declaration, the operator's default, or none.
-	Environment *EnvironmentChoice `json:"environment,omitempty"`
-	CheckedAt   time.Time          `json:"checked_at"`
+	ProjectID *string   `json:"project_id,omitempty"`
+	CheckedAt time.Time `json:"checked_at"`
 }
 
 // Proposer is who proposes, resolved by the server from the calling session.
@@ -137,23 +127,16 @@ type InstallChecker interface {
 	Installed(ctx context.Context, repo github.Repo) (bool, error)
 }
 
-// ImageChecker statically validates an environment image, as environment registration does.
-type ImageChecker interface {
-	Validate(ctx context.Context, reference, architecture, environmentID, versionID string) (dbq.InsertEnvironmentVersionParams, error)
-}
-
 // Service makes proposals.
 type Service struct {
 	Pool    *pgxpool.Pool
 	OwnerID string
 	// GitHub checks the App's installation; nil reports it unknown.
 	GitHub InstallChecker
-	// Images checks a proposed environment image; nil refuses a proposal that names one.
-	Images ImageChecker
-	// Environments finds the environment of a proposal that names no image.
-	Environments Resolver
-	Log          *slog.Logger
-	Now          func() time.Time
+	// Harnesses are the operator's WORKSPACE_HARNESSES, the names a proposal may pick.
+	Harnesses config.WorkspaceHarnesses
+	Log       *slog.Logger
+	Now       func() time.Time
 }
 
 func (s *Service) now() time.Time {
@@ -171,7 +154,7 @@ func (s *Service) log() *slog.Logger {
 }
 
 // Propose validates spec, returns the proposal already made under requestID or for the same
-// repository, and otherwise checks the repository and image (with no transaction open), then
+// repository, and otherwise checks the repository and Harness (with no transaction open), then
 // stores the proposal and opens its card together.
 func (s *Service) Propose(ctx context.Context, by Proposer, requestID string, spec Spec) (Proposal, error) {
 	repo, err := normalize(&spec)
@@ -261,9 +244,14 @@ func (s *Service) existing(ctx context.Context, q *dbq.Queries, requestID string
 	return p, true, err
 }
 
-// check reads what the card needs. A GitHub failure is a fact, not an error; an image the static
-// check refuses fails the proposal, so the proposer can fix it before the owner sees it.
+// check reads what the card needs. A GitHub failure is a fact, not an error; a Harness the operator
+// did not declare fails the proposal, so the proposer can fix it before the owner sees it.
 func (s *Service) check(ctx context.Context, q *dbq.Queries, repo github.Repo, spec Spec) (Facts, error) {
+	if spec.Harness != "" {
+		if _, ok := s.Harnesses.Find(spec.Harness); !ok {
+			return Facts{}, fmt.Errorf("%w: harness %q is not declared; declared: %s", ErrInvalid, spec.Harness, declared(s.Harnesses))
+		}
+	}
 	f := Facts{GitHubApp: AppUnknown, CheckedAt: s.now().UTC()}
 	if s.GitHub == nil {
 		f.GitHubAppDetail = "this Mainloop has no GitHub App configured"
@@ -285,50 +273,15 @@ func (s *Service) check(ctx context.Context, q *dbq.Queries, repo github.Repo, s
 	case !errors.Is(err, pgx.ErrNoRows):
 		return Facts{}, err
 	}
-	if spec.EnvironmentImage != "" {
-		if s.Images == nil {
-			return Facts{}, fmt.Errorf("%w: environment images cannot be checked here", ErrInvalid)
-		}
-		v, err := s.Images.Validate(ctx, spec.EnvironmentImage, spec.EnvironmentArchitecture, "proposal", "proposal")
-		if err != nil {
-			var re *environments.RegistryError
-			if errors.As(err, &re) {
-				return Facts{}, fmt.Errorf("%w: environment image: %s", ErrInvalid, re.Message)
-			}
-			return Facts{}, err
-		}
-		if v.PlatformManifestDigest != nil {
-			f.EnvironmentDigest = *v.PlatformManifestDigest
-		}
-		return f, nil
-	}
-	// No image was proposed: say where the project's environment will come from, so approving
-	// never leaves a project whose first code task fails.
-	choice := EnvironmentChoice{Source: EnvSelected}
-	selected := false
-	if f.ProjectID != nil {
-		if _, err := q.GetWorkspaceEnvironmentVersion(ctx, *f.ProjectID); err == nil {
-			selected = true
-		} else if !errors.Is(err, pgx.ErrNoRows) {
-			return Facts{}, err
-		}
-	}
-	if !selected {
-		choice = s.Environments.Resolve(ctx, repo)
-		if choice.Image != "" && s.Images != nil {
-			if v, err := s.Images.Validate(ctx, choice.Image, choice.Architecture, "proposal", "proposal"); err != nil {
-				var re *environments.RegistryError
-				if !errors.As(err, &re) {
-					return Facts{}, err
-				}
-				choice = EnvironmentChoice{Source: EnvNone, Notes: append(choice.Notes, "the image failed its static check: "+re.Message)}
-			} else if v.PlatformManifestDigest != nil {
-				choice.Digest = *v.PlatformManifestDigest
-			}
-		}
-	}
-	f.Environment = &choice
 	return f, nil
+}
+
+// declared lists the declared Harness names for a message.
+func declared(hs config.WorkspaceHarnesses) string {
+	if len(hs) == 0 {
+		return "none"
+	}
+	return strings.Join(hs.Names(), ", ")
 }
 
 // normalize trims and checks spec in place and returns its repository.
@@ -342,18 +295,8 @@ func normalize(spec *Spec) (github.Repo, error) {
 	if spec.Why == "" || utf8.RuneCountInString(spec.Why) > MaxWhyLen {
 		return repo, fmt.Errorf("%w: why must be 1 to %d characters", ErrInvalid, MaxWhyLen)
 	}
-	spec.EnvironmentImage = strings.TrimSpace(spec.EnvironmentImage)
-	spec.EnvironmentArchitecture = strings.TrimSpace(spec.EnvironmentArchitecture)
-	switch {
-	case spec.EnvironmentImage == "" && spec.EnvironmentArchitecture != "":
-		return repo, fmt.Errorf("%w: environment_architecture needs environment_image", ErrInvalid)
-	case len(spec.EnvironmentImage) > MaxImageLen:
-		return repo, fmt.Errorf("%w: environment_image is longer than %d bytes", ErrInvalid, MaxImageLen)
-	case spec.EnvironmentImage != "" && spec.EnvironmentArchitecture == "":
-		spec.EnvironmentArchitecture = "amd64"
-	}
-	if spec.EnvironmentArchitecture != "" && !contains(Architectures, spec.EnvironmentArchitecture) {
-		return repo, fmt.Errorf("%w: environment_architecture must be amd64 or arm64", ErrInvalid)
+	if spec.Harness = strings.TrimSpace(spec.Harness); len(spec.Harness) > MaxHarnessLen {
+		return repo, fmt.Errorf("%w: harness is longer than %d bytes", ErrInvalid, MaxHarnessLen)
 	}
 	if spec.VerificationMode = strings.TrimSpace(spec.VerificationMode); spec.VerificationMode != "" && !contains(VerificationModes, spec.VerificationMode) {
 		return repo, fmt.Errorf("%w: verification_mode must be one of %s", ErrInvalid, strings.Join(VerificationModes, ", "))

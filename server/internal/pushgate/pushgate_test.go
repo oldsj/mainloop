@@ -205,7 +205,7 @@ func newEnvForRole(t *testing.T, role dbstate.BindingRole) *env {
 	e.exec(`INSERT INTO projects (id,user_id,owner,name,full_name,html_url) VALUES ('p','owner','oldsj','alpha','oldsj/alpha','https://github.com/oldsj/alpha')`)
 	e.exec(`INSERT INTO sessions (id,user_id,project_id,title,description,prompt,status,repo_url,branch_name) VALUES ('ws','owner','p','t','d','p','active','https://github.com/oldsj/alpha','feature/test')`)
 	e.exec(`INSERT INTO agent_bindings (session_id,kind,role,mcp_grant_kind,kagent_session_id) VALUES ('ws','claude','agent','workspace','native')`)
-	e.exec(`INSERT INTO workspaces (id,user_id,project_id,repo_url,ref,branch,agent_kind,agent_namespace,agent_name,request_id,environment) VALUES ('ws','owner','p','https://github.com/oldsj/alpha',$1,'feature/test','claude','kagent','claude','create-ws','{"environment_id":"env","version_id":"v","image":"example.test/dev@sha256:abc","platform":"linux/amd64","policy_identity":"policy"}')`, e.base)
+	e.exec(`INSERT INTO workspaces (id,user_id,project_id,repo_url,ref,branch,agent_kind,agent_namespace,agent_name,request_id) VALUES ('ws','owner','p','https://github.com/oldsj/alpha',$1,'feature/test','claude','kagent','claude','create-ws')`, e.base)
 	e.exec(`INSERT INTO workspace_writer_claims (owner_id,repository,branch,generation,binding_id) VALUES ('owner','oldsj/alpha','feature/test',1,'ws')`)
 	if role != dbstate.RoleAgent {
 		e.exec(`UPDATE agent_bindings SET role=$1 WHERE session_id='ws'`, role)

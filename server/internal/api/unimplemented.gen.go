@@ -14,11 +14,6 @@ type Unimplemented struct{}
 
 var _ StrictServerInterface = Unimplemented{}
 
-// AcceptEnvironmentDefault is not implemented yet.
-func (Unimplemented) AcceptEnvironmentDefault(context.Context, AcceptEnvironmentDefaultRequestObject) (AcceptEnvironmentDefaultResponseObject, error) {
-	return nil, apierr.NotImplemented
-}
-
 // AcquireDevloopLease is not implemented yet.
 func (Unimplemented) AcquireDevloopLease(context.Context, AcquireDevloopLeaseRequestObject) (AcquireDevloopLeaseResponseObject, error) {
 	return nil, apierr.NotImplemented
@@ -159,16 +154,6 @@ func (Unimplemented) GetDevloopLease(context.Context, GetDevloopLeaseRequestObje
 	return nil, apierr.NotImplemented
 }
 
-// GetEnvironment is not implemented yet.
-func (Unimplemented) GetEnvironment(context.Context, GetEnvironmentRequestObject) (GetEnvironmentResponseObject, error) {
-	return nil, apierr.NotImplemented
-}
-
-// GetEnvironmentVersion is not implemented yet.
-func (Unimplemented) GetEnvironmentVersion(context.Context, GetEnvironmentVersionRequestObject) (GetEnvironmentVersionResponseObject, error) {
-	return nil, apierr.NotImplemented
-}
-
 // GetEvents is not implemented yet.
 func (Unimplemented) GetEvents(context.Context, GetEventsRequestObject) (GetEventsResponseObject, error) {
 	return nil, apierr.NotImplemented
@@ -234,8 +219,8 @@ func (Unimplemented) GetProjectDevloopTarget(context.Context, GetProjectDevloopT
 	return nil, apierr.NotImplemented
 }
 
-// GetProjectEnvironment is not implemented yet.
-func (Unimplemented) GetProjectEnvironment(context.Context, GetProjectEnvironmentRequestObject) (GetProjectEnvironmentResponseObject, error) {
+// GetProjectHarness is not implemented yet.
+func (Unimplemented) GetProjectHarness(context.Context, GetProjectHarnessRequestObject) (GetProjectHarnessResponseObject, error) {
 	return nil, apierr.NotImplemented
 }
 
@@ -329,11 +314,6 @@ func (Unimplemented) GetWorkspace(context.Context, GetWorkspaceRequestObject) (G
 	return nil, apierr.NotImplemented
 }
 
-// GrantEnvironmentToProject is not implemented yet.
-func (Unimplemented) GrantEnvironmentToProject(context.Context, GrantEnvironmentToProjectRequestObject) (GrantEnvironmentToProjectResponseObject, error) {
-	return nil, apierr.NotImplemented
-}
-
 // GrantWorkspacePreview is not implemented yet.
 func (Unimplemented) GrantWorkspacePreview(context.Context, GrantWorkspacePreviewRequestObject) (GrantWorkspacePreviewResponseObject, error) {
 	return nil, apierr.NotImplemented
@@ -361,16 +341,6 @@ func (Unimplemented) ListDevices(context.Context, ListDevicesRequestObject) (Lis
 
 // ListDevloopOperations is not implemented yet.
 func (Unimplemented) ListDevloopOperations(context.Context, ListDevloopOperationsRequestObject) (ListDevloopOperationsResponseObject, error) {
-	return nil, apierr.NotImplemented
-}
-
-// ListEnvironmentVersions is not implemented yet.
-func (Unimplemented) ListEnvironmentVersions(context.Context, ListEnvironmentVersionsRequestObject) (ListEnvironmentVersionsResponseObject, error) {
-	return nil, apierr.NotImplemented
-}
-
-// ListEnvironments is not implemented yet.
-func (Unimplemented) ListEnvironments(context.Context, ListEnvironmentsRequestObject) (ListEnvironmentsResponseObject, error) {
 	return nil, apierr.NotImplemented
 }
 
@@ -474,11 +444,6 @@ func (Unimplemented) RecordVisit(context.Context, RecordVisitRequestObject) (Rec
 	return nil, apierr.NotImplemented
 }
 
-// RefreshEnvironment is not implemented yet.
-func (Unimplemented) RefreshEnvironment(context.Context, RefreshEnvironmentRequestObject) (RefreshEnvironmentResponseObject, error) {
-	return nil, apierr.NotImplemented
-}
-
 // RefreshWorkspace is not implemented yet.
 func (Unimplemented) RefreshWorkspace(context.Context, RefreshWorkspaceRequestObject) (RefreshWorkspaceResponseObject, error) {
 	return nil, apierr.NotImplemented
@@ -486,11 +451,6 @@ func (Unimplemented) RefreshWorkspace(context.Context, RefreshWorkspaceRequestOb
 
 // RegisterDevice is not implemented yet.
 func (Unimplemented) RegisterDevice(context.Context, RegisterDeviceRequestObject) (RegisterDeviceResponseObject, error) {
-	return nil, apierr.NotImplemented
-}
-
-// RegisterEnvironment is not implemented yet.
-func (Unimplemented) RegisterEnvironment(context.Context, RegisterEnvironmentRequestObject) (RegisterEnvironmentResponseObject, error) {
 	return nil, apierr.NotImplemented
 }
 
@@ -539,18 +499,13 @@ func (Unimplemented) RevokeDevice(context.Context, RevokeDeviceRequestObject) (R
 	return nil, apierr.NotImplemented
 }
 
-// RevokeEnvironmentFromProject is not implemented yet.
-func (Unimplemented) RevokeEnvironmentFromProject(context.Context, RevokeEnvironmentFromProjectRequestObject) (RevokeEnvironmentFromProjectResponseObject, error) {
-	return nil, apierr.NotImplemented
-}
-
 // SearchTranscripts is not implemented yet.
 func (Unimplemented) SearchTranscripts(context.Context, SearchTranscriptsRequestObject) (SearchTranscriptsResponseObject, error) {
 	return nil, apierr.NotImplemented
 }
 
-// SelectProjectEnvironment is not implemented yet.
-func (Unimplemented) SelectProjectEnvironment(context.Context, SelectProjectEnvironmentRequestObject) (SelectProjectEnvironmentResponseObject, error) {
+// SelectProjectHarness is not implemented yet.
+func (Unimplemented) SelectProjectHarness(context.Context, SelectProjectHarnessRequestObject) (SelectProjectHarnessResponseObject, error) {
 	return nil, apierr.NotImplemented
 }
 
@@ -601,11 +556,6 @@ func (Unimplemented) StopTurn(context.Context, StopTurnRequestObject) (StopTurnR
 
 // TriggerSchedule is not implemented yet.
 func (Unimplemented) TriggerSchedule(context.Context, TriggerScheduleRequestObject) (TriggerScheduleResponseObject, error) {
-	return nil, apierr.NotImplemented
-}
-
-// UpdateEnvironment is not implemented yet.
-func (Unimplemented) UpdateEnvironment(context.Context, UpdateEnvironmentRequestObject) (UpdateEnvironmentResponseObject, error) {
 	return nil, apierr.NotImplemented
 }
 

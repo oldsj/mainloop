@@ -366,7 +366,7 @@ task whose link changes also publishes `task:updated`.
 - **Who holds them.** Main (depth 0): all five, for any item of its owner. A supervisor: all five,
   for items of its own project (create fills `project_id` with it; owner-level and other projects'
   items are invisible, `404`). A code task: `work_item_get` for the item it serves only. No other
-  actor gets them. All writes run in the guarded transaction like every other write tool.
+  actor gets them.
 - **Retired.** `pending_add` and `pending_done` are removed with migration `01130`, as are the
   pending counts in `topics` and in `TopicLine.pending` on `GET /main-thread` (and the main thread
   header's pending badge). `note`, `decide`, `topics` and `topic_open` stay.

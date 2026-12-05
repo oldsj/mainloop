@@ -27,6 +27,8 @@ type ProvidersAPI struct {
 	Pool     *pgxpool.Pool
 	// OwnerID is the one owner this instance serves; projects of anyone else are not found.
 	OwnerID string
+	// Harnesses are the operator's WORKSPACE_HARNESSES, the names a project may pick.
+	Harnesses config.WorkspaceHarnesses
 }
 
 // ListProviders implements the contract operation.
@@ -184,5 +186,5 @@ func toAPI(p config.ProviderProfile) api.ProviderProfile {
 
 // NewAPI builds the API over the process's one registry (see [NewRegistry]).
 func NewAPI(cfg *config.Config, pool *pgxpool.Pool, reg *Registry) *ProvidersAPI {
-	return &ProvidersAPI{Registry: reg, Pool: pool, OwnerID: cfg.Identity.OwnerID}
+	return &ProvidersAPI{Registry: reg, Pool: pool, OwnerID: cfg.Identity.OwnerID, Harnesses: cfg.Kagent.WorkspaceHarnesses}
 }

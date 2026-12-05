@@ -291,11 +291,6 @@ type Service struct {
 	// Waker, when set, admits a send to a workspace session (it refuses a workspace being deleted)
 	// and records the use.
 	Waker Waker
-	// Credentials publishes the MCP credential of a binding that needs one before its kagent Session
-	// is created, and revokes it when the session ends. Nil creates sessions without MCP tools.
-	Credentials *agentauth.Credentials
-	// MCPOrigin is where those credentials are valid: the MCP Service's in-cluster URL.
-	MCPOrigin string
 	// Health, when set, stores a finished turn's health observations in the transaction that ends it.
 	// The health recovery sweep collects whatever this misses, so nil only costs a later read.
 	Health HealthSink
@@ -865,18 +860,16 @@ func LockSend(ctx context.Context, tx pgx.Tx, sessionID string) error {
 }
 
 // NewService builds the service from settings. k may be nil in a test that talks to no kagent. reg
-// resolves providers; creds publishes the MCP credential of a binding before its Session is created;
-// health stores a finished turn's observations in the transaction that ends it; waker readies a
-// workspace session's runtime before each send. A test with none of these passes nil.
-func NewService(cfg *config.Config, pool *pgxpool.Pool, k Kagent, reg *providers.Registry, creds *agentauth.Credentials,
+// resolves providers; health stores a finished turn's observations in the transaction that ends it;
+// waker readies a workspace session's runtime before each send. A test with none of these passes nil.
+func NewService(cfg *config.Config, pool *pgxpool.Pool, k Kagent, reg *providers.Registry,
 	health HealthSink, waker Waker, prog *progress.Tracker, log *slog.Logger) *Service {
 	return &Service{
 		Pool: pool, Kagent: k, OwnerID: cfg.Identity.OwnerID, Log: log,
-		Providers: reg, Credentials: creds, Health: health, Waker: waker, Progress: prog,
+		Providers: reg, Health: health, Waker: waker, Progress: prog,
 		Agent:          kagent.AgentRef{Namespace: cfg.Kagent.Namespace, Name: cfg.Kagent.MainAgent},
 		MainProvider:   cfg.Main.Provider,
 		MainCodexAgent: kagent.AgentRef{Namespace: cfg.Kagent.Namespace, Name: cfg.Kagent.MainCodexAgent},
 		Opts:           OptionsFrom(cfg.Sessions),
-		MCPOrigin:      cfg.MCPOrigin(),
 	}
 }

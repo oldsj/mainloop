@@ -23,9 +23,6 @@ func card(id string, by Proposer, spec Spec, f Facts) attention.NewQueueItem {
 	if f.GitHubApp == AppNotInstalled {
 		needed += " The GitHub App is not installed on it yet."
 	}
-	if f.Environment != nil && f.Environment.Source == EnvNone {
-		needed += " No environment was found for it."
-	}
 	ctx := map[string]any{"project_proposal_id": id, "repository": spec.Repository}
 	if f.ProjectID != nil {
 		ctx["project_id"] = *f.ProjectID
@@ -57,16 +54,10 @@ func cardText(by Proposer, spec Spec, f Facts) string {
 	} else {
 		b.WriteString("Project: new; approving imports it.\n")
 	}
-	if spec.EnvironmentImage != "" {
-		fmt.Fprintf(&b, "Environment: %s (%s, static check passed", spec.EnvironmentImage, spec.EnvironmentArchitecture)
-		if f.EnvironmentDigest != "" {
-			fmt.Fprintf(&b, ", platform manifest %s", f.EnvironmentDigest)
-		}
-		b.WriteString(").\n")
-	} else if f.Environment != nil {
-		b.WriteString(f.Environment.describe() + "\n")
+	if spec.Harness != "" {
+		fmt.Fprintf(&b, "Harness: %s.\n", spec.Harness)
 	} else {
-		b.WriteString("Environment: unchanged (the default).\n")
+		b.WriteString("Harness: unchanged (none for a new project: the provider's own workspace).\n")
 	}
 	if spec.VerificationMode != "" {
 		fmt.Fprintf(&b, "Checks: %s.\n", spec.VerificationMode)

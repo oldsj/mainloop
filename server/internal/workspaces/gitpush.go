@@ -32,10 +32,6 @@ type GitPush struct {
 // through it would never get an authority.
 func (g *GitPush) enabled() bool { return g != nil && g.Gate != nil && g.Gate.Upstream != nil }
 
-// gitUnavailable is why a workspace with a development environment cannot be created: kagent
-// prepares such a Session only if it holds both Git proxy references.
-const gitUnavailable = "git_transport_required: a development environment needs the git read transport and the push gate, which this server does not have configured for the repository; enable the git read transport and the push gate, or clear the project's development environment selection"
-
 // gitReferencesAvailable says whether a workspace on repoURL can carry the read and push references
 // kagent's preparation requires.
 func (s *Service) gitReferencesAvailable(repoURL string) bool {
@@ -67,13 +63,6 @@ func (s *Service) gitPushForCreate(ctx context.Context, w wsRow) (*ka.SessionCre
 			if err != nil {
 				return err
 			}
-			// kagent prepares a Session only if it holds exactly one read and one push Git
-			// reference, so every environment-backed workspace carries one. The reference
-			// publishes no bearer and reserves nothing: only a reservation (below) lets
-			// enrollment issue the Secret and a grant.
-			if len(cur.Environment) > 0 {
-				raw = ref
-			}
 			a, err := q.GetWorkspacePushAttempt(ctx, w.ID)
 			if err == nil {
 				// A live task attempt with no known default branch cannot be judged yet: freezing
@@ -95,9 +84,6 @@ func (s *Service) gitPushForCreate(ctx context.Context, w wsRow) (*ka.SessionCre
 			if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 				return err
 			}
-		}
-		if cur.KagentSessionID == nil && len(cur.Environment) > 0 && len(raw) == 0 {
-			return &unpreparable{gitUnavailable}
 		}
 		if _, err := q.FreezeWorkspaceGitPush(ctx, dbq.FreezeWorkspaceGitPushParams{ID: w.ID, GitPushCredential: raw}); err != nil {
 			return err

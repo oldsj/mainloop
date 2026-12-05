@@ -19,7 +19,6 @@ import (
 	"github.com/oldsj/mainloop/server/internal/config"
 	"github.com/oldsj/mainloop/server/internal/db"
 	"github.com/oldsj/mainloop/server/internal/devloop"
-	"github.com/oldsj/mainloop/server/internal/environments"
 	"github.com/oldsj/mainloop/server/internal/events"
 	"github.com/oldsj/mainloop/server/internal/github"
 	"github.com/oldsj/mainloop/server/internal/gittransport"
@@ -176,10 +175,6 @@ func serveAPI(ctx context.Context, cfg *config.Config, log *slog.Logger) error {
 	}
 	projectSvc := projects.NewService(cfg, pool, remote, gate, attn.NeedsOwner, log)
 	wsOpts := workspaceOptions(cfg, gate, gitReadFor(cfg, pool, creds, log))
-	if gh != nil {
-		// A workspace kagent prepares starts from one exact commit, so its base ref is resolved here.
-		wsOpts = append(wsOpts, workspaces.WithRefs(gh))
-	}
 	ledger := sessions.NewLedger(cfg, pool)
 	// Every path that deletes a kagent Session copies its finished turns first. The ingester learns
 	// which Agent runs a session from the sessions service, built below.
@@ -188,7 +183,7 @@ func serveAPI(ctx context.Context, cfg *config.Config, log *slog.Logger) error {
 	wsSvc := workspaces.New(cfg, pool, kcDel, reg, creds, ledger, projectSvc, log, wsOpts...)
 	healthSvc := health.NewService(cfg, pool, kc, log)
 	live := progress.New(hub)
-	svc := sessions.NewService(cfg, pool, kcDel, reg, creds, healthSvc, wsSvc, live, log)
+	svc := sessions.NewService(cfg, pool, kcDel, reg, healthSvc, wsSvc, live, log)
 	transcriptSvc.Agents = svc
 	hitlSvc := hitl.NewService(cfg, pool, hitl.FromClient(kc), svc, svc, svc, log)
 	schedSvc := schedules.NewService(cfg, pool, kc, reg, log)
@@ -269,7 +264,6 @@ func serveAPI(ctx context.Context, cfg *config.Config, log *slog.Logger) error {
 	runner.AddSweep(healthSvc.RetainSweep())
 	transcriptSvc.Register(runner)
 	runner.AddSweep(schedSvc.Sweep())
-	runner.AddSweep(environments.NewAPI(cfg, pool, nil).Service.FollowSweep(cfg.Identity.OwnerID))
 	apnsSvc, err := newAPNs(cfg, pool, attn, log)
 	if err != nil {
 		return err

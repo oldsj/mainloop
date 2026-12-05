@@ -70,8 +70,8 @@ func (u *localPushUpstream) Push(ctx context.Context, _ github.Repo, body io.Rea
 	return cmd.Output()
 }
 
-// withGitProxies configures what a workspace with a development environment needs: the git read
-// transport and an enabled push gate. kagent prepares a Session only if it holds a reference to each.
+// withGitProxies configures the git read transport and an enabled push gate. kagent prepares a
+// Session only if it holds a reference to each.
 func (h *harness) withGitProxies() *authtest.Env {
 	h.t.Helper()
 	a := h.withGitRead()
@@ -99,7 +99,6 @@ func queuedPushWorkspaceWithDefault(t *testing.T, h *harness, branch string, tas
 	}
 	r := h.row(w.WorkspaceId)
 	h.exec(`UPDATE projects SET default_branch=$2 WHERE id=$1`, r.ProjectID, def)
-	h.exec(`UPDATE workspaces SET environment=$2 WHERE id=$1`, r.ID, testEnvironment)
 	if task {
 		h.exec(`INSERT INTO tasks (id,owner_id,project_id,root_task_id,title,brief,mode,assigned_profile_id,selection_source,status,checkout_branch,checkout_ref,checkout_depth)
 		    VALUES ('task',$1,$2,'task','test','test','code','claude','explicit','queued',$3,'main',0)`, owner, r.ProjectID, r.Branch)
@@ -127,6 +126,19 @@ func queuedPushWorkspaceWithDefault(t *testing.T, h *harness, branch string, tas
 		}
 	}
 	return r, a, u
+}
+
+// proxyReferences counts the read and push Git proxy references on a Session create.
+func proxyReferences(creds []*ka.SessionCredential) (read, push int) {
+	for _, c := range creds {
+		switch {
+		case strings.HasPrefix(c.GetOrigin(), "http://mainloop-git-read."):
+			read++
+		case strings.HasPrefix(c.GetOrigin(), "http://mainloop-git-push."):
+			push++
+		}
+	}
+	return read, push
 }
 
 func createPushSession(t *testing.T, h *harness) {
@@ -284,8 +296,7 @@ func TestWorkspacePushFailureAndExpiryRelease(t *testing.T) {
 	}
 }
 
-// A workspace with an environment that cannot push still holds a push reference,
-// but no reservation, grant or Secret ever backs that reference.
+// A workspace that cannot push gets no push reference, and no reservation, grant or Secret.
 func TestWorkspacePushReadOnlyAndExistingSessionGetNoAuthority(t *testing.T) {
 	for _, kind := range []string{"standalone", "default branch", "protected branch", "lost writer", "existing session"} {
 		t.Run(kind, func(t *testing.T) {
@@ -317,8 +328,12 @@ func TestWorkspacePushReadOnlyAndExistingSessionGetNoAuthority(t *testing.T) {
 			if _, err := h.dq.GetWorkspacePushReservation(bg, w.ID); !errors.Is(err, pgx.ErrNoRows) {
 				t.Fatal("read-only workspace got a reservation")
 			}
-			if pushCredentials(h, w.ID) != 0 || len(h.fake.CreateRequests()[0].Credentials) != 3 {
-				t.Fatal("read-only workspace got push authority or no push reference")
+			if pushCredentials(h, w.ID) != 0 {
+				t.Fatal("read-only workspace got push authority")
+			}
+			// The existing Session's first create was made writable before its decision was reset.
+			if _, push := proxyReferences(h.fake.CreateRequests()[0].GetCredentials()); kind != "existing session" && push != 0 {
+				t.Fatal("read-only workspace got a push reference")
 			}
 		})
 	}

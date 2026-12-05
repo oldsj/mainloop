@@ -27,9 +27,9 @@ History before `e776537` describes the retired Python backend. Where other text 
 
 ### Implemented
 
-- MCP credential (G6c): before `CreateSession` the create publishes the workspace's MCP credential (role `agent`, grant `workspace`) and sends its reference with the request; a delete that replays the create sends the same reference and issues nothing. Delete and the drop of a refused create revoke the credential in the same transaction that removes the rows. If the credential cannot be issued because the Secret name is still owed a delete, the create retries; if the binding has ended, the create is rejected. With no Secret store (outside a cluster) the workspace is created without a credential and a warning is logged (a workspace with a development environment is refused instead).
-- Git read: with `GIT_TRANSPORT_ENABLED`, a GitHub App and a cluster, the create also enrolls the workspace for git read (`gittransport.Enroller.Enroll`, idempotent) before `CreateSession` and sends the capability's reference after the MCP one. Only a GitHub repository gets one. The decision, including "no git read", is frozen on the workspace row (`git_read_decided`, `git_read_credential`) before the first `CreateSession`, so a restart that turns git read on or off cannot change the credentials of a retry or of the delete's replay: both send the frozen set, and the replay enrolls and issues nothing. The credential service revokes the capability with the workspace. With any of the three missing, the workspace is created as before (a workspace with a development environment is refused instead).
-- Git push (G11c): with the read transport and push gate configured, creation freezes an optional push reference after read enrollment and before the first `CreateSession`. A writable code-task attempt is found through its attempt-derived request ID and must hold the exact repository/branch writer generation. Every workspace with a development environment also gets the push reference without a reservation, so every such Session carries one read and one push reference; that reference has no bearer, Secret or grant and cannot become a writer. Workspaces without an environment get none. The durable reservation is keyed by the attempt, freezes the reference, and cannot transfer to another workspace. Creation retries and deletion replays reuse that reference and never mint another reservation. Already-created Sessions receive no new reference.
+- MCP identity: the workspace binding has role `agent` and grant `workspace`; its agent reaches MCP with the kagent Actor JWT and Mainloop issues no MCP credential ([credentials](credentials.md#mcp-identity-actor-jwt)). Delete and the drop of a refused create revoke the binding's remaining credentials in the same transaction that removes the rows.
+- Git read: with `GIT_TRANSPORT_ENABLED`, a GitHub App and a cluster, the create also enrolls the workspace for git read (`gittransport.Enroller.Enroll`, idempotent) before `CreateSession` and sends the capability's reference. Only a GitHub repository gets one. The decision, including "no git read", is frozen on the workspace row (`git_read_decided`, `git_read_credential`) before the first `CreateSession`, so a restart that turns git read on or off cannot change the credentials of a retry or of the delete's replay: both send the frozen set, and the replay enrolls and issues nothing. The credential service revokes the capability with the workspace. With any of the three missing, the workspace is created as before.
+- Git push (G11c): with the read transport and push gate configured, creation freezes an optional push reference after read enrollment and before the first `CreateSession`. A writable code-task attempt is found through its attempt-derived request ID and must hold the exact repository/branch writer generation. Other workspaces get none: Mainloop no longer sends a development environment, so no workspace needs the inert push reference that kagent's preparation required. The durable reservation is keyed by the attempt, freezes the reference, and cannot transfer to another workspace. Creation retries and deletion replays reuse that reference and never mint another reservation. Already-created Sessions receive no new reference.
 - Push enrollment runs separately after the native Session is freshly observed READY with no operation and exactly one matching reference. The task caller must have attached the workspace and activated the current writer before `pushgate.Service.Enroll` can publish its grant and Secret. Creation refusal, runtime failure/deletion, task abandonment and reservation expiry release push authority. A delete request revokes push authority in the same transaction that records the delete intent, not when the delete completes; a first-attempt refusal releases it in its outcome transaction; other abandoned/expired reservations are reconciled automatically, and the release sweep also revokes any grant or push credential left behind a revoked reservation. A delete later rejected (for example because a turn is open) leaves the surviving workspace without push authority on purpose: the reservation is terminal and the workspace fails closed. A task workspace whose project has no known default branch yet waits to be created, retrying until the `project-metadata` sweep fills it or the create retry window ends (`gave_up`, with the reason recorded), instead of being created read-only for good. No database transaction spans native, metadata or Secret calls. Local tests include a real push from the workspace credential to a bare repository; live kagent and GitHub remain unmeasured.
 - Caller request id: `CreateWithRequestID` takes a UUID and is idempotent on it. A repeat call, concurrent or later, returns the workspace the first call made (waiting for its create the same way) and makes no second kagent Session; `LookupByRequestID` finds one by that id. The id is also the kagent request id. The HTTP API does not take one yet; the tasks service derives it from the attempt.
 
@@ -77,9 +77,8 @@ History before `e776537` describes the retired Python backend. Where other text 
   as deleted, or answer not found. Anything else keeps the rows and returns `502`; the operation
   keeps retrying. A workspace whose create was never sent is removed without calling kagent. One
   whose create may have been sent replays the idempotent create first and deletes whatever comes
-  back. The replay carries the same credential reference the create sent (the deterministic
-  `mainloop-mcp-<id>` Secret, even if the credential is revoked by now), because kagent answers a
-  replay whose credentials differ with `AlreadyExists`. If the replay is refused for good (or kagent says the request id belongs to a deleted
+  back. The replay carries the same Git credential references the create sent (if any, even if
+  revoked by now), because kagent answers a replay whose credentials differ with `AlreadyExists`. If the replay is refused for good (or kagent says the request id belongs to a deleted
   Session) the rows are removed: no Session exists, or the orphan sweep reclaims it. A reply
   without a Session id is not trusted and the delete retries. Delete is refused (`409`) while a delivery is open.
 - Archiving a session deletes its kagent Session: a sweep (`WORKSPACE_ARCHIVED_DELETE_SECONDS`,
@@ -102,7 +101,7 @@ History before `e776537` describes the retired Python backend. Where other text 
   create request id before the call; a create that was never sent does not count), because that
   create may own a listed Session. A create of a session that has since finished is settled by the
   session service's `resolve-session-creates` sweep, which replays it with its request id, Agent and
-  credential reference and deletes what comes back, so a cancelled session never blocks the sweep for ever. Each Session is checked against the database again just before it is
+  credential references and deletes what comes back, so a cancelled session never blocks the sweep for ever. Each Session is checked against the database again just before it is
   deleted. The exit status is non-zero if a delete failed or deletion was blocked, and the
   scheduled pass logs a warning when it is blocked. kagent records every Session made with the
   same ServiceAccount token (Mainloop sends a projected token for the audience
@@ -152,7 +151,7 @@ doubling backoff (15, 30, 60 seconds) leaves the finished Session unclaimed for 
   `DEADLINE_EXCEEDED`), the reply was lost or did not match the request, or kagent answered
   `UNAVAILABLE`, `ABORTED` or `INTERNAL`. kagent may have made the Session or still be making it.
 - **Reconciling an unknown outcome.** The operation stays `retrying` and its row keeps the
-  workspace's stored request id, checkout, Agent, environment and credential references.
+  workspace's stored request id, checkout, Agent and credential references.
   The next look sends that same `CreateSession`, byte for byte the same contract. kagent dedupes on
   the request id, so the replay is the check of remote state: it returns the Session an earlier call
   made, finishes one still pending, or makes the only one. Mainloop never sends a new request id or a
@@ -264,18 +263,19 @@ workspace operations.
   workspace creation. The repo route resolves before inserting or touching the project, and
   enrollment reuses that verified SHA. The selected workspace branch is unchanged. Create
   retries and runtime replacements reuse the stored SHA; existing workspace refs are never
-  rewritten. A workspace created with a selected development environment resolves its
-  checkout the same way whenever the GitHub App client is configured. With either
-  flag off and no environment, an empty request uses the stored project default if present, otherwise the remote
+  rewritten. With either flag off, an empty request uses the stored project default if present, otherwise the remote
   default at clone time; no GitHub ref resolution is performed during admission.
+- Owner workspace preparation (no task attempt) selects kagent's `agent` profile, using the
+  project's [Harness](harness.md) Agent when it has one. Its
+  fixed standing context permits direct work with the owner, with no delegation or task/report
+  duties.
 - Before the first kagent call, creation transactionally stores the owner project, session,
-  checkout and a per-binding `workspace` MCP grant with its non-secret credential reference.
-  The reference uses a unique Secret key for this session. Claude and Codex workspaces use the
-  same contract. The normal workspace path verifies that the repository matches the
+  checkout and a per-binding `workspace` MCP grant. The agent reaches MCP with the kagent Actor
+  JWT; Mainloop issues no MCP credential. Claude and Codex workspaces use the same contract. The normal workspace path verifies that the repository matches the
   owner-owned project. The grant is scoped to that project's repository and the exact stored
   feature branch; it allows `whoami` and `open_pull_request`, plus merge tools only under the
   existing merge enablement gates. It does not expose topic edits, reports or delegation.
-- Create sends `CreateSession` with the stored Agent and request id and exactly its credential reference; the checkout stays on the workspace row and reaches the agent through its brief.
+- Create sends `CreateSession` with the stored Agent and request id and its Git credential references, if any (no MCP credential); the checkout stays on the workspace row and reaches the agent through its brief.
   A Secret publish failure leaves the durable create pending and sends no workspace brief. An
   unknown create reply is retried with the original request id, checkout and credential
   reference. If the owner cancels before that outcome is known, the bearer hash is revoked and
@@ -286,10 +286,10 @@ workspace operations.
   its host is not in the Agent Harness `git.origins`) nothing is kept and the API returns `422`.
   If the outcome is unknown, the rows are kept and Mainloop retries the same request on its own.
 - Automatic create retries run in the backend's native reconcile pass. A transient outcome
-  (for example `UNAVAILABLE` while the development environment's snapshot is prepared, a
+  (for example `UNAVAILABLE` while kagent prepares the Agent's snapshot, a
   deadline, an unreachable gateway, a lost reply or a Secret publish failure) schedules the next
   retry after 15 seconds, doubling to at most 2 minutes. Each retry is the same idempotent
-  `CreateSession` that **refresh** sends (stored request id, checkout and credential reference)
+  `CreateSession` that **refresh** sends (stored request id, checkout and credential references)
   under the same per-session lock, so it can only return the one Session. While retrying, the
   workspace is `resuming` and `detail` says it is retrying automatically with the last error's
   classified reason (for example `kagent unavailable (gRPC 14)`); raw error text is only logged.
@@ -313,8 +313,8 @@ workspace operations.
   after a wake.
 - Delete is refused (`409`) while a delivery is open. If the create's outcome was never known,
   delete first resolves it with the same idempotent `CreateSession` (the stored request id and the
-  same credential reference) that **refresh** uses, including after cancellation has revoked the
-  bearer: a Session found there is deleted without republishing the credential or restoring its hash.
+  same credential references) that **refresh** uses, including after cancellation has revoked the
+  Git credentials: a Session found there is deleted without republishing them.
   Removing the rows deletes the session row before revoking the binding's credentials, so a concurrent
   `Issue` (which locks the session row `FOR SHARE`) either finishes first and is revoked, or finds the
   binding gone. A rejected retry or an outcome that is still
@@ -657,9 +657,9 @@ delete those workspaces first. The exit status is non-zero if any delete failed.
   Import starts no workspace or native Session. It makes one best-effort GitHub read, bounded
   by a time limit; if that read fails, the project is still recorded with an empty (unknown)
   default branch and the `project-metadata` sweep fills it later. There is no refresh route. The
-  import creates no task, capability or push grant, selects no environment, and does not
-  enable merging. This owner REST endpoint allows project import before explicit environment
-  selection and Actor creation; a frontend import control is not implemented by this endpoint.
+  import creates no task, capability or push grant, sets no Harness, and does not
+  enable merging. This owner REST endpoint allows project import before a Harness is picked
+  and before Actor creation; a frontend import control is not implemented by this endpoint.
 - `POST /workspaces` creates a workspace:
   `{project_id | repo, branch?, ref?, depth?, dev?, agent_kind?}`. Send exactly one of
   `project_id` and `repo`, otherwise `422`. Returns `201`.
@@ -735,24 +735,18 @@ with fakes only. A live check on a Kind stack is pending.
 - The review repairs: the archived-session delete retry, the preview header filtering and the
   cross-origin write check.
 
-## Workspace environment resolution
+## Workspace Harness resolution
 
-Workspace creation resolves the project's explicit version or accepted default once,
-re-checks its use grant, and requires `static_validated` evidence for the deployment
-platform. `WORKSPACE_DEVELOPMENT_PLATFORM` defaults to `linux/arm64`; `linux/amd64`
-is also supported. A version stores evidence for one platform; a missing platform,
-revoked grant, missing default, pending version or stale validation policy rejects creation before kagent is called.
+Implemented. Creating a code-task attempt or an owner workspace for a project resolves the
+project's [Harness](harness.md) once, before kagent is called: the Harness's `agent` Agent for the
+provider (or its `agent-overflow` Agent on an overflow slot), or the provider profile's own
+workspace Agent when the project has no Harness. A Harness with no Agent for the provider, or a name
+the operator no longer declares, fails the create; there is no fallback.
 
-The workspace stores the environment and version ids, platform image digest reference,
-platform, and policy identity (`version_id:validator_version`). CreateSession does not send
-it: kagent's Session carries no development environment. Replacement and uncertain-create
-recovery reuse that stored selection. Recovery retries the persisted request id; a replacement uses a fresh
-request id. Default changes and CLI/runtime updates never change the recorded environment. kagent's reported development environment and runtime composition
-are stored separately when present. The workspace view displays the short resolved digest.
-Delegated code tasks for them are refused (see [tasks](tasks.md)).
-
-Selection requires kagent's runtime composition feature and service-token authentication
-to be enabled. Static validation is metadata evidence, not a live composition proof.
+The resolved Agent is recorded (`agent_ref`), and CreateSession sends it. CreateSession sends no
+`development_environment`: the image comes from the Agent's Harness. Replacement and
+uncertain-create recovery reuse the recorded Agent. Recovery retries the persisted request id; a
+replacement uses a fresh request id. Changing the project's Harness never changes a recorded Agent.
 
 ## Git publication contract (default off)
 
@@ -771,12 +765,10 @@ UUID storage alone grants no authority. Unknown outcomes recover the original tu
 without a plan is held rather than retrofitted. Default/protected workspaces receive read only.
 
 Workspace preparation is removed: Mainloop does not call `PrepareSessionWorkspace`, keeps no
-preparation rows or receipts, and a send does not wait for one. Every environment workspace still
-carries one read and one push Git proxy reference (the push reference is inert when no writable
-attempt exists, see Git push), and creation is refused with `git_transport_required` (422) when the
-server has no read transport, push gate or Secret store for the repository. The checkout ref of an
-environment workspace is pinned to a full commit SHA, and creation refuses with
-`checkout_ref_unavailable` when it cannot be pinned.
+preparation rows or receipts, and a send does not wait for one. Mainloop sends no development
+environment (the image comes from the project's [Harness](harness.md)), so a workspace carries a
+push reference only when a writable code-task attempt holds one (see Git push), and its checkout ref
+is used as given.
 
 Push enrollment waits for a READY Session with no operation that carries exactly one matching
 reference. It does not compare the Session's workspace, development environment or runtime
@@ -789,7 +781,8 @@ Owner task creation and authenticated supervisor child creation use the same tra
 session enrollment as ordinary owner workspaces. A root task has a supervisor at depth 1; its
 direct child has a child attempt at depth 2. Children and owner workspace agents cannot delegate.
 Every coding attempt has its own session, binding, workspace, checkout branch and per-binding
-MCP Secret. Its environment is resolved and pinned before native creation. Claude and Codex
+MCP Secret. Its Agent, from the project's [Harness](harness.md) when it has one, is resolved and
+pinned before native creation. Claude and Codex
 attempts use their immutable role AgentRef, not a subsequently reloaded provider route.
 
 A canonical owner/repository/branch claim excludes another ordinary or delegated writer, including
@@ -862,14 +855,14 @@ A checkpoint fork ([warm-state](warm-state.md#checkpoint-and-fork-api-implemente
 `POST /checkpoints/{id}/fork`) of a session that is itself a workspace gets its own workspace row
 in the same transaction as its session and agent binding
 (`server/internal/sessions/checkpoints.go`'s `commitFork`): the manifest (repository, ref, branch,
-depth, agent kind, dev settings and development environment) is copied from the source workspace's
+depth, agent kind and dev settings) is copied from the source workspace's
 row, and the Agent is the one the forked kagent Session actually reports, falling back to the
 source's resolved Agent if kagent names none. Unlike an ordinary workspace, whose binding gets its
 kagent Session id only once its first `CreateSession` reply lands, the forked binding already has
 it (kagent's `ForkSession` returned it) at the moment the workspace row is written, so this
 workspace is created with no `workspace_ops` create operation: there is nothing to retry and
 nothing to replay. See [sessions](sessions.md#forked-sessions-issue-311) for what is deliberately
-not copied (an MCP credential) and why.
+not copied (an MCP grant) and why.
 
 Because the row is ordinary once written — a `workspaces` row joined to an `agent_bindings` row
 that already names a kagent Session — every lifecycle path above applies unchanged: `GET

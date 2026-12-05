@@ -51,23 +51,16 @@ func TestStateConstantsMatchChecks(t *testing.T) {
 			string(dbstate.RoleMain), string(dbstate.RoleChild), string(dbstate.RoleAgent), string(dbstate.RoleSupervisor))},
 		{"agent_bindings", "mcp_grant_kind", strs(
 			string(dbstate.GrantNone), string(dbstate.GrantCoordination), string(dbstate.GrantWorkspace))},
+		// "mcp" is no longer issued; 01320 revoked the live ones, and the column keeps the value until
+		// the cleanup loop has deleted their Secrets.
 		{"credentials", "kind", strs(
-			string(dbstate.CredentialMCP), string(dbstate.CredentialGitRead), string(dbstate.CredentialGitPush))},
+			"mcp", string(dbstate.CredentialGitRead), string(dbstate.CredentialGitPush))},
 		{"credentials", "state", strs(
 			string(dbstate.CredentialPlanned), string(dbstate.CredentialPublished),
 			string(dbstate.CredentialRevoked), string(dbstate.CredentialDeleted))},
 		{"topic_records", "kind", strs(
 			string(dbstate.RecordNote), string(dbstate.RecordDecision), string(dbstate.RecordPending), string(dbstate.RecordReport))},
 		{"topic_records", "status", strs(string(dbstate.RecordOpen), string(dbstate.RecordDone))},
-		{"environment_versions", "validation_status", strs(
-			string(dbstate.ValidationPendingBuild), string(dbstate.ValidationStaticValidated))},
-		{"environment_versions", "provenance_kind", strs(
-			string(dbstate.ProvenanceUserPushed), string(dbstate.ProvenanceMainloopBuilt), string(dbstate.ProvenanceOperator))},
-		{"environment_versions", "base_provenance", strs(
-			string(dbstate.BaseSupplied), string(dbstate.BaseVerified), string(dbstate.BaseUnknown))},
-		{"dev_environments", "source_kind", strs(
-			string(dbstate.SourcePrebuiltImage), string(dbstate.SourceDefinitionRepo), string(dbstate.SourceOperatorDefault))},
-		{"environment_grants", "permission", strs(string(dbstate.PermissionUse), string(dbstate.PermissionDerive))},
 		{"workspace_ops", "kind", strs(
 			string(dbstate.OpCreate), string(dbstate.OpSuspend), string(dbstate.OpResume), string(dbstate.OpDelete))},
 		{"workspace_ops", "state", strs(
@@ -203,8 +196,6 @@ func TestStateConstantsMatchChecks(t *testing.T) {
 			string(api.AttentionItemReasonCodeReconciliation), string(api.AttentionItemReasonCodeRuntimeStopUnresolved),
 			string(api.AttentionItemReasonCodeSessionLost),
 			string(api.AttentionItemReasonCodeStalled), string(api.AttentionItemReasonCodeRuntimeLimit))},
-		{"environment_versions", "architecture", strs(
-			string(api.EnvironmentVersionArchitectureAmd64), string(api.EnvironmentVersionArchitectureArm64))},
 		{"tasks", "pr_state", strs(
 			string(api.TaskProjectionPrStateOpen), string(api.TaskProjectionPrStateClosed),
 			string(api.TaskProjectionPrStateMerged), string(api.TaskProjectionPrStateUnknown))},
@@ -276,21 +267,6 @@ func TestStateConstantsMatchChecks(t *testing.T) {
 				t.Errorf("CHECK %q has %v, constants have %v", def, got, want)
 			}
 		})
-	}
-}
-
-// watched_tag is interpolated into a registry URL path, so the database enforces the tag grammar
-// for every writer.
-func TestWatchedTagCheck(t *testing.T) {
-	ctx := context.Background()
-	d := testdb.New(t)
-	for tag, ok := range map[string]bool{"stable": true, "v1.2-rc_3": true, "_x": true, "a/b": false, "a?x": false, "..": false, "-x": false, "a\n": false, "": false} {
-		_, err := d.Pool.Exec(ctx,
-			`INSERT INTO mainloop.dev_environments (id, owner_id, name, source_kind, watched_tag) VALUES ($1, 'o', 'n', 'prebuilt_image', $2)`,
-			"env-"+tag, tag)
-		if (err == nil) != ok {
-			t.Errorf("watched_tag %q: err = %v, want accepted = %v", tag, err, ok)
-		}
 	}
 }
 

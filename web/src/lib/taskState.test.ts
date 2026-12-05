@@ -176,7 +176,6 @@ test('a bare task view reads the same as a payload with no projection', () => {
   expect(workspaceFacts(bare)).toStrictEqual({
     repository: null,
     branch: 'task/retry',
-    environmentVersionId: null,
     workspaceId: null,
     sessionId: null
   });

@@ -76,16 +76,3 @@ VALUES (sqlc.arg(proposal_id), sqlc.arg(step), left(sqlc.arg(detail)::text, 2048
 
 -- name: ListProjectProposalEvents :many
 SELECT * FROM project_proposal_events WHERE proposal_id = $1 ORDER BY id;
-
--- The owner's statically validated environment version of an image: same registry, repository
--- and architecture, and the digest is the version's index or platform manifest digest.
--- name: FindOwnedEnvironmentVersionByImage :one
-SELECT v.environment_id, v.id AS version_id
-FROM environment_versions v
-JOIN dev_environments e ON e.id = v.environment_id
-WHERE e.owner_id = sqlc.arg(owner_id) AND v.validation_status = 'static_validated'
-  AND v.registry = sqlc.arg(registry) AND v.repository = sqlc.arg(repository)
-  AND v.architecture = sqlc.arg(architecture)
-  AND (v.index_digest = sqlc.arg(digest) OR v.platform_manifest_digest = sqlc.arg(digest))
-ORDER BY v.created_at, v.id
-LIMIT 1;
