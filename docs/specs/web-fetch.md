@@ -95,8 +95,8 @@ allowlist of hosts. That is why it is opt-in, guarded in code and recorded.
 
 - **Implemented:** each fetch writes a `web_fetches` row before any network call: the owner,
   session and URL.
-  - The row is written in the transaction that re-checks the caller's MCP credential, so a revoked
-    agent fetches nothing.
+  - Authentication checks the session is live at the start of each request; there is no
+    per-write credential re-check.
   - The row is completed afterwards with the final URL, the status, the body bytes read and any
     error code.
 - **Implemented:** an owner's agents together may fetch `MAINLOOP_WEB_FETCH_PER_MINUTE` times per

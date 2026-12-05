@@ -34,7 +34,7 @@ owner-route isolation for both direct and external-gateway access. Only the exac
 startup); no development-mode bypass exists. `MAINLOOP_OWNER_HITL_WRITES_ENABLED` and
 `MAINLOOP_MERGE_TOOLS_ENABLED` follow the same exact-value rule. This is a deployment opt-in,
 not requester authentication: once enabled the existing network boundary must exclude
-actors whether they omit Authorization or present an MCP bearer. No manifest enables it here.
+actors whether they omit Authorization or present an Actor JWT. No manifest enables it here.
 
 `PUT /projects/{id}/merge-policy` accepts only `merge_policy: auto|approval` and
 `expected_version`. A changed version returns 409; a missing or other owner's project
@@ -86,7 +86,7 @@ cannot itself bypass) and is out of scope here.
 
 The owner API uses the existing configured-owner/network-isolation boundary. It does not
 add request authentication. **Production enablement requires proof that actors cannot reach
-owner routes directly or through an external gateway, with or without an MCP bearer.** Unit
+owner routes directly or through an external gateway, with or without an Actor JWT.** Unit
 and isolated PostgreSQL tests do not prove deployment isolation.
 
 ## Correlation and storage
@@ -206,7 +206,7 @@ are fetched. Bound sessions must also retain their stored owner/runtime identity
 agent resource names select a relative endpoint under the configured gateway; runtime
 `a2a_authority` is checked as a logical actor identity and is never fetched as a URL.
 Missing creator, agent, revision, conflicting bindings, archived sessions, or replacements
-cannot enable answers. A standalone observation creates no project, MCP credential, or delivery.
+cannot enable answers. A standalone observation creates no project, MCP grant, or delivery.
 
 Inventory sweeps repeat every 30 seconds, continuing unfinished pages on subsequent passes.
 Each pass processes at most 50 inventory records and 50 listed tasks, at most 10 task snapshot

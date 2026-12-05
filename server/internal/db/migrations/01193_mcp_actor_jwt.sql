@@ -1,5 +1,5 @@
 -- +goose Up
--- Agents reach MCP with the kagent Actor JWT (docs/specs/agent-auth.md), so Mainloop no longer
+-- Agents reach MCP with the kagent Actor JWT (docs/specs/credentials.md), so Mainloop no longer
 -- issues MCP credentials. The live ones are revoked, so the cleanup loop deletes their Secrets. The
 -- binding's credential identity named only MCP Secrets.
 UPDATE credentials

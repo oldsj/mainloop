@@ -384,7 +384,7 @@ Server filtering applies even when a harness ignores binding tool selection.
 
 Main, child and enrolled owner-workspace bindings are supported, with the same live
 project/workspace authority as PR creation; a workspace must match the PR head to its stored
-branch. Standalone observed sessions and legacy workspaces gain no MCP credential or merge
+branch. Standalone observed sessions and legacy workspaces gain no MCP grant or merge
 permission. Enrolling a workspace does not enable merge tools or production flags.
 Caller-supplied mode, base, URL, token or
 `approved` arguments are refused.

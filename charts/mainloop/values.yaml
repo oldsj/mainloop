@@ -45,6 +45,10 @@ config:
   # would refuse, and refuses nothing. serve-api will not start outside development without a mode.
   # A deployment sets enforce once it has MAINLOOP_AUTH_OIDC_* and its machine callers carry tokens.
   MAINLOOP_AUTH_MODE: observe
+  # Agents reach MCP with the kagent Actor JWT (docs/specs/credentials.md). A deployment must set
+  # MCP_ACTOR_JWT_ISSUER and MCP_ACTOR_JWT_JWKS_URL (kagent's key set); the chart refuses to render
+  # without them. MCP_ACTOR_JWT_AUDIENCE (default mainloop-mcp) and MCP_ACTOR_JWT_CLAIM (default
+  # sub, which names the Actor session-<id>) are optional.
 
 database:
   # DB_HOST when neither database below is enabled.

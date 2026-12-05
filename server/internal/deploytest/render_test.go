@@ -597,6 +597,22 @@ func TestFeatureFlagsDefaultOff(t *testing.T) {
 	}
 }
 
+// serve-mcp verifies the kagent Actor JWT agents present and will not start without an issuer and
+// a key set, so every install sets both, and none sets a different audience.
+func TestServeMCPHasTheActorJWTSettings(t *testing.T) {
+	for _, path := range installNames {
+		t.Run(path, func(t *testing.T) {
+			data := render(t, path).configMaps["mainloop-config"].Data
+			if data["MCP_ACTOR_JWT_ISSUER"] == "" || data["MCP_ACTOR_JWT_JWKS_URL"] == "" {
+				t.Errorf("issuer %q, JWKS URL %q", data["MCP_ACTOR_JWT_ISSUER"], data["MCP_ACTOR_JWT_JWKS_URL"])
+			}
+			if aud, ok := data["MCP_ACTOR_JWT_AUDIENCE"]; ok && aud != "mainloop-mcp" {
+				t.Errorf("audience %q", aud)
+			}
+		})
+	}
+}
+
 func TestProdIsNotTheLiveDevInstance(t *testing.T) {
 	data := render(t, "production").configMaps["mainloop-config"].Data
 	if data["MAINLOOP_ALLOW_RESET"] != "" {

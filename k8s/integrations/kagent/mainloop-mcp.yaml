@@ -1,3 +1,8 @@
+# Agents reach Mainloop's MCP listener with the kagent Actor JWT: kagent signs a token per Session
+# (claim sub = Actor session-<id>, audiences mainloop-mcp and kagent-agent-info, 900 s lifetime) and
+# sends it as the Authorization bearer. serve-mcp verifies it (docs/specs/credentials.md). Mainloop
+# attaches no Session credential for this origin; kagent refuses one beside the Actor JWT. The
+# deployed resource and the exact spec.actorJwt fields are owned by the cluster repository.
 apiVersion: api.kagent.dev/v1alpha3
 kind: RemoteMCPServer
 metadata:
@@ -6,12 +11,11 @@ metadata:
   labels:
     kagent.dev/discovery: disabled
 spec:
-  description: Mainloop control-plane tools with per-session gateway identity.
+  description: Mainloop control-plane tools, authenticated by the kagent Actor JWT.
   protocol: STREAMABLE_HTTP
   url: http://mainloop-mcp.mainloop.svc.cluster.local/mcp
-  headersFrom:
-    - name: Authorization
-      value: Bearer kagent-credential-injected
+  actorJwt:
+    audiences: [mainloop-mcp, kagent-agent-info]
 
 # Disabled source candidate; do not uncomment independently of the template and
 # Mainloop enablement gates documented in docs/specs/pull-requests.md.
@@ -27,6 +31,5 @@ spec:
 #   description: Exact-receipt protected Mainloop merge tool only.
 #   protocol: STREAMABLE_HTTP
 #   url: http://mainloop-mcp.mainloop.svc.cluster.local/mcp/merge-approval
-#   headersFrom:
-#     - name: Authorization
-#       value: Bearer kagent-credential-injected
+#   actorJwt:
+#     audiences: [mainloop-mcp, kagent-agent-info]

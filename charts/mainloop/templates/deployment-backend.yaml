@@ -1,3 +1,7 @@
+{{- /* serve-mcp verifies the kagent Actor JWT agents present and will not start without these. */}}
+{{- if not (and .Values.config.MCP_ACTOR_JWT_ISSUER .Values.config.MCP_ACTOR_JWT_JWKS_URL) }}
+{{- fail "config.MCP_ACTOR_JWT_ISSUER and config.MCP_ACTOR_JWT_JWKS_URL must be set: serve-mcp verifies the kagent Actor JWT with them (docs/specs/credentials.md)" }}
+{{- end }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:

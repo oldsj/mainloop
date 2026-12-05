@@ -32,6 +32,9 @@ config:
   API_DOMAIN: localhost
   # Lets `make dev-reset` run `mainloop migrate reset` against this throwaway database.
   MAINLOOP_ALLOW_RESET: '1'
+  # kind runs no kagent, so no Actor JWT verifies; serve-mcp needs the settings only to start.
+  MCP_ACTOR_JWT_ISSUER: http://kagent.invalid
+  MCP_ACTOR_JWT_JWKS_URL: http://kagent.invalid/.well-known/jwks.json
 
 frontend:
   env:

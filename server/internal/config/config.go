@@ -97,7 +97,7 @@ type Identity struct {
 }
 
 // MCPActorJWT is how the MCP listener verifies the kagent Actor JWT an agent presents as its
-// bearer (docs/specs/agent-auth.md). serve-mcp refuses to start without an issuer and a JWKS URL.
+// bearer (docs/specs/credentials.md). serve-mcp refuses to start without an issuer and a JWKS URL.
 type MCPActorJWT struct {
 	// Issuer is the iss every token must carry.
 	Issuer string `env:"MCP_ACTOR_JWT_ISSUER"`
