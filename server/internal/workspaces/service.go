@@ -330,9 +330,9 @@ func (s *Service) Refresh(ctx context.Context, id string) (api.WorkspaceLifecycl
 	return s.lifecycle(ctx, w), nil
 }
 
+// Wake admits something that is about to talk to the workspace (a message for its session) and
 // records the use. kagent suspends an idle Session's Actor itself and wakes it on the next send
 // or attach, so there is nothing to resume: this only refuses a workspace
-// workspace preparation or attach, so there is nothing to resume: this only refuses a workspace
 // that is being deleted, with a *RejectedError.
 func (s *Service) Wake(ctx context.Context, workspaceID string) error {
 	if _, err := s.lookup(ctx, workspaceID); err != nil {
