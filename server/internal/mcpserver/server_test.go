@@ -66,7 +66,7 @@ func buildHarness(t *testing.T, mergeTools, realDepth bool, mod func(*mcpserver.
 	taskSvc := tasks.NewService(cfg, d.Pool, reg, slog.Default())
 	taskSvc.DefaultProfile, taskSvc.MergeTools = "claude", mergeTools
 	q := dbq.New(d.Pool)
-	auth := &agentauth.Authenticator{Q: q, Depth: func(_ context.Context, row dbq.GetMCPActorRow) (int, bool, error) {
+	auth := &agentauth.Authenticator{Q: q, Tokens: authtest.Verifier(), Depth: func(_ context.Context, row dbq.GetMCPActorRow) (int, bool, error) {
 		switch row.Role {
 		case dbstate.RoleSupervisor:
 			return 1, false, nil
@@ -419,12 +419,17 @@ func TestStaleBindingsAreRefusedOnTheNextCall(t *testing.T) {
 		t.Errorf("completed session = %d, want 401", w.Code)
 	}
 
+	// A binding that moved on to another kagent Session (a main-provider switch) no longer answers to
+	// the old Actor's token.
 	r := h.env.Seed(t, authtest.Agent{Role: dbstate.RoleAgent, Grant: dbstate.GrantWorkspace})
-	if _, err := h.env.Creds.Revoke(context.Background(), r.SessionID); err != nil {
+	if _, err := h.env.Pool.Exec(context.Background(), `UPDATE agent_bindings SET kagent_session_id = 'next' WHERE session_id = $1`, r.SessionID); err != nil {
 		t.Fatal(err)
 	}
 	if w, _ := h.post(mcpserver.PathOrdinary, host, r.Token, list); w.Code != http.StatusUnauthorized {
-		t.Errorf("revoked credential = %d, want 401", w.Code)
+		t.Errorf("retired kagent Session = %d, want 401", w.Code)
+	}
+	if w, _ := h.post(mcpserver.PathOrdinary, host, authtest.ActorToken("next"), list); w.Code != http.StatusOK {
+		t.Errorf("the new kagent Session = %d, want 200", w.Code)
 	}
 }
 

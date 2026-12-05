@@ -8,7 +8,6 @@ import (
 
 	"connectrpc.com/connect"
 	"github.com/google/uuid"
-	"google.golang.org/protobuf/proto"
 
 	"github.com/oldsj/mainloop/server/internal/db/dbstate"
 	"github.com/oldsj/mainloop/server/internal/kagent"
@@ -36,13 +35,12 @@ func (e *env) bindingKsid(id string) string {
 	return deref(s)
 }
 
-// The main thread's first create carries its MCP credential and lands in kagent, but every reply is
-// lost and the turn ends. The sweep's replay must carry the same credential: kagent refuses a
-// replay whose credentials differ (AlreadyExists), which would leave the binding unresolved and the
-// landed Session alive for ever.
-func TestAMainCreateReplayCarriesTheCreatesCredential(t *testing.T) {
+// The main thread's first create lands in kagent, but every reply is lost and the turn ends. The
+// sweep's replay must carry the same credentials as the create, none: kagent refuses a replay whose
+// credentials differ (AlreadyExists), which would leave the binding unresolved and the landed
+// Session alive for ever.
+func TestAMainCreateReplayCarriesTheCreatesCredentials(t *testing.T) {
 	e, k := newFlakyEnv(t)
-	e.withCredentials()
 	ctx := context.Background()
 	k.down.Store(true)
 	stop := e.run()
@@ -53,8 +51,8 @@ func TestAMainCreateReplayCarriesTheCreatesCredential(t *testing.T) {
 	}
 	e.waitFor("create requested", func() bool { return e.createRequested(m.SessionID) && k.creates.Load() >= 1 })
 	orig := k.last.Load()
-	if len(orig.GetCredentials()) != 1 {
-		t.Fatalf("the create carried %d credential references, want 1", len(orig.GetCredentials()))
+	if len(orig.GetCredentials()) != 0 {
+		t.Fatalf("the create carried %d credential references, want none", len(orig.GetCredentials()))
 	}
 	landed, err := k.Kagent.CreateSession(ctx, orig)
 	if err != nil {
@@ -69,7 +67,7 @@ func TestAMainCreateReplayCarriesTheCreatesCredential(t *testing.T) {
 		t.Fatalf("ResolveCreates: %v", err)
 	}
 	replay := k.last.Load()
-	if len(replay.GetCredentials()) != 1 || !proto.Equal(replay.GetCredentials()[0], orig.GetCredentials()[0]) {
+	if len(replay.GetCredentials()) != 0 || replay.GetRequestId() != orig.GetRequestId() {
 		t.Fatalf("replay credentials = %v, create's = %v", replay.GetCredentials(), orig.GetCredentials())
 	}
 	if e.unresolved() != 0 {

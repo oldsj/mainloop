@@ -8,7 +8,6 @@ import (
 
 	"connectrpc.com/connect"
 	"github.com/google/uuid"
-	"google.golang.org/protobuf/proto"
 
 	"github.com/oldsj/mainloop/server/internal/api"
 	"github.com/oldsj/mainloop/server/internal/db/dbq"
@@ -82,74 +81,17 @@ func nextDotfiles() *kagentapi.Dotfiles {
 	}
 }
 
-// When the source moves on, the session shows it is behind; a refresh gives the running native
-// Session the new commit's bundle, compared against the digest it held, and the session then
-// shows the new commit. Repeating the request returns the outcome without calling kagent again.
-func TestARefreshGivesTheMainThreadTheSourcesNewCommit(t *testing.T) {
+// A running native Session holds no credential for Mainloop's origin any more (agents reach MCP with
+// the kagent Actor JWT), so kagent refuses the bundle url a refresh offers, and the refresh fails as
+// not deliverable. The dotfiles delivery is being redesigned; until then no refresh applies.
+func TestARefreshIsNotDeliverableWithoutAnMCPCredential(t *testing.T) {
 	e, pins, id, ksid := refreshEnv(t, true)
-	if info := e.dotfilesInfo(id); info.Behind || !info.Refreshable || info.Current == nil ||
-		*info.Current.Commit != dotfilestest.Commit || info.Source == nil || *info.Source.Commit != dotfilestest.Commit {
-		t.Fatalf("before the source moves: %+v", info)
-	}
 	pins.Advance(nextBundle, nextCommit)
-	if info := e.dotfilesInfo(id); !info.Behind || *info.Source.Commit != nextCommit || *info.Current.Commit != dotfilestest.Commit {
-		t.Fatalf("after the source moved: %+v", info)
-	}
-
-	req := uuid.NewString()
-	r, err := e.refreshDotfiles(id, req)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if r.Id != req || r.State != api.SessionDotfilesRefreshStateApplied || r.Reason != "" ||
-		r.Dotfiles == nil || *r.Dotfiles.Commit != nextCommit {
-		t.Fatalf("refresh = %+v", r)
-	}
-	updates := e.srv.DotfileUpdates()
-	if len(updates) != 1 || updates[0].GetSessionId() != ksid || updates[0].GetPreviousDigest() != dotfilestest.Digest() ||
-		!proto.Equal(updates[0].GetDotfiles(), nextDotfiles()) {
-		t.Fatalf("updates = %v", updates)
-	}
-	if sess, _ := e.srv.Session(ksid); !proto.Equal(sess.GetDotfiles(), nextDotfiles()) {
-		t.Fatalf("kagent holds %v", sess.GetDotfiles())
-	}
-	info := e.dotfilesInfo(id)
-	if info.Behind || *info.Current.Commit != nextCommit || info.Refresh == nil || info.Refresh.Id != req ||
-		info.Refresh.State != api.SessionDotfilesRefreshStateApplied {
-		t.Fatalf("after the refresh: %+v", info)
-	}
-
-	again, err := e.refreshDotfiles(id, req)
-	if err != nil || again.State != api.SessionDotfilesRefreshStateApplied || len(e.srv.DotfileUpdates()) != 1 {
-		t.Fatalf("repeat = %+v, %v; %d updates", again, err, len(e.srv.DotfileUpdates()))
-	}
-	// The conversation goes on in the same native Session.
-	e.waitState(e.send("again"), dbstate.DeliveryCompleted)
-	if n := len(e.srv.CreateRequests()); n != 1 {
-		t.Fatalf("%d creates, want the one Session kept", n)
-	}
-}
-
-// A main thread created while its source had no bundle holds no dotfiles in kagent; a refresh once
-// the source has one gives it them.
-func TestARefreshGivesDotfilesToASessionCreatedWithout(t *testing.T) {
-	e, pins, id, ksid := refreshEnv(t, false)
-	if info := e.dotfilesInfo(id); info.Behind || info.Source != nil || info.Current.Status != api.SessionDotfilesStatusNone {
-		t.Fatalf("without a source: %+v", info)
-	}
-	pins.Ready = true
-	pins.Advance(nextBundle, nextCommit)
-	if info := e.dotfilesInfo(id); !info.Behind {
-		t.Fatalf("with a source: %+v", info)
-	}
 	r, err := e.refreshDotfiles(id, uuid.NewString())
-	if err != nil || r.State != api.SessionDotfilesRefreshStateApplied {
+	if err != nil || r.State != api.SessionDotfilesRefreshStateFailed || r.Reason != sessions.RefreshNotDeliverable {
 		t.Fatalf("refresh = %+v, %v", r, err)
 	}
-	if u := e.srv.DotfileUpdates(); len(u) != 1 || u[0].GetPreviousDigest() != "" {
-		t.Fatalf("updates = %v", u)
-	}
-	if sess, _ := e.srv.Session(ksid); !proto.Equal(sess.GetDotfiles(), nextDotfiles()) {
+	if sess, _ := e.srv.Session(ksid); sess.GetDotfiles() != nil {
 		t.Fatalf("kagent holds %v", sess.GetDotfiles())
 	}
 }
@@ -209,47 +151,6 @@ func TestARefreshThatCannotApplyFailsWithItsReason(t *testing.T) {
 			t.Fatalf("refresh = %+v, %v", r, err)
 		}
 	})
-}
-
-// An update kagent did not answer leaves the refresh pending and is a 502; repeating the request
-// continues it, and so does the sweep once the refresh has been left alone.
-func TestAnUnansweredRefreshIsContinued(t *testing.T) {
-	for _, via := range []string{"repeat", "sweep"} {
-		t.Run(via, func(t *testing.T) {
-			e, pins, id, ksid := refreshEnv(t, true)
-			pins.Advance(nextBundle, nextCommit)
-			e.srv.FailNext(kagent.ProcUpdateSessionDotfiles, kagenttestFault(connect.CodeUnavailable))
-			req := uuid.NewString()
-			if _, err := e.refreshDotfiles(id, req); err == nil || !strings.Contains(err.Error(), "refresh") {
-				t.Fatalf("an unanswered refresh = %v", err)
-			}
-			if info := e.dotfilesInfo(id); info.Refresh == nil || info.Refresh.State != api.SessionDotfilesRefreshStatePending ||
-				*info.Current.Commit != dotfilestest.Commit {
-				t.Fatalf("while pending: %+v", info)
-			}
-			// Another request while one is pending continues that one.
-			other := uuid.NewString()
-			var r api.SessionDotfilesRefresh
-			var err error
-			switch via {
-			case "repeat":
-				r, err = e.refreshDotfiles(id, other)
-			case "sweep":
-				if _, err := e.pool.Exec(context.Background(),
-					`UPDATE session_dotfiles_refreshes SET updated_at = now() - interval '2 minutes' WHERE id = $1`, req); err != nil {
-					t.Fatal(err)
-				}
-				err = e.svc.ResumeDotfilesRefreshes(context.Background())
-				r = *e.dotfilesInfo(id).Refresh
-			}
-			if err != nil || r.Id != req || r.State != api.SessionDotfilesRefreshStateApplied {
-				t.Fatalf("continued = %+v, %v", r, err)
-			}
-			if sess, _ := e.srv.Session(ksid); !proto.Equal(sess.GetDotfiles(), nextDotfiles()) {
-				t.Fatalf("kagent holds %v", sess.GetDotfiles())
-			}
-		})
-	}
 }
 
 // A refresh applies only to a session with a running native Session that is not a workspace's.
