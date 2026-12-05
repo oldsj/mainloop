@@ -48,19 +48,23 @@ jobs:
           xcodebuild -version
           xcrun simctl list runtimes
           xcrun simctl list devicetypes | grep -i iphone
+      - name: TEMPORARY commit regenerated client
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ios/scripts/generate-api.sh
+          git add -A ios/Packages/MainloopKit/Sources/MainloopAPI/Generated
+          if git diff --cached --quiet; then echo "::notice title=regen::no diff"; exit 0; fi
+          git -c user.name=github-actions -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -q -m "Regenerate the Swift API client"
+          if out=$(git push "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:refs/heads/ios-client-regen 2>&1); then
+            echo "::notice title=regen::pushed"
+          else
+            echo "::error title=regen push failed::$(echo "$out" | tr '\n' ' ')"
+          fi
       - run: ios/scripts/ci.sh
         env:
           # Main must carry an up-to-date client; pull requests only warn.
           STRICT_GENERATED: ${{ github.event_name == 'push' && '1' || '0' }}
-      - name: TEMPORARY commit regenerated client
-        if: always() && github.event_name == 'pull_request'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          git add -A ios/Packages/MainloopKit/Sources/MainloopAPI/Generated
-          git diff --cached --quiet && exit 0
-          git -c user.name=github-actions -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -m "Regenerate the Swift API client"
-          git push "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:refs/heads/ios-client-regen
       - name: Upload the regenerated API client, if the committed one is stale
         if: always() && hashFiles('ios/build/generated-client.patch') != ''
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
