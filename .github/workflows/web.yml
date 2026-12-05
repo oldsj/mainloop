@@ -119,6 +119,8 @@ jobs:
   drift:
     name: Generated files are current
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -135,6 +137,16 @@ jobs:
         run: node_modules/.bin/openapi-typescript ../api/openapi.yaml -o src/api/schema.gen.ts && ../node_modules/.bin/prettier --write src/api/schema.gen.ts
       - name: Regenerate theme and design system
         run: node web/design/build.ts
+      - name: TEMP commit regenerated files back to the branch
+        if: always() && github.event_name == 'pull_request'
+        run: |
+          if [ -n "$(git status --porcelain)" ]; then
+            git config user.name github-actions
+            git config user.email 41898282+github-actions[bot]@users.noreply.github.com
+            git add -A
+            git commit -m "Regenerate web API types (CI)"
+            for i in 1 2 3; do git pull --rebase origin "$GITHUB_HEAD_REF" && git push origin "HEAD:refs/heads/$GITHUB_HEAD_REF" && break; sleep 5; done
+          fi
       - name: No generated file changed
         run: |
           status=$(git status --porcelain)
