@@ -66,8 +66,7 @@ const WorkspaceShape = z.looseObject({
       // Each port is checked by declaredPorts, one at a time, so a bad one drops alone.
       ports: z.array(z.unknown()),
       idle_timeout_minutes: z.number()
-    }),
-    development_environment: z.looseObject({ image: z.string(), platform: z.string() }).nullable()
+    })
   })
 }) satisfies z.ZodType<
   Pick<
@@ -83,10 +82,6 @@ const WorkspaceShape = z.looseObject({
   > & {
     manifest: Pick<Schemas['WorkspaceManifest'], 'repo_url' | 'ref' | 'branch' | 'agent_kind'> & {
       dev: Pick<Schemas['WorkspaceDevOutput'], 'idle_timeout_minutes'> & { ports: unknown[] };
-      development_environment: Pick<
-        NonNullable<Schemas['WorkspaceManifest']['development_environment']>,
-        'image' | 'platform'
-      > | null;
     };
   }
 >;
@@ -97,19 +92,6 @@ const WorkspaceShape = z.looseObject({
  */
 export function isWorkspace(value: unknown): value is WorkspaceLifecycle {
   return WorkspaceShape.safeParse(value).success;
-}
-
-const DIGEST = /^[a-z0-9]+:[0-9a-f]{8,}$/;
-
-/**
- * The short digest of a pinned image (`repo@sha256:…`), for display. Null when the image has no
- * digest or the digest is malformed, so the page shows "unknown" instead of a broken value.
- */
-export function digestPrefix(image: string): string | null {
-  const at = image.indexOf('@');
-  if (at === -1) return null;
-  const digest = image.slice(at + 1);
-  return DIGEST.test(digest) ? digest.slice(0, 19) : null;
 }
 
 const PortShape = z.looseObject({ name: z.string(), number: z.number().int() }) satisfies z.ZodType<

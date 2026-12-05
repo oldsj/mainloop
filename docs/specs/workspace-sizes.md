@@ -1,7 +1,8 @@
 # Workspace sizes
 
-Status: **proposed**. Nothing on this page is built. Today every code workspace runs on one kagent
-Agent per provider (`claude-workspace`, `codex-workspace`), so every project gets the same VM, and
+Status: **proposed**. Nothing on this page is built. Today a code workspace runs on its provider's
+workspace Agent (`claude-workspace`, `codex-workspace`), or on its project's [Harness](harness.md)
+Agent, so a project gets a different VM only by having its own Harness, and
 `project_propose`'s `workspace_size` is recorded on the approval card but not applied
 ([projects](projects.md#onboarding-proposals)).
 
@@ -70,14 +71,15 @@ Rules, checked at startup (a bad list fails startup, like `PROVIDER_PROFILES`):
 ## Where a size is set
 
 **Per project.** `projects.workspace_size` names a size, or is null for the operator default. It
-is a property of the project's workload (what its build needs), not of its environment image.
+is a property of the project's workload (what its build needs).
 
-Environments do not carry a size. An environment is an owner-wide image that several projects can
-share ([environments](environments.md#project-selection-and-sharing)), and two projects on the same
-image can need very different builds. A size on both would need a precedence rule for no benefit.
+**Sizes and Harnesses.** A project already picks a [Harness](harness.md), and a size and a Harness
+both choose the code workspace's Agent. The first version of sizes applies only to projects with no
+Harness. Combining them (a size per Harness, so one Agent per Harness, size and provider) is future
+work; until then a project on a Harness gets its CPU and memory from that Harness.
 
 **Which wins.** The project's size, else `WORKSPACE_DEFAULT_SIZE`. Nothing else sets it in the
-first version: not a task, not a supervisor, not the environment.
+first version: not a task, not a supervisor, not the Harness.
 
 ## Which workspaces are sized
 
@@ -94,13 +96,13 @@ For `standard` the table is today's behavior: the profile's `agent` Agent, and i
 ## How it flows into CreateSession
 
 1. A new attempt for a code task (create, retry, reassign, handoff successor) or a new owner
-   workspace resolves the project's size **once**, in the same step that resolves its Agent and
-   environment, before kagent is called.
+   workspace resolves the project's size **once**, in the same step that resolves its Agent
+   (and its [Harness](harness.md#pinning)), before kagent is called.
 2. The resolved size name and Agent are recorded: the Agent on the attempt (`agent_ref`, as today)
    and the size name on the attempt and the workspace (`workspace_size`).
 3. CreateSession is sent unchanged except for `agent`, which is the sized Agent. Uncertain-create
-   recovery and replacement reuse the recorded Agent, as they reuse the recorded environment
-   ([workspaces](workspaces.md#workspace-environment-resolution)).
+   recovery and replacement reuse the recorded Agent
+   ([workspaces](workspaces.md#workspace-harness-resolution)).
 4. A size whose Agent kagent does not know, or reports not ready, fails the create the way a missing
    Agent does today. Mainloop does not fall back to a smaller size.
 
@@ -110,7 +112,7 @@ room for a bigger VM, kagent's send is not accepted and the task waits for runti
 
 ## Running workspaces
 
-A size is pinned for the life of an attempt, like its environment. Changing a project's size changes
+A size is pinned for the life of an attempt, like its Harness. Changing a project's size changes
 only workspaces created afterwards. A running or sleeping workspace keeps its VM, and a follow-up
 reopen of a task keeps its attempt and so its size. To move a running task to the new size, the owner
 or its supervisor retries it: the successor attempt resolves the new size and gets a fresh workspace

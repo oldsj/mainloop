@@ -52,14 +52,13 @@ coordination supervisors (a project's standing supervisor or an ad-hoc one; not 
 workspace agents) call the MCP tool `project_propose` with a `request_id`, the `repository`
 (`owner/name` or a GitHub URL), `why`, and optionally the settings to apply:
 
-- `environment_image`: digest-pinned, with an optional `environment_architecture`, which defaults to
-  `amd64`.
+- `harness`: one of the operator's declared Harnesses ([project Harness](harness.md)), or omitted.
 - `verification_mode`: `auto`, `ci`, `hybrid` or `local`.
 - `workspace_service`: the same shape and bounds as `PUT /projects/{id}/workspace-service`.
 - `services` (at most 8) and `workspace_size`: recorded, not applied. Mainloop has no declared
   services or workspace sizes yet, so the card says so. Applying `workspace_size` is proposed in
   [workspace sizes](workspace-sizes.md). A service such as Postgres can run inside the
-  environment image instead.
+  Harness image instead.
 
 Before it stores anything, Mainloop checks the repository with no transaction open:
 
@@ -69,9 +68,8 @@ Before it stores anything, Mainloop checks the repository with no transaction op
   installed-apps settings before approving, because without it workspaces cannot clone or push.
 - **Existing project.** It checks whether the repository is already one of the owner's projects. If
   so, approving applies the settings to that project.
-- **Environment image.** It checks the image as environment registration does
-  ([environments](environments.md)). A refused image fails the call (`[validation]`) with the
-  registry's reason, and nothing is stored.
+- **Harness.** It checks `harness` against `WORKSPACE_HARNESSES`. An undeclared name fails the
+  call (`[validation]`), and nothing is stored.
 
 The proposal is then a durable row (`project_proposals`, state `proposed`), and an approval card
 opens in Needs you in the same transaction. The card uses the existing queue path (kind
@@ -81,10 +79,7 @@ reads "Approve onboarding owner/name as a Mainloop project?" and its text lists:
 - who proposed it, and why
 - the GitHub App's installation
 - whether the repository is new or already a project
-- the environment: the proposed image, or where it will come from (the repository's declaration or
-  the operator's default, with the image and its manifest digest) or `NONE found`, which also says
-  so in the card's one-line summary. The same static check runs on a declared image; one that fails
-  it is shown as none, with the reason
+- the proposed Harness, or none
 - the checks mode and workspace service
 - what is recorded but not applied
 
@@ -114,29 +109,23 @@ step reads the current state first:
    project when there is one.
 2. **GitHub App.** It checks the installation again and records the result. A missing App does
    not stop the import; the audit line carries the install hint.
-3. **Environment.** The proposed image, else (for a project with no environment) the repository's
-   `.devcontainer/devcontainer.json`, else the operator's `ENVIRONMENT_DEFAULT_IMAGE`
-   ([environments](environments.md#repository-declared-environment)). It reuses the owner's
-   statically validated environment version for the same registry, repository, architecture and
-   digest (index or platform manifest), or registers a new environment named after the repository.
-   It then selects that version for the project, unless the project already uses it. A project that
-   already has an environment keeps it. When nothing names one, the step records that and opens the
-   Needs-you item "Pick an environment for owner/repo" instead of leaving the project to fail its
-   first code task. A declaration's `verification_mode` applies when the proposal names none.
+3. **Harness**, when one was proposed. It sets the project's Harness, checking the name against
+   `WORKSPACE_HARNESSES` again. With none proposed the project keeps its Harness (none for a new
+   project, which runs on the provider profile's own workspace Agent).
 4. **Checks mode** (`verification_mode`), when one was proposed.
 5. **Workspace service**, when one was proposed. It replaces the project's service and ports.
 
 **Ending.** A proposal that applies is `applied` with its `project_id`.
 
 - **Refused requests.** A request the API refuses (a 4xx other than 409 or 429, for example a
-  registry that no longer serves the image) fails at once.
+  Harness the operator no longer declares) fails at once.
 - **Other errors.** Any other error is retried after 30 s, doubling each time, for five attempts
   in all.
 - **Failure.** A failed proposal opens a high-priority error item in Needs you ("Onboarding
   owner/name failed") with the reason.
 
 **Audit.** Every step appends a line to `project_proposal_events`: the decision, import, GitHub App,
-environment, checks, workspace service, each retry, and the end.
+Harness, checks, workspace service, each retry, and the end.
 
 **Reading the outcome.** The proposer reads it back by calling `project_propose` again with the same
 `request_id`: the state, the project id, attempts and the last error.
@@ -147,8 +136,8 @@ environment, checks, workspace service, each retry, and the end.
 - Telling the proposer when applying ends (it reads the outcome back instead).
 - Declared services and workspace sizes.
 
-Proven by Postgres tests with a fake GitHub App, a fake registry and the real project, environment
-and checks services. Not proven against live GitHub or a registry.
+Proven by Postgres tests with a fake GitHub App and the real project and checks services. Not
+proven against live GitHub.
 
 Project detail lists unarchived project sessions and excludes bindings with the `main` role.
 Unbound sessions remain visible.
@@ -189,7 +178,7 @@ with no default branch yet stays listed.
 
 The project page opens on the work: Tasks first, then Open Pull Requests, then Sessions, Branch
 workspaces and Recent Commits. Settings comes last. It holds the instructions, the merge policy,
-the supervisor's settings, the worker limit, the checks setting and the environment, and it is
+the supervisor's settings, the worker limit, the checks setting and the [Harness](harness.md), and it is
 collapsed by default. The owner opens it with its heading button, which is keyboard
 operable and reports whether it is expanded. Its open or closed state is kept while the owner stays
 on the page.

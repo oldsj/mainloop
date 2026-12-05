@@ -96,6 +96,17 @@ export function workerLimit(overrides: Partial<WorkerLimitFixture> = {}): Worker
   };
 }
 
+export type HarnessFixture = Schemas['ProjectHarness'];
+
+/** A project on no Harness, with two declared. */
+export function harness(overrides: Partial<HarnessFixture> = {}): HarnessFixture {
+  return {
+    harness: null,
+    harnesses: ['mainloop-dev', 'widgets-gpu'],
+    ...overrides
+  };
+}
+
 export function policy(overrides: Partial<PolicyFixture> = {}): PolicyFixture {
   return {
     writes_enabled: false,
@@ -121,8 +132,7 @@ export function workspace(overrides: Partial<WorkspaceFixture> = {}): WorkspaceF
       branch: 'feature/widgets',
       depth: 0,
       agent_kind: 'claude',
-      dev: { ports: [], idle_timeout_minutes: 30 },
-      development_environment: null
+      dev: { ports: [], idle_timeout_minutes: 30 }
     },
     last_activity_at: null,
     updated_at: '2026-01-05T00:00:00Z',

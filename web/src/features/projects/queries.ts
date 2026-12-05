@@ -80,6 +80,24 @@ export function useUpdateWorkerLimit(projectId: string) {
   });
 }
 
+/** The project's Harness and the names the operator declared. */
+export function useProjectHarness(projectId: string) {
+  return $api.useQuery('get', '/projects/{project_id}/harness', {
+    params: { path: { project_id: projectId } }
+  });
+}
+
+/** Picks a declared Harness, or none. The answer is the new view. */
+export function useSelectProjectHarness(projectId: string) {
+  const queryClient = useQueryClient();
+  const key = $api.queryOptions('get', '/projects/{project_id}/harness', {
+    params: { path: { project_id: projectId } }
+  }).queryKey;
+  return $api.useMutation('put', '/projects/{project_id}/harness', {
+    onSuccess: (data) => queryClient.setQueryData(key, data)
+  });
+}
+
 /** The provider, model and effort of the project's standing supervisor. */
 export function useSupervisorSettings(projectId: string) {
   return $api.useQuery('get', '/projects/{project_id}/supervisor/settings', {

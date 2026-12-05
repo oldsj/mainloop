@@ -39,20 +39,6 @@ const lifecycle = () => within(screen.getByRole('region', { name: 'Lifecycle' })
 const fact = (label: string) =>
   screen.getByText(label, { selector: 'dt' }).nextElementSibling as HTMLElement;
 
-const environment = (image: string) =>
-  workspaceFixture({
-    manifest: {
-      ...workspaceFixture().manifest,
-      development_environment: {
-        environment_id: 'env-1',
-        version_id: 'version-1',
-        image,
-        platform: 'linux/amd64',
-        policy_identity: 'policy-1'
-      }
-    }
-  });
-
 describe('workspace page', () => {
   it('shows the lifecycle, publication and manifest facts', async () => {
     server.use(
@@ -84,24 +70,6 @@ describe('workspace page', () => {
     expect(fact('Idle timeout')).toHaveTextContent('45 minutes');
     expect(fact('Last activity')).toHaveTextContent('Not recorded');
     expect(fact('Preview ports')).toHaveTextContent('None declared');
-    expect(fact('Development environment')).toHaveTextContent('Not declared');
-  });
-
-  it('shows the digest prefix of a pinned image', async () => {
-    server.use(
-      ...serveWorkspace(environment(`registry.example/mainloop-dev@sha256:0123456789abcdef0123`))
-    );
-    renderWorkspace('/workspaces/w1');
-    await heading();
-    expect(fact('Development environment')).toHaveTextContent('sha256:0123456789ab · linux/amd64');
-  });
-
-  it('shows "unknown" for a malformed digest, and the page still renders', async () => {
-    server.use(...serveWorkspace(environment('registry.example/mainloop-dev@sha256:NOTHEX')));
-    renderWorkspace('/workspaces/w1');
-    await heading();
-    expect(fact('Development environment')).toHaveTextContent('unknown · linux/amd64');
-    expect(button('Refresh status')).toBeInTheDocument();
   });
 
   it.each(['running', 'suspended', 'resuming', 'failed'] as const)(

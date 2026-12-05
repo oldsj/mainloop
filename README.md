@@ -38,8 +38,8 @@ been proven live):
   transcripts ([project context](docs/specs/project-context.md),
   [owner memory](docs/specs/owner-memory.md), [agent dotfiles](docs/specs/agent-dotfiles.md),
   [transcripts](docs/specs/transcripts.md)).
-- **Workspaces.** Environments, previews, and a live dev loop on a staging target
-  ([workspaces](docs/specs/workspaces.md), [environments](docs/specs/environments.md),
+- **Workspaces.** A Harness per project, previews, and a live dev loop on a staging target
+  ([workspaces](docs/specs/workspaces.md), [project Harness](docs/specs/harness.md),
   [dev loop](docs/specs/devloop.md)).
 - **Privileged actions.** Off by default. An agent asks for a credentialed action it cannot run
   itself, the owner approves that exact action, and Mainloop runs it once

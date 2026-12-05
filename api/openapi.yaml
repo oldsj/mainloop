@@ -7453,42 +7453,6 @@ components:
       additionalProperties: false
       type: object
       title: CreateWorkspaceRequest
-    DefinitionReference:
-      properties:
-        repository:
-          type: string
-          maxLength: 2048
-          minLength: 1
-          title: Repository
-        commit_sha:
-          type: string
-          pattern: ^[0-9a-f]{40}$
-          title: Commit Sha
-        path:
-          type: string
-          maxLength: 1024
-          minLength: 1
-          title: Path
-      additionalProperties: false
-      type: object
-      required:
-        - repository
-        - commit_sha
-        - path
-      title: DefinitionReference
-    GrantRequest:
-      properties:
-        permission:
-          type: string
-          enum:
-            - use
-            - derive
-          title: Permission
-      additionalProperties: false
-      type: object
-      required:
-        - permission
-      title: GrantRequest
     HITLDecisionInput:
       properties:
         action_id:
@@ -9558,16 +9522,6 @@ components:
         - routing_suggestion
       title: QueueItemType
       description: Types of items in the human queue.
-    RefreshRequest:
-      properties:
-        version_id:
-          type: string
-          title: Version Id
-      additionalProperties: false
-      type: object
-      required:
-        - version_id
-      title: RefreshRequest
     # kagent ScheduledRunService (fork commit ce402bf): proto/kagent/api/v1alpha1/scheduled_runs.proto.
     # Field limits are copied from that file; cron and time-zone rules are from go/api/scheduledrun/schedule.go.
     ScheduledRunAgentRef:
@@ -12083,99 +12037,6 @@ components:
         - pushes
       additionalProperties: false
       description: Sanitized ledger facts for an operator smoke run.
-    PackageDeclaration:
-      additionalProperties: false
-      properties:
-        manager:
-          enum:
-            - apt
-            - apk
-          title: Manager
-          type: string
-        packages:
-          # no cap in the code: the model sets a minimum but no maximum
-          items:
-            $ref: '#/components/schemas/PackageSpec'
-          minItems: 1
-          title: Packages
-          type: array
-        policy_id:
-          title: Policy Id
-          type: string
-        policy_version:
-          minimum: 1
-          title: Policy Version
-          type: integer
-        repositories:
-          # no cap in the code: the model sets no limit
-          items:
-            type: string
-          title: Repositories
-          type: array
-        generator_version:
-          anyOf:
-            - type: string
-            - type: 'null'
-          default: null
-          title: Generator Version
-        metadata_hashes:
-          # no cap in the code: one digest per repository; the model sets no limit
-          items:
-            pattern: ^sha256:[0-9a-f]{64}$
-            type: string
-          title: Metadata Hashes
-          type: array
-        project_id:
-          anyOf:
-            - type: string
-            - type: 'null'
-          default: null
-          title: Project Id
-        task_id:
-          anyOf:
-            - type: string
-            - type: 'null'
-          default: null
-          title: Task Id
-      required:
-        - manager
-        - packages
-        - policy_id
-        - policy_version
-        - repositories
-        - generator_version
-        - metadata_hashes
-        - project_id
-        - task_id
-      title: PackageDeclaration
-      type: object
-    PackageSpec:
-      additionalProperties: false
-      properties:
-        name:
-          pattern: ^[a-z0-9][a-z0-9+.-]*(?::(?:amd64|arm64|all))?$
-          title: Name
-          type: string
-        requested_version:
-          anyOf:
-            - pattern: ^[A-Za-z0-9.+:~_-]+$
-              type: string
-            - type: 'null'
-          default: null
-          title: Requested Version
-        resolved_version:
-          anyOf:
-            - pattern: ^[A-Za-z0-9.+:~_-]+$
-              type: string
-            - type: 'null'
-          default: null
-          title: Resolved Version
-      required:
-        - name
-        - requested_version
-        - resolved_version
-      title: PackageSpec
-      type: object
     OwnerDecision:
       additionalProperties: false
       description: An unresolved report request, independent of native attention observations.

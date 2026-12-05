@@ -128,6 +128,19 @@ export function workerBound(view: WorkerLimit): number {
 /** How often the count is read again while workers run: a slot can be freed with no event. */
 export const WORKER_LIMIT_POLL_MS = 60_000;
 
+export type ProjectHarness = Schemas['ProjectHarness'];
+
+/** One object, not a list, so a bad one fails the section rather than being shown half-read. */
+export const projectHarnessSchema = z.object({
+  harness: text.nullable(),
+  harnesses: z.array(text)
+}) satisfies z.ZodType<ProjectHarness>;
+
+/** The project's Harness in words; none means the provider's own workspace. */
+export function harnessText(harness: string | null): string {
+  return harness === null ? 'None: the provider’s default workspace' : harness;
+}
+
 /** "2 of 6 workers running", the line the project page leads its tasks with. */
 export function workersRunningText(view: WorkerLimit): string {
   const bound = workerBound(view);

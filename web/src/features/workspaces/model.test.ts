@@ -3,7 +3,6 @@ import { workspaceFixture } from '@/test/fixtures';
 import {
   ASLEEP,
   declaredPorts,
-  digestPrefix,
   isWorkspace,
   lastActivity,
   lifecycleNotice,
@@ -12,24 +11,6 @@ import {
   stateHint,
   UNCONFIRMED
 } from './model';
-
-describe('digestPrefix', () => {
-  it('shows the first 19 characters of a well-formed digest', () => {
-    const image = `registry.example/mainloop-dev@sha256:${'0123456789abcdef'.repeat(4)}`;
-    expect(digestPrefix(image)).toBe('sha256:0123456789ab');
-  });
-
-  it('returns null when the image has no digest', () => {
-    expect(digestPrefix('registry.example/mainloop-dev:latest')).toBeNull();
-  });
-
-  it('returns null for a malformed digest rather than a broken value', () => {
-    expect(digestPrefix('registry.example/x@not-a-digest')).toBeNull();
-    expect(digestPrefix('registry.example/x@sha256:XYZ')).toBeNull();
-    expect(digestPrefix('registry.example/x@')).toBeNull();
-    expect(digestPrefix('@@@')).toBeNull();
-  });
-});
 
 describe('isWorkspace', () => {
   it('accepts a workspace in the shape the backend sends', () => {
