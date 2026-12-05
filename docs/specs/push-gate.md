@@ -1,5 +1,7 @@
 # Git publication authority
 
+Status: **superseded** (2026-12-05). No push gate: agents push their own branch with a GitHub App installation token that kagent's gateway injects for `github.com`, and each default branch's ruleset (pull request plus real CI checks) is the guard. See [re-scope decisions](../../ROADMAP.md#decisions) and [safety baseline](../../ROADMAP.md#safety-baseline). The code below still exists until a later phase removes it.
+
 ## Go implementation and evidence
 
 The Go gate serves synthetic receive-pack advertisements and validated single-branch pushes on

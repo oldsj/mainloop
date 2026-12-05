@@ -99,6 +99,8 @@ for the App Store's iPhone Duo screenshots.
 
 ### Approving a privileged action
 
+Superseded (2026-12-05): there is no privileged executor; approvals become kagent approval cards for `requireApproval` tools. See [re-scope decisions](../../ROADMAP.md#decisions).
+
 Approve on a privileged-action card in the web app asks the app; the page sends no Approve itself.
 The phone never signs the page's word for what it approves:
 

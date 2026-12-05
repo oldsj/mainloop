@@ -1,6 +1,8 @@
 # Git read transport (Go server)
 
-Status: implemented in `server/`, not proven live. The push policy is in `docs/specs/push-gate.md`;
+Status: **superseded** (2026-12-05). No Git proxies: agents clone from GitHub directly with a gateway-injected GitHub App installation token on their first turn. See [re-scope decisions](../../ROADMAP.md#decisions). The code below still exists until a later phase removes it.
+
+Earlier status: implemented in `server/`, not proven live. The push policy is in `docs/specs/push-gate.md`;
 this file covers the read side only. Pushes (`git-receive-pack`) go through the separate
 push gate on port 8004.
 

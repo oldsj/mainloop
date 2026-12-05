@@ -1,7 +1,10 @@
 # Approval gates
 
-Status: **proposed. Nothing here is implemented or proven live.** This is the contract for the
-slices listed in [Slices](#slices); each slice updates this status line for its part.
+Status: **superseded** (2026-12-05); never implemented, and it will not be. Tools behind an
+approval card are marked `requireApproval` on their kagent binding and approved on kagent's
+human-in-the-loop card; Mainloop does not proxy or re-check them. See
+[safety baseline](../../ROADMAP.md#safety-baseline) and
+[re-scope decisions](../../ROADMAP.md#decisions). The proposal is kept below for its history.
 
 A tool server's approval-gated tools (the `*-approval` RemoteMCPServers bound with
 `requireApproval`) are reached only through Mainloop. Mainloop forwards a call to the tool server

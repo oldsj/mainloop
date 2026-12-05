@@ -176,6 +176,8 @@ is being removed: do not extend this path, and do not add another workspace runt
 
 ## Agent tools and network isolation
 
+Superseded (2026-12-05): this section describes the code today. The Git proxies, push gate and per-binding `ml_` bearers are being replaced by a gateway-injected GitHub App token, branch rulesets and the kagent Actor JWT for MCP identity; Mainloop holds no credential custody under the [safety baseline](../ROADMAP.md#safety-baseline). See [re-scope decisions](../ROADMAP.md#decisions).
+
 A workspace agent holds no GitHub credential and no Kubernetes credential. It reaches Mainloop
 through three listeners and nothing else of ours. Substrate is not part of this path: kagent runs
 the Session, and Mainloop's tools are ordinary HTTP services the actor calls.
@@ -240,7 +242,7 @@ deployments set `enforce`. See [authentication](specs/authentication.md). Port 8
 admit only the frontend and the gateway.
 
 **Who owns what.** The chart renders the backend, frontend, policies and the optional database,
-canary, executor and screenshot pieces. The deployment repository owns the kagent Agents,
+canary, executor (superseded; see [re-scope decisions](../ROADMAP.md#decisions)) and screenshot pieces. The deployment repository owns the kagent Agents,
 Harnesses and WorkerPools, the Role that lets `mainloop-backend` create and delete Secrets in
 `kagent`, the `mainloop` RemoteMCPServer (an example is in `k8s/integrations/kagent/`), and the
 policies that let the backend reach kagent and the router. RBAC cannot restrict dynamic creates

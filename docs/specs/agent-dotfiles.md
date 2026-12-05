@@ -1,5 +1,7 @@
 # Agent dotfiles
 
+Superseded (2026-12-05): owner instructions will render into the brief, and skills and subagents ship as an Agent Plugins bundle on AgentTemplates, replacing this delivery. See [re-scope decisions](../../ROADMAP.md#decisions).
+
 Status: the source configuration; pinning, export and recording per Session; delivery to kagent
 with the read-only layout; and the explicit refresh of a running Session with its "dotfiles
 changed" hint, in the API and the web, are **implemented** for

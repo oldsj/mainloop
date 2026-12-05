@@ -1,6 +1,30 @@
 # Mainloop roadmap
 
-Status: proposed product direction. Repository specifications and code describe implemented behavior until each roadmap phase updates them.
+Status: product direction. Repository specifications and code describe implemented behavior until each roadmap phase updates them. The [thesis](#thesis), [safety baseline](#safety-baseline) and [re-scope decisions](#re-scope-onto-kagent-2026-12-05) are decided (2026-12-05); the code still carries pieces they supersede until later phases remove them.
+
+## Thesis
+
+Mainloop runs and coordinates native coding agents on Kubernetes, so work scales past one laptop and keeps going with the lid closed, steered from a phone.
+
+- **kagent and Substrate own** isolation, sleep and snapshots, and secrets injected at the gateway.
+- **Mainloop owns:**
+  - coordination: the task tree, delegation and loops;
+  - attention: the inbox, push, the iPhone app and the Board;
+  - continuity: project and owner memory, transcripts and work items;
+  - the pull-request loop.
+
+Mainloop holds no credential custody and adds no enforcement that kagent already provides. New work coordinates; it leaves isolation, secrets and sleep to kagent. [CONTEXT.md](CONTEXT.md) defines the terms used here.
+
+## Safety baseline
+
+The bar is the same as a laptop running Claude, with no extra enforcement layers:
+
+- a sandboxed kagent Actor per workspace;
+- secrets injected at the gateway, never held by the agent;
+- a ruleset on each project's default branch (pull request plus real CI checks); and
+- [approval cards](CONTEXT.md#approval-card) for tools marked `requireApproval`.
+
+There is no privileged executor, push gate, Git proxy, approval receipt or protected-path glob. A project whose default branch has no ruleset gets one attention item, and its agents get read-only Git until it has one.
 
 ## Vision
 
@@ -17,6 +41,7 @@ The core experience is straightforward:
 
 - **Continuity over transcript replay.** Return to current project state instead of rereading an entire conversation.
 - **Native agents.** Integrate established agent runtimes rather than implementing another model loop.
+- **Coordinate, don't contain.** kagent owns isolation, secrets and sleep. Mainloop adds coordination, attention and continuity on top, not a second enforcement layer (see [Safety baseline](#safety-baseline)).
 - **Durable control state.** Messages, tasks, bindings, receipts, attention, and checkpoints survive worker restarts.
 - **Explicit delivery.** Distinguish recorded, queued, delivered, completed, and failed work.
 - **Visible execution.** Every running agent and workspace is discoverable and directly addressable.
@@ -68,7 +93,7 @@ The workspace runtime is not an inference proxy. It does not rebuild model promp
 
 The workspace runtime is kagent. Mainloop is an A2A client of the kagent gateway: each native session binding maps to one kagent Session, and Mainloop records every message in its delivery ledger before sending it. kagent owns agent pods, native harness processes, workspace bootstrap, snapshots and session expiry. Mainloop does not run a second scheduler or session owner alongside it.
 
-An approval card is enforced where the credential is, not only in the harness. Tools that wait for the owner's approval are reached only through Mainloop, which forwards a call to the tool server once, and only when the owner's recorded approval matches that exact tool and arguments, with a bearer that no Session can obtain. See [approval gates](docs/specs/approval-gates.md) (proposed).
+Tools that wait for the owner's approval are marked `requireApproval` on their kagent binding, and kagent shows the call as a human-in-the-loop card that Mainloop surfaces in the inbox and on the phone. Mainloop does not proxy or re-check those calls; see [Safety baseline](#safety-baseline).
 
 ### Implementation direction (implemented)
 
@@ -77,9 +102,34 @@ The Go/React migration is done. The cutover ([#191](https://github.com/oldsj/mai
 The implemented stack keeps the control-plane model:
 
 - **Backend.** A Go service built as one binary. PostgreSQL holds the durable product state. Background work runs as a Postgres reconciler: each side effect is first written as an intent row with an explicit state and an idempotency key, workers claim rows and commit before any network I/O, and an uncertain outcome is resolved by observing the remote side before any retry. No database lock or transaction is held across network I/O.
-- **Kubernetes.** No operator, no custom resources, and no etcd-backed coordination. kagent and GitOps own workload resources. Mainloop's in-cluster writes are limited to the runtime credential Secrets it already creates.
+- **Kubernetes.** No operator, no custom resources, and no etcd-backed coordination. kagent and GitOps own workload resources. Mainloop's in-cluster writes are limited to the runtime credential Secrets it creates today, which the [re-scope](#re-scope-onto-kagent-2026-12-05) removes.
 - **Contract.** `api/openapi.yaml` is the wire contract. Go and TypeScript types are generated from it, and contract changes come before implementation changes.
 - **Frontend.** A React single-page app that calls the API through the generated client. It replaces the SvelteKit app.
+
+## Re-scope onto kagent (2026-12-05)
+
+Status: decided. These record the owner's settled choices; they are not open for redesign. Specs that describe the replaced mechanisms carry a "superseded" status line pointing here until later phases remove their code.
+
+### Decisions
+
+- **No privileged executor.** Ops writes become `requireApproval` tools on the ops-tools MCP server, declared in the infrastructure repository. Supersedes [privileged actions](docs/specs/privileged-actions.md) and [approval gates](docs/specs/approval-gates.md).
+- **MCP identity is the kagent Actor JWT.** A RemoteMCPServer sets `spec.actorJwt`; the token's claim names the Actor `session-<id>`, which Mainloop maps to its binding. It replaces the `ml_` bearer outright, landing together with the infrastructure repository's RemoteMCPServer change; there is no release that accepts both. The per-binding credential Secrets are deleted with it.
+- **Agent Git uses a GitHub App installation token.** Mainloop refreshes it about every 30 minutes into one Secret in the `kagent` namespace, and an upstream EgressPolicy injects it for `https://github.com` and `api.github.com`. Agents clone the repository and create their branch on their first turn; the brief names the repository and branch. No push gate and no Git proxies. Supersedes [Git read transport](docs/specs/git-transport.md) and [Git publication authority](docs/specs/push-gate.md).
+- **Each project's default branch needs a ruleset** (pull request plus real CI checks). Without one, the project gets one attention item and its agents get read-only Git.
+- **Merge policy is per project:** `auto` (merge when the exact head SHA is green) or `approval` (a kagent human-in-the-loop card through `requireApproval`). `auto` is the default. No decision receipts and no protected-path globs; the exact-head CI check stays.
+- **Dev environments become Harnesses:** images built `FROM` the upstream harness image and declared in the infrastructure repository. A project picks a Harness.
+- **Dotfiles delivery:** owner instructions render into the brief; skills and subagents ship as an Agent Plugins bundle on AgentTemplates.
+- **These stay:** devices (iPhone sign-in and the APNs parent), transcripts, schedules, the delivery ledger, the kagent HITL client, and per-turn model and effort.
+- **"Workspace" stays the user-facing word:** one kagent Session of a project's profile Agent, in which the agent cloned the repository and works on its own branch.
+- **Greenfield, even in production.** A phase that removes a feature drops its tables in the same pull request with one plain `DROP` migration. No archiving, data migration, dual reads, compatibility shims, or old fields and endpoints kept for clients. The kagent database starts clean at the cutover.
+
+### Re-scope phases
+
+These are numbered separately from the [delivery phases](#delivery-phases) below.
+
+- **Phase 0 (this change):** the thesis, safety baseline and decisions in the docs; superseded specs marked.
+- **Later phases** move each piece above onto kagent and delete the Mainloop code it replaces (the executor, approval-gate proxy, Git transport and push gate, per-binding credential Secrets, receipts and protected-path globs), dropping its tables in the same pull request.
+- **Phase 6 (planned, on hold):** switch the Claude driver to `claude -p`, remove the live view and steering, and lock the permission mode. Not decided to proceed; the live view, steering and the current driver stay until the owner takes it off hold.
 
 ## Context and continuity
 
@@ -121,7 +171,7 @@ Agents in Mainloop currently receive less context than prior native-harness work
 - Claude Code reads `CLAUDE.md`, not `AGENTS.md`. Repositories keep `AGENTS.md` as the single source and add a `CLAUDE.md` that imports it (`@AGENTS.md`), so Claude and Codex agents load the same nested project instructions natively.
 - An owner-level instruction document carries communication style, evidence rules, no-hidden-subagents, and review expectations shared across projects. It is the `AGENTS.md` of the owner's agent dotfiles (below), versioned by git rather than stored and rendered by Mainloop.
 - Briefs should state what the agent is — its role, that it runs in an isolated workspace, which tools it has, and what it may not do — rather than adding another prompt layer. This extends the existing brief construction instead of layering on top of it.
-- Agent dotfiles ([#313](https://github.com/oldsj/mainloop/issues/313), see [docs/specs/agent-dotfiles.md](docs/specs/agent-dotfiles.md)) deliver the owner-level instructions, skills and subagents: one directory of a git repository, owner-wide with a per-project override, pinned to a commit per session, exported server-side, filtered and secret-scanned, and laid out read-only in each agent's user-level configuration directory (implemented, not yet proven live). An explicit refresh of a running Session, which matters most for the long-lived main thread, with a "dotfiles changed" hint and a Refresh button in the web, is implemented and not yet proven live; following the source automatically is undecided. Agents get no Git access to the dotfiles repository.
+- Agent dotfiles ([#313](https://github.com/oldsj/mainloop/issues/313), see [docs/specs/agent-dotfiles.md](docs/specs/agent-dotfiles.md)) deliver the owner-level instructions, skills and subagents: one directory of a git repository, owner-wide with a per-project override, pinned to a commit per session, exported server-side, filtered and secret-scanned, and laid out read-only in each agent's user-level configuration directory (implemented, not yet proven live). An explicit refresh of a running Session, which matters most for the long-lived main thread, with a "dotfiles changed" hint and a Refresh button in the web, is implemented and not yet proven live; following the source automatically is undecided. Agents get no Git access to the dotfiles repository. The [re-scope](#decisions) replaces this delivery: owner instructions render into the brief, and skills and subagents ship as an Agent Plugins bundle on AgentTemplates.
 - Per-project instructions and memory live in Mainloop, not in dotfiles or the repository ([docs/specs/project-context.md](docs/specs/project-context.md)): the owner edits them from any client, including a phone, and agents record source-linked memory that a git repository cannot take safely. Instructions are owner-authored, versioned, bounded and rendered into every task brief of the project (implemented). Memory is recorded by main from the owner's words or verified facts, proposed by tasks for the owner to accept, and rendered within a fixed budget (implemented). A running task session gets changes to either in front of its next delivered message, never mid-turn (implemented). Owner-wide instructions stay with the dotfiles; repository facts stay in the repository's `AGENTS.md`.
 - Owner memory ([docs/specs/owner-memory.md](docs/specs/owner-memory.md), proposed) gives project memory an owner scope: a few curated lines of the owner's own preferences, loaded into every session in every project and the main thread. It is bounded (3 KiB), recorded by main from the owner's words and only proposed by supervisors (workers cannot record it), and aged on purpose: an entry the owner has not confirmed within a review window (an owner setting, 14 days by default) is put to the owner for review and stops loading if not kept; agents using an entry does not confirm it. Facts Mainloop records (tasks, PRs, transcripts, cluster state) are never stored as memory; agents look them up.
 
@@ -194,13 +244,13 @@ Failure handling distinguishes provider availability, transport errors, source d
 
 ## Workspace platform
 
-The target execution platform provides one isolated writable workspace per concurrent writer, with persistent source and native-session state, bounded resources, scoped development services, preview endpoints, and observable lifecycle state. Reviewers may receive a read-only frozen candidate. On kagent, a workspace is a Session with a Git bootstrap and snapshot-on-quiesce; previews reach it through the kagent router and idle out by suspending the Session.
+The target execution platform provides one isolated writable workspace per concurrent writer, with persistent source and native-session state, bounded resources, scoped development services, preview endpoints, and observable lifecycle state. Reviewers may receive a read-only frozen candidate. On kagent, a workspace is a Session with snapshot-on-quiesce, in which the agent clones the repository on its first turn (see [Re-scope decisions](#decisions)); previews reach it through the kagent router and idle out by suspending the Session.
 
 Workspace identity does not depend on a process or pod name. Replacing workspace compute must preserve acknowledged product state and expose any gap in native or log recovery.
 
 The control plane remains outside worker isolation boundaries. Workspace provisioning has one authoritative resource owner and integrates with declarative deployment workflows rather than competing with them.
 
-Security evolves with deployment scope. Initial milestones establish correct isolation and delivery semantics; later milestones add stronger credential scoping, egress control, runtime hardening, retention controls, and audit capabilities.
+Security is the [safety baseline](#safety-baseline). Isolation, credential scoping, egress control and runtime hardening come from kagent and Substrate; Mainloop does not add its own layers for them. Retention and audit of Mainloop's own records stay Mainloop's.
 
 ## Durable project warm state
 
@@ -220,8 +270,8 @@ maintenance scripts, cache directories, environment variables) replaces the in-r
 at project level, edited without a repository change. A per-project warm state is captured after
 the setup script runs and restored at workspace start; its refresh is a durable, reconciled intent
 row keyed on the project, the default-branch commit, and the config revision, the same pattern
-used for environment version follows and the dev-loop sync. Credentials never enter it: Mainloop's
-existing per-binding Secret issuance already keeps them out of session and workspace state, and
+used for environment version follows and the dev-loop sync. Credentials never enter it: the
+gateway injects them, so they are not in session or workspace state, and
 the warm state is built from a checkout and declared cache directories only. A stale or failed
 seed is one owner attention item, not a task failure, and a task always still works cold.
 
@@ -315,5 +365,6 @@ Exit criteria:
 - How should context budgets, cohesion limits, interactive reserve, and recovery limits be calibrated?
 - Which local runners meet tool-use, context, identity, completion, and recovery requirements?
 - What retention and restoration guarantees should apply to messages, logs, artifacts, and native state?
-- Which workspace isolation and credential models are appropriate for different deployment profiles?
-- How do agents call Mainloop tools (delegate, note, report, approvals) with per-session identity, without a credential inside the agent?
+- Which workspace isolation profiles (kagent and Substrate settings) fit different deployment profiles?
+
+Answered: agents call Mainloop tools with their kagent Actor JWT as per-session identity, with no credential inside the agent (see [Re-scope decisions](#re-scope-onto-kagent-2026-12-05)).
