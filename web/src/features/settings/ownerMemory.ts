@@ -37,7 +37,6 @@ export const ownerMemoryEntrySchema: z.ZodType<OwnerMemoryEntry> = z.object({
   decided_at: text.nullable(),
   due_at: text.nullable(),
   lapsed_at: text.nullable(),
-  in_dotfiles_commit: text.nullable(),
   moved_to_project_id: text.nullable(),
   moved_to_entry_id: text.nullable()
 });
@@ -107,11 +106,6 @@ export function dateOnly(iso: string): string {
 export function ownerMemoryOrigin(entry: OwnerMemoryEntry, ago: (iso: string) => string): string {
   const who = entry.author === 'main' ? 'By main' : 'Proposed by a task';
   return `${who}, ${ago(entry.created_at)}`;
-}
-
-/** The commit an entry was found at, short as the dotfiles views show commits. */
-export function shortCommit(commit: string): string {
-  return commit.slice(0, 7);
 }
 
 export const OWNER_MEMORY_EXPLANATION =

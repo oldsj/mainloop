@@ -8,7 +8,6 @@ import { BACK_LINK, BackIcon, PageHeader } from '@/components/shared/page-header
 import { SkeletonHeader, SkeletonRows } from '@/components/shared/skeleton';
 import { StatusBadge } from '@/components/shared/status-badge';
 import { cn } from '@/components/ui/cn';
-import { ProjectDotfilesSection } from '@/features/dotfiles/DotfilesSection';
 import { SessionRow } from '@/features/sessions/SessionRow';
 import { relativeTime, workspaceFor } from '@/features/sessions/model';
 import {
@@ -361,7 +360,6 @@ export function ProjectPage({ id, tasks, stuckSessions }: ProjectPageProps) {
             <VerificationSection projectId={id} />
             <HarnessSection projectId={id} />
             <WorkspaceServiceSection projectId={id} />
-            <ProjectDotfilesSection projectId={id} />
           </div>
         </div>
       </section>

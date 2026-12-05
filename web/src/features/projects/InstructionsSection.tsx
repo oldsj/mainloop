@@ -1,13 +1,9 @@
 import { useState } from 'react';
 import { ErrorRecovery } from '@/components/shared/error-recovery';
-import { Button } from '@/components/ui/button';
-import { ApiError } from '@/api';
-import { relativeTime } from '@/features/sessions/model';
+import { InstructionsForm } from './InstructionsForm';
 import { useInstructionVersions, useInstructions, useUpdateInstructions } from './queries';
 import {
   failureText,
-  instructionsDraft,
-  instructionsStatus,
   instructionVersionListSchema,
   INSTRUCTIONS_EXPLANATION,
   projectInstructionsSchema
@@ -72,6 +68,10 @@ export function InstructionsSection({ projectId }: { projectId: string }) {
           conflict={draft !== null && base !== view.version}
           busy={update.isPending}
           saveError={update.error ?? null}
+          explanation={INSTRUCTIONS_EXPLANATION}
+          label="Instructions for agents"
+          placeholder="For example: UI demos use fictional data. Ask before changing billing."
+          conflictTestId="instructions-conflict"
           onEdit={(value) => {
             if (draft === null) setBase(view.version);
             setDraft(value);
@@ -94,107 +94,6 @@ export function InstructionsSection({ projectId }: { projectId: string }) {
 
       {view && view.version > 0 ? <EarlierVersions projectId={projectId} /> : null}
     </section>
-  );
-}
-
-interface InstructionsFormProps {
-  view: { version: number; text: string; max_bytes: number; updated_at: string | null };
-  draft: string | null;
-  conflict: boolean;
-  busy: boolean;
-  /** The failed save, as the client threw it; null while there is none. */
-  saveError: unknown;
-  onEdit: (value: string) => void;
-  onDiscard: () => void;
-  onSave: (text: string) => void;
-}
-
-function InstructionsForm({
-  view,
-  draft,
-  conflict,
-  busy,
-  saveError,
-  onEdit,
-  onDiscard,
-  onSave
-}: InstructionsFormProps) {
-  const value = draft ?? view.text;
-  const state = instructionsDraft(value, view.text, view.max_bytes);
-  const canSave = draft !== null && state.changed && !state.over && !busy;
-  const staleSave = saveError instanceof ApiError && saveError.status === 409;
-
-  return (
-    <div className="gap-md flex flex-col">
-      <p className="text-body">{instructionsStatus(view, (iso) => relativeTime(iso))}</p>
-      <p className="text-muted-foreground text-body">{INSTRUCTIONS_EXPLANATION}</p>
-
-      {conflict ? (
-        <div role="alert" className="gap-sm flex flex-col" data-testid="instructions-conflict">
-          <p className="text-term-yellow text-body">
-            The instructions changed to version {view.version} while you were editing. Your draft is
-            kept. Review the current version, then save over it or discard your draft.
-          </p>
-          <details className="text-body" open>
-            <summary className="py-sm min-h-control cursor-pointer">
-              Current version {view.version}
-            </summary>
-            <pre className="p-sm border-border text-caption border font-mono break-words whitespace-pre-wrap">
-              {view.text || '(empty)'}
-            </pre>
-          </details>
-        </div>
-      ) : null}
-
-      <form
-        className="gap-md flex flex-col"
-        onSubmit={(event) => {
-          event.preventDefault();
-          if (canSave) onSave(value);
-        }}
-      >
-        <label className="gap-xs text-body flex flex-col">
-          Instructions for agents
-          <textarea
-            aria-describedby="instructions-size"
-            className="border-input bg-background text-foreground p-sm text-field w-full rounded-none border font-mono"
-            rows={10}
-            value={value}
-            disabled={busy}
-            placeholder="For example: UI demos use fictional data. Ask before changing billing."
-            onChange={(event) => onEdit(event.target.value)}
-          />
-        </label>
-        <p
-          id="instructions-size"
-          className={state.over ? 'text-destructive text-body' : 'text-muted-foreground text-body'}
-        >
-          {state.bytes.toLocaleString()} of {view.max_bytes.toLocaleString()} bytes
-          {state.over ? ` (${(state.bytes - view.max_bytes).toLocaleString()} over)` : ''}
-        </p>
-
-        {saveError && !(staleSave && conflict) ? (
-          <p role="alert" className="text-destructive text-body">
-            {failureText(saveError)}
-          </p>
-        ) : null}
-
-        <div className="gap-sm flex flex-wrap">
-          <Button type="submit" disabled={!canSave}>
-            {busy
-              ? 'Saving…'
-              : conflict
-                ? `Save over version ${view.version}`
-                : 'Save instructions'}
-          </Button>
-          {draft !== null ? (
-            <Button type="button" variant="outline" onClick={onDiscard} disabled={busy}>
-              Discard draft
-            </Button>
-          ) : null}
-        </div>
-      </form>
-    </div>
   );
 }
 

@@ -42,7 +42,6 @@ export function ownerEntry(overrides: Partial<OwnerEntryFixture> = {}): OwnerEnt
     decided_at: confirmed,
     due_at: new Date(Date.parse(confirmed) + 14 * DAY_MS).toISOString(),
     lapsed_at: null,
-    in_dotfiles_commit: null,
     moved_to_project_id: null,
     moved_to_entry_id: null,
     ...overrides

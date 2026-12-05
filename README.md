@@ -34,9 +34,9 @@ been proven live):
 - **Wake-ups.** Loops wake an agent on a task, pull request, quiet or time trigger, and scheduled
   runs start sessions on a cron line ([loops](docs/specs/loops.md),
   [scheduled runs](docs/specs/scheduled-runs.md)).
-- **Context.** Project instructions and memory, owner memory, agent dotfiles and searchable
+- **Context.** Project and owner instructions, project and owner memory, and searchable
   transcripts ([project context](docs/specs/project-context.md),
-  [owner memory](docs/specs/owner-memory.md), [agent dotfiles](docs/specs/agent-dotfiles.md),
+  [owner instructions](docs/specs/owner-instructions.md), [owner memory](docs/specs/owner-memory.md),
   [transcripts](docs/specs/transcripts.md)).
 - **Workspaces.** A Harness per project, previews, and a live dev loop on a staging target
   ([workspaces](docs/specs/workspaces.md), [project Harness](docs/specs/harness.md),
