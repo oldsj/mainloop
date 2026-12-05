@@ -61,9 +61,8 @@ injects from a Secret. The native agent sees only a placeholder. Mainloop names 
 it: Mainloop's own MCP credential is the only Session credential it sends, as for any
 coordination task (see [Credentials](credentials.md)).
 
-Permission mode: the ops Harness starts Sessions in Claude's `auto` mode
-(`KAGENT_CLAUDE_PERMISSION_MODE=auto`). An action the classifier holds surfaces as an approval
-request. The live view can still switch the mode for each Session.
+Permission mode: like every Claude Session, the ops Agent's Sessions run with permission prompts
+skipped; no Harness locks a mode. Its approval tools stay behind cards.
 
 ## Follow-up after the report
 

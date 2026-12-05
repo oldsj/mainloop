@@ -24,8 +24,8 @@ row numbers.
 - **Who runs it.** Each proof is a task titled `[proof] <row>: <capability>` in the mainloop
   project, delegated by a supervisor, never a standalone root task. A child task cannot call
   `request_privileged_action` or the `schedule_*` tools: only main (depth 0) and a coordinating
-  supervisor (depth 1) on an Agent in `MAINLOOP_LOCKED_AUTO_AGENTS` can request `command.exec`,
-  `command.ssh` and the other privileged types; only main has the `schedule_*` tools. So the
+  supervisor (depth 1) can request `command.exec`, `command.ssh` and the other privileged types;
+  only main has the `schedule_*` tools. So the
   `[proof]` task prepares the exact request, its **issuer** (the supervisor, or main where noted)
   sends it and passes the returned ids and results back with `follow_up`, and the `[proof]` task
   checks them against this page and reports. The issuer reads results with `get_privileged_action`;
@@ -364,7 +364,7 @@ Decided on 2026-11-30:
 
 - **Who issues the requests.** A `[proof]` child cannot request privileged actions or schedules.
   The supervisor that dispatches the proofs issues rows 13, 23, 24 and 3; main issues row 14's
-  schedules. If the supervisor's Agent is not in `MAINLOOP_LOCKED_AUTO_AGENTS`, main issues them.
+  schedules.
 - **Row 24's database.** The dev instance's Postgres in `mainloop-dev`, read-only, provided it is
   not in `executor.dataNamespaces`.
 - **Row 23's host.** The router, if it has `ping`, `nslookup` and `curl`; else the NAS.

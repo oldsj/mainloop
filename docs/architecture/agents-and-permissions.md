@@ -113,8 +113,9 @@ flowchart TB
 ```
 
 - kagent's managed Claude profile runs the SDK with `permissionMode: "bypassPermissions"`
-  (`go/harness/claude/internal/driver/sdk.go` in the kagent fork). Codex runs with native approvals
-  off. The owner can change the mode of a live session from the live view (Shift+Tab).
+  (`go/harness/claude/internal/driver/sdk.go` in the kagent fork), and no Harness locks the mode.
+  Codex runs with native approvals off. The owner can change the mode of a live session from the
+  live view (Shift+Tab).
 - The actor holds no GitHub credential. It holds three `ml_` bearers, one each for MCP, Git read and
   Git push. kagent injects them by origin from Secrets Mainloop publishes; Mainloop stores only
   their hashes. See [credentials](../specs/credentials.md).

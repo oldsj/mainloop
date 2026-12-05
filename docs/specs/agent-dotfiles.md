@@ -88,8 +88,8 @@ only this file exports.
 kagent never writes the file into `CLAUDE_CONFIG_DIR`, since the agent could rewrite it there
 between turns. The Claude SDK runner reads it from the verified bundle in harness memory each
 time it starts, and joins its lists under the harness's own settings layer, dotfiles entries
-first. Every other key stays the harness's, so the file can't change the permission mode, undo
-the locked mode or `disableBypassPermissionsMode`, or remove the harness's ask rules and
+first. Every other key stays the harness's, so the file can't change the permission mode or
+`disableBypassPermissionsMode`, or remove the harness's ask rules and
 approval hook. Those run before any allow rule, so an approval card stays a card. Claude Code
 reads `autoMode` from that layer (a project's `.claude/settings.json` can't set it).
 
