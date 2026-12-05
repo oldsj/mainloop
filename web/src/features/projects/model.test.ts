@@ -58,13 +58,10 @@ describe('boundary schemas', () => {
     expect(projectRowSchema.safeParse({ ...project(), open_pr_count: -1 }).success).toBe(false);
   });
 
-  it('accepts the merge policy view only with a whole-number version and a list of globs', () => {
+  it('accepts the merge policy view only with a whole-number version', () => {
     expect(mergePolicyViewSchema.safeParse(policy()).success).toBe(true);
     expect(
       mergePolicyViewSchema.safeParse({ ...policy(), merge_policy_version: 1.5 }).success
-    ).toBe(false);
-    expect(
-      mergePolicyViewSchema.safeParse({ ...policy(), protected_globs: 'k8s/**' }).success
     ).toBe(false);
   });
 
@@ -173,8 +170,8 @@ describe('merge policy wording and save rule', () => {
     expect(POLICY_LABEL).toEqual({ auto: 'Auto', approval: 'Approval required' });
     expect(policyText({ merge_policy: 'auto' })).toBe('Current policy: Auto');
     expect(policyText({ merge_policy: 'approval' })).toBe('Current policy: Approval required');
-    expect(POLICY_EXPLANATION).toMatch(/^Auto permits eligible merges/);
-    expect(POLICY_EXPLANATION).toMatch(/Protected paths always require approval\.$/);
+    expect(POLICY_EXPLANATION).toMatch(/^Auto merges a pull request once CI passes/);
+    expect(POLICY_EXPLANATION).toMatch(/Approval asks you to approve each merge first\.$/);
   });
 
   it('saves only a changed policy, with writes on and nothing pending or stale', () => {

@@ -45,19 +45,18 @@ function controls() {
 }
 
 describe('merge policy section', () => {
-  it('shows the current policy in words, the explanation and the read-only protected globs', async () => {
+  it('shows the current policy in words and the explanation', async () => {
     server.use(
       policyRead(() =>
         HttpResponse.json(policy({ writes_enabled: false, merge_policy: 'approval' }))
       )
     );
-    const user = userEvent.setup();
     renderSection();
 
     expect(await screen.findByText('Current policy: Approval required')).toBeInTheDocument();
     expect(
       screen.getByText(
-        'Auto permits eligible merges after server checks. Approval requires an owner decision. Protected paths always require approval.'
+        'Auto merges a pull request once CI passes on its exact head commit. Approval asks you to approve each merge first.'
       )
     ).toBeInTheDocument();
     expect(
@@ -67,10 +66,6 @@ describe('merge policy section', () => {
     const { select, save } = controls();
     expect(select).toBeDisabled();
     expect(save).toBeDisabled();
-
-    await user.click(screen.getByText('Protected paths (read-only)'));
-    expect(screen.getByText('k8s/**')).toBeInTheDocument();
-    expect(screen.getByText('docs/specs/**')).toBeInTheDocument();
   });
 
   it('enables the select only when the server accepts writes, and saves only a changed policy', async () => {
