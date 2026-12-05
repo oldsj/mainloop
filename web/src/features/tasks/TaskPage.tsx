@@ -15,7 +15,8 @@ import {
   providerLabel,
   reasonLabel,
   statusLabel,
-  statusTone
+  statusTone,
+  stuckState
 } from '@/lib/taskState';
 import { useConnection } from '@/shell/ConnectionBanner';
 import { isTaskView, readableView } from './cache';
@@ -30,6 +31,7 @@ import {
 import { PendingApprovals, TaskFacts, TaskHistory } from './TaskDetail';
 import { FollowUp } from './FollowUp';
 import { TaskActions } from './TaskActions';
+import { StuckBanner } from './StuckBanner';
 import { TaskLoops } from './TaskLoops';
 
 /**
@@ -99,6 +101,7 @@ export function TaskPage({ id }: { id: string }) {
   const view = readableView(raw);
   const parent = parentRead.data;
   const childTasks = childrenOf(children.data ?? [], id);
+  const stuck = stuckState(view);
 
   return (
     // The version shown is on the page, so a stale read that must not replace it can be told apart.
@@ -164,6 +167,7 @@ export function TaskPage({ id }: { id: string }) {
         <OwnerAskBanner action={view.task.owner_decision.action} />
       ) : null}
       <PublicationBanner view={view} />
+      {stuck ? <StuckBanner stuck={stuck} /> : null}
       <TaskActions
         view={view}
         tracker={tracker}

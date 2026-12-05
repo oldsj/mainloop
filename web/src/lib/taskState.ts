@@ -95,6 +95,50 @@ export function isTerminal(status: string): boolean {
 }
 
 /**
+ * A blocked task that no agent is working on. Its session may still read active (the runner froze
+ * or was lost, and nothing has closed the session), so a surface that keys off the session or the
+ * attempt would draw a working spinner for it. This says what is wrong, in plain words, and whether
+ * the server offers Retry. Null for every task that is not stuck, including a blocked task that
+ * waits on the owner (a decision, an approval): that one is waiting, not stuck.
+ */
+export interface StuckState {
+  /** The state in one word, for a badge or a status bar: Stalled, Stopped or Stuck. */
+  label: string;
+  /** What happened, as a sentence the owner can act on. */
+  text: string;
+  /** The server offers Retry now. */
+  retry: boolean;
+}
+
+const STUCK_REASONS: Partial<Record<TaskReason, { label: string; text: string }>> = {
+  stalled: { label: 'Stalled', text: 'Stalled: its session showed no activity' },
+  runtime_limit: { label: 'Stopped', text: 'Stopped: it ran longer than its runtime limit' },
+  session_lost: { label: 'Stuck', text: 'Stuck: its session is gone' },
+  provisioning_unavailable: {
+    label: 'Stuck',
+    text: 'Stuck: its workspace could not be provisioned'
+  },
+  reconciliation: { label: 'Stuck', text: 'Stuck: Mainloop is reconciling an uncertain state' },
+  handoff_unavailable: { label: 'Stuck', text: 'Stuck: the handoff is not available' }
+};
+
+export function stuckState(view: TaskView, now: number = Date.now()): StuckState | null {
+  const { status, reason } = view.task;
+  if (status !== 'blocked' || reason == null) return null;
+  const known = STUCK_REASONS[reason as TaskReason];
+  if (!known) return null;
+  const since = Date.parse(view.task.updated_at);
+  // The task changed when Mainloop marked it, so that is the time shown, and it says so.
+  const when =
+    Number.isFinite(since) && since <= now ? ` (marked ${relativeAge(now - since)} ago)` : '';
+  return {
+    label: known.label,
+    text: `${known.text}${when}`,
+    retry: view.actions?.retry?.available === true
+  };
+}
+
+/**
  * A task list with its cancelled work set aside. A top-level task that was cancelled is folded
  * away with everything under it, but only when nothing under it is still open, so the fold never
  * hides work. A cancelled child of a task that is shown stays with its parent. When every row would
@@ -584,4 +628,15 @@ export function modelEffortLabel(view: TaskView): string | null {
   if (model) parts.push(`model: ${model}`);
   if (effort) parts.push(`effort: ${effort}`);
   return parts.join(' · ');
+}
+
+/** The stuck tasks' current sessions, by session id: what a list of sessions marks as stuck. */
+export function stuckSessionsOf(views: TaskView[], now: number = Date.now()) {
+  const stuck = new Map<string, StuckState>();
+  for (const view of views) {
+    const sessionId = currentAttempt(view)?.session_id;
+    const state = stuckState(view, now);
+    if (sessionId && state) stuck.set(sessionId, state);
+  }
+  return stuck;
 }
