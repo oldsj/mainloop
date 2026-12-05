@@ -15,7 +15,7 @@ For each `--target name=url[@host]` (in the chart, this instance's own API, name
 | ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `list-sessions`  | `GET /sessions?hidden=true`; the newest canary session that has not ended is the one to ping                                                                                                                                                                                                                                                                                                                                                                                       |
 | `create-session` | only when none is usable (first run, or the last one broke): creates a hidden standalone session `Mainloop canary YYYY-MM-DD HH:MM` with the prompt `ping` and the model (`--model`, default `claude-haiku-5-5`) set at create. This run is a cold start and says so                                                                                                                                                                                                               |
-| `send-message`   | otherwise sends `ping`; anything but `ok` (queued) means an earlier canary turn never ended: it is stopped and the run fails                                                                                                                                                                                                                                                                                                                                                       |
+| `send-message`   | otherwise sends `ping`; anything but `ok` (queued) means an earlier canary turn never ended, even after that run stopped it: the run replaces the session (below)                                                                                                                                                                                                                                                                                                                  |
 | `await-reply`    | reads the conversation until an assistant reply follows the ping (`--deadline`, default 4m); on a timeout the turn is stopped (`stop-turn`) so nothing is left running. A model kagent rejects fails here. Each poll also reads the delivery ledger (`GET /sessions/{id}/native`); once the ping's delivery is `failed` or `cancelled` (kagent refused it) the step fails at once with its detail instead of waiting out the deadline, unless the canary heals the session (below) |
 | `cleanup`        | cancels and archives canary sessions that ended or were superseded                                                                                                                                                                                                                                                                                                                                                                                                                 |
 
@@ -30,6 +30,15 @@ canary restarted its session"), exit code 0. A failed restart, or a second ping 
 the step as usual, naming both. A ping that was not sent because kagent did not answer, or for any
 other reason while the native Session has not failed, restarts nothing. Each run restarts at most
 once, so a session that keeps refusing fails every run.
+
+**Self-replace.** A ping that is queued means the session's earlier turn never ended, though the run
+that timed out on it called `stop-turn` (a stop kagent cannot confirm leaves the turn open). The
+session is disposable, so the run retires it (`cancel`, which ends its open turn and cancels every
+ping queued behind it, then `archive`) and creates a new one, a cold start, whose first ping it
+waits on. A reply passes the step and the run reports `replaced` with the reason: one priority-3
+notification ("Mainloop canary replaced its session"), exit code 0. A failed retire fails
+`send-message`; a new session that does not answer fails `await-reply` as usual. Without this, a
+stuck turn kept every later ping queued behind it, and each run added one more.
 
 The session is hidden: `GET /sessions` (and the session list in the attention snapshot) leaves it
 out unless `hidden=true` is asked for; it is still readable by id. A standalone session has no

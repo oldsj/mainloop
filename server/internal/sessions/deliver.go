@@ -924,10 +924,18 @@ func (t *turn) observe(ctx context.Context) (reconcile.Outcome, error) {
 		return t.settle(ctx, dbstate.DeliveryFailed, NotSentPrefix+"the kagent session was never created", nil, false)
 	}
 	task, found, err := t.s.Kagent.FindTaskForMessage(ctx, t.agent, ksid, t.c.ID)
+	// kagent's TaskNotFound is definite: it has no such conversation, the same as a lookup that
+	// finds nothing (the !found case below).
+	var noTask *kagent.TaskNotFound
 	switch {
 	case ctx.Err() != nil:
 		return reconcile.Retry(), ctx.Err()
-	case err != nil && !found:
+	case err != nil && !found && !errors.As(err, &noTask):
+		// A failed lookup says nothing about the message, but a Session kagent no longer has cannot
+		// be running it: settle the turn rather than look it up for ever.
+		if t.s.kagentSessionGone(ctx, ksid) {
+			return t.settle(ctx, dbstate.DeliveryFailed, sessionGoneDetail, nil, false)
+		}
 		t.s.log().WarnContext(ctx, "look up message failed", "message_id", t.c.ID, "error", err)
 		return t.lookAgainLater(ctx, t.s.opts().UncertainRecheck)
 	case found && task == nil:
@@ -967,6 +975,11 @@ func (t *turn) refresh(ctx context.Context) (reconcile.Outcome, error) {
 		}
 		return t.undecided(ctx, "")
 	case err != nil:
+		// The read failed without an answer; a Session kagent no longer has cannot be running the
+		// task, so the turn is settled rather than read again for ever.
+		if t.s.kagentSessionGone(ctx, t.ksid) {
+			return t.settle(ctx, dbstate.DeliveryFailed, sessionGoneDetail, nil, false)
+		}
 		t.s.log().WarnContext(ctx, "read task failed", "message_id", t.c.ID, "task_id", t.taskID, "error", err)
 		return t.lookAgainLater(ctx, t.errorDelay())
 	}

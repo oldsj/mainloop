@@ -76,16 +76,22 @@ type Result struct {
 	// empty when it did not. A run that restarted is reported once even when the second ping
 	// was answered.
 	Restarted string
+	// Replaced says why the run gave up the canary session and pinged a new one: its ping was
+	// queued behind a turn that never ended. Empty when it did not.
+	Replaced string
 }
 
 // OK reports whether the run passed in time without restarting the session.
-func (r Result) OK() bool { return r.Err == nil && !r.Slow && r.Restarted == "" }
+func (r Result) OK() bool { return r.Err == nil && !r.Slow && r.Restarted == "" && r.Replaced == "" }
 
 // String is the one-line report.
 func (r Result) String() string {
 	switch {
 	case r.Err != nil:
 		return fmt.Sprintf("fail %s step=%s session=%s: %v", r.Target, r.Step, r.Session, r.Err)
+	case r.Replaced != "":
+		return fmt.Sprintf("replaced %s session=%s (%s); reply in %s%s",
+			r.Target, r.Session, r.Replaced, r.Elapsed.Round(100*time.Millisecond), r.cold())
 	case r.Restarted != "":
 		return fmt.Sprintf("restarted %s session=%s after kagent refused the ping (%s); reply in %s",
 			r.Target, r.Session, r.Restarted, r.Elapsed.Round(100*time.Millisecond))
@@ -127,7 +133,9 @@ func usable(s api.Session) bool {
 
 // Run does one canary turn. It reuses the one hidden canary session, so a run is a warm wake of an
 // idle session, and creates it (hidden, on the canary model) only when none is usable. A turn that
-// gets no reply is stopped, so nothing is left running to stall.
+// gets no reply is stopped, so nothing is left running to stall. A ping that is queued means an
+// earlier turn never ended even so: the session is disposable, so it is retired (which cancels its
+// open turn and everything queued behind it) and a new one is pinged instead.
 func Run(ctx context.Context, o Options) (res Result) {
 	if o.Client == nil {
 		o.Client = &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
@@ -171,28 +179,30 @@ func Run(ctx context.Context, o Options) (res Result) {
 
 	start := o.Now()
 	messageID := ""
-	if current == nil {
-		body := map[string]any{
-			"title":       TitlePrefix + start.UTC().Format("2006-01-02 15:04"),
-			"description": "Synthetic turn that checks Mainloop end to end (docs/specs/canary.md). Hidden from the sessions list.",
-			"prompt":      Prompt,
-			"hidden":      true,
-		}
-		if o.Model != "" {
-			body["model"] = o.Model
-		}
-		var created api.Session
-		if err := r.call(ctx, http.MethodPost, "/sessions", body, &created); err != nil {
-			return fail(StepCreate, err)
-		}
-		res.Session, res.Created = created.Id, true
-	} else {
+	if current != nil {
 		res.Session = current.Id
-		id, err := r.ping(ctx, current.Id)
+		id, queued, err := r.ping(ctx, current.Id)
 		if err != nil {
 			return fail(StepSend, err)
 		}
 		messageID = id
+		if queued {
+			// An earlier canary turn never ended, and stopping it at the end of that run did not
+			// help. Retire the session (its cancel ends the open turn and every ping queued behind
+			// it) and ping a new one.
+			res.Replaced = "the ping was queued behind an earlier turn that never ended"
+			if err := r.retire(ctx, current.Id); err != nil {
+				return fail(StepSend, fmt.Errorf("the ping was queued behind an open turn; retiring the session failed: %w", err))
+			}
+			current, messageID = nil, ""
+		}
+	}
+	if current == nil {
+		id, err := r.create(ctx, start)
+		if err != nil {
+			return fail(StepCreate, err)
+		}
+		res.Session, res.Created = id, true
 	}
 
 	err := r.awaitReply(ctx, res.Session, messageID)
@@ -206,7 +216,10 @@ func Run(ctx context.Context, o Options) (res Result) {
 			res.Elapsed = o.Now().Sub(start)
 			return fail(StepReply, fmt.Errorf("%w; restarting the session failed: %w", err, rerr))
 		}
-		id, perr := r.ping(ctx, res.Session)
+		id, queued, perr := r.ping(ctx, res.Session)
+		if perr == nil && queued {
+			perr = errors.New("the ping was queued behind an open turn")
+		}
 		if perr != nil {
 			res.Elapsed = o.Now().Sub(start)
 			return fail(StepSend, fmt.Errorf("after restarting the session: %w", perr))
@@ -224,20 +237,35 @@ func Run(ctx context.Context, o Options) (res Result) {
 	return res
 }
 
-// ping sends the canary prompt to an existing session and returns its message id.
-func (r runner) ping(ctx context.Context, session string) (string, error) {
-	id := uuid.NewString()
+// create makes a new hidden canary session on the canary model, its prompt the first ping, and
+// returns its id.
+func (r runner) create(ctx context.Context, start time.Time) (string, error) {
+	body := map[string]any{
+		"title":       TitlePrefix + start.UTC().Format("2006-01-02 15:04"),
+		"description": "Synthetic turn that checks Mainloop end to end (docs/specs/canary.md). Hidden from the sessions list.",
+		"prompt":      Prompt,
+		"hidden":      true,
+	}
+	if r.o.Model != "" {
+		body["model"] = r.o.Model
+	}
+	var created api.Session
+	if err := r.call(ctx, http.MethodPost, "/sessions", body, &created); err != nil {
+		return "", err
+	}
+	return created.Id, nil
+}
+
+// ping sends the canary prompt to an existing session and returns its message id, and whether it
+// was queued behind an open turn (an earlier canary turn never ended).
+func (r runner) ping(ctx context.Context, session string) (id string, queued bool, err error) {
+	id = uuid.NewString()
 	var sent api.SessionMessageResponse
 	if err := r.call(ctx, http.MethodPost, "/sessions/"+session+"/message",
 		map[string]any{"message": Prompt, "message_id": id}, &sent); err != nil {
-		return "", err
+		return "", false, err
 	}
-	if sent.Status != api.SessionMessageResponseStatusOk {
-		// Queued behind an open turn: an earlier canary turn never ended.
-		r.stop(ctx, session)
-		return "", fmt.Errorf("message %s: an earlier turn is still open; stopped it", sent.Status)
-	}
-	return id, nil
+	return id, sent.Status != api.SessionMessageResponseStatusOk, nil
 }
 
 // restart replaces the session's native kagent Session (POST /sessions/{id}/restart). The next

@@ -32,6 +32,9 @@ func (n Ntfy) Alert(ctx context.Context, results []Result) error {
 			priority = 4
 			failed++
 			lines = append(lines, fmt.Sprintf("%s: %s failed: %v", r.Target, r.Step, r.Err))
+		case r.Replaced != "":
+			lines = append(lines, fmt.Sprintf("%s: %s; the canary replaced its session and got a reply in %s",
+				r.Target, r.Replaced, r.Elapsed.Round(time.Second)))
 		case r.Restarted != "":
 			lines = append(lines, fmt.Sprintf("%s: kagent refused the ping (%s); the canary restarted its session and got a reply in %s",
 				r.Target, r.Restarted, r.Elapsed.Round(time.Second)))
@@ -45,6 +48,9 @@ func (n Ntfy) Alert(ctx context.Context, results []Result) error {
 	title := "Mainloop canary slow"
 	if slices.ContainsFunc(results, func(r Result) bool { return r.Err == nil && r.Restarted != "" }) {
 		title = "Mainloop canary restarted its session"
+	}
+	if slices.ContainsFunc(results, func(r Result) bool { return r.Err == nil && r.Replaced != "" }) {
+		title = "Mainloop canary replaced its session"
 	}
 	if failed > 0 {
 		title = "Mainloop canary failed"
