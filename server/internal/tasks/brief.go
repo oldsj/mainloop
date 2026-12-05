@@ -45,7 +45,7 @@ func DelegatedBrief(role dbstate.AttemptRole, mode dbstate.TaskMode, brief, owne
 	case dbstate.AttemptChild:
 		b.WriteString(" If you are otherwise blocked, `report` outcome `blocked` naming the blocker, with no `owner_action`: your supervisor answers it or asks the owner once for all its workers.")
 	case dbstate.AttemptSupervisor:
-		b.WriteString(" Your workers' blockers reach you as reports: answer what you can (`steer`), and when several share a cause raise one `owner_action` report for them all.")
+		b.WriteString(" Your workers' blockers reach you as reports: answer what you can (`follow_up`), and when several share a cause raise one `owner_action` report for them all.")
 	}
 	b.WriteString(" Then `report` with task_id, attempt_id, outcome, evidence_refs and a stable request_id.")
 	b.WriteString("\n\n## Assigned work\n")

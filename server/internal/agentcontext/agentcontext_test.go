@@ -17,7 +17,7 @@ func TestGuidanceIsBounded(t *testing.T) {
 }
 
 func TestGuidanceNamesItsVersion(t *testing.T) {
-	if want := "(guidance v12)"; agentcontext.Version != 12 || !strings.Contains(agentcontext.Guidance, want) {
+	if want := "(guidance v14)"; agentcontext.Version != 14 || !strings.Contains(agentcontext.Guidance, want) {
 		t.Fatalf("version %d does not match the heading %q", agentcontext.Version, want)
 	}
 }

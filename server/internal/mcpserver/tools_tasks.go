@@ -169,18 +169,6 @@ func (s *Server) taskTools() []Tool {
 			Handle: s.taskHold,
 		},
 		{
-			Name: agentauth.ToolSteer,
-			Description: "Send a message into a managed task's running turn; it joins at the next tool boundary. " +
-				"Where the turn cannot take it (none running, waiting on input, an agent without steering) it is queued " +
-				"as the task's next message instead; the result says steered, queued or sent. Reuse request_id to retry.",
-			InputSchema: objectSchema(map[string]any{
-				"task_id":    id,
-				"request_id": id,
-				"text":       stringSchema(1, tasks.MaxSteerChars),
-			}, "task_id", "request_id", "text"),
-			Handle: s.taskSteer,
-		},
-		{
 			Name: agentauth.ToolFollowUp,
 			Description: "Send a message to a managed task's own native session, which keeps the agent's context. " +
 				"A task that is running, waiting or blocked takes it as its next message and goes back to running; " +
@@ -200,7 +188,7 @@ func (s *Server) taskTools() []Tool {
 				"work to workers and reviewers and reports back to you. Its first use starts the supervisor; one at " +
 				"rest wakes. The result names its task and session and says sent or queued. A supervisor still " +
 				"starting is refused supervisor_starting: send again with the same request_id. Reuse request_id to " +
-				"retry; follow_up, steer, task_get and task_transcript work on its task id as on any task.",
+				"retry; follow_up, task_get and task_transcript work on its task id as on any task.",
 			InputSchema: objectSchema(map[string]any{
 				"project_id": id,
 				"request_id": id,
@@ -382,40 +370,6 @@ func (s *Server) taskFollowUp(ctx context.Context, a agentauth.Actor, args json.
 	return Result{Text: line, Structured: map[string]any{
 		"task_id": res.TaskID, "attempt_id": res.AttemptID, "session_id": res.SessionID, "message_id": res.MessageID,
 		"delivery": res.How, "reopened": res.Reopened, "version": res.Version, "text": line,
-	}}, nil
-}
-
-func (s *Server) taskSteer(ctx context.Context, a agentauth.Actor, args json.RawMessage) (Result, error) {
-	var in struct {
-		TaskID    string `json:"task_id"`
-		RequestID string `json:"request_id"`
-		Text      string `json:"text"`
-	}
-	if err := decode(args, &in); err != nil {
-		return Result{}, err
-	}
-	var st tasks.SteerInput
-	var err error
-	if st.TaskID, err = text(in.TaskID, 1, 100); err != nil {
-		return Result{}, err
-	}
-	if st.RequestID, err = text(in.RequestID, 1, 100); err != nil {
-		return Result{}, err
-	}
-	if st.Text, err = text(in.Text, 1, tasks.MaxSteerChars); err != nil {
-		return Result{}, err
-	}
-	p, err := s.taskPrincipal(ctx, a)
-	if err != nil {
-		return Result{}, err
-	}
-	res, err := s.Tasks.Steer(ctx, p, st)
-	if err != nil {
-		return Result{}, taskFailure(err)
-	}
-	line := fmt.Sprintf("message %s to task %s: %s", res.MessageID, res.TaskID, res.How)
-	return Result{Text: line, Structured: map[string]any{
-		"task_id": res.TaskID, "attempt_id": res.AttemptID, "message_id": res.MessageID, "delivery": res.How, "text": line,
 	}}, nil
 }
 

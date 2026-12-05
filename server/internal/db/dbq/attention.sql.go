@@ -358,7 +358,7 @@ func (q *Queries) ListSessionsNeedingOwner(ctx context.Context, ownerID string) 
 const openLoopNoProgressAttention = `-- name: OpenLoopNoProgressAttention :many
 INSERT INTO attention_items AS a (id, owner_id, kind, source_kind, source_id, task_id, title, needed, href)
 SELECT 'attn_loop_' || l.id, l.owner_id, 'owner_decision', 'loop_no_progress', l.id, t.id, t.title,
-       'A loop watching this task stopped: three checks in a row found it unchanged. Steer, retry or cancel the task.',
+       'A loop watching this task stopped: three checks in a row found it unchanged. Follow up, retry or cancel the task.',
        '/tasks/' || t.id
 FROM task_loops l
 JOIN tasks t ON t.id = l.subject_task_id

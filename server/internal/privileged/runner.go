@@ -574,7 +574,7 @@ func (r *Runner) deliver(ctx context.Context, row dbq.PrivilegedAction) error {
 	if r.Sender == nil {
 		return settle(DeliveryPending, "no sender in this process", time.Minute)
 	}
-	_, err := r.Sender.SendToWith(ctx, sessions.SourceMainloop, row.RequesterSessionID, row.ID, Message(row), sessions.SendOptions{Steer: true})
+	_, err := r.Sender.SendToWith(ctx, sessions.SourceMainloop, row.RequesterSessionID, row.ID, Message(row), sessions.SendOptions{})
 	switch {
 	case err == nil:
 		return settle(DeliveryDelivered, "", 0)
