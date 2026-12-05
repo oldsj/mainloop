@@ -51,8 +51,7 @@ jobs:
             git pull --rebase origin remove-live-view-steer-v3
             git push origin HEAD:remove-live-view-steer-v3
           fi
-      - name: Build and vet (log only)
+      - name: Build and vet
         working-directory: server
         run: |
-          go build ./... 2>&1 | head -150
-          go vet ./... 2>&1 | head -250
+          go build ./... && go vet ./...
