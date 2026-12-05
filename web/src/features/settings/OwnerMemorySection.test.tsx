@@ -5,7 +5,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { connection, keys } from '@/api';
 import { API_URL } from '@/api/config';
 import { project } from '@/features/projects/test/fixtures';
-import { dotfilesHandlers } from '@/test/msw/handlers';
 import { server } from '@/test/msw/server';
 import {
   daysAgo,
@@ -127,7 +126,7 @@ describe('owner memory section', () => {
       within(entry).getByRole('button', { name: `Move to project: ${MAIN.text}` })
     ).toBeEnabled();
     expect(
-      within(entry).getByRole('button', { name: `Move to dotfiles: ${MAIN.text}` })
+      within(entry).getByRole('button', { name: `Move to instructions: ${MAIN.text}` })
     ).toBeEnabled();
     expect(within(active).getByText('· confirmed 20 days ago')).toBeInTheDocument();
     expect(within(active).queryByTestId('owner-memory-entry-om-4')).not.toBeInTheDocument();
@@ -281,34 +280,19 @@ describe('owner memory section', () => {
     expect(screen.getByTestId('owner-memory-entry-om-1')).toBeInTheDocument();
   });
 
-  it('flags an entry already in the dotfiles and offers to forget it', async () => {
-    const backend = serve({
-      entries: [ownerEntry({ in_dotfiles_commit: '0123456789abcdef0123456789abcdef01234567' })]
-    });
-    const user = userEvent.setup();
-    renderOwnerMemory();
-    const flag = await screen.findByTestId('owner-memory-in-dotfiles');
-    expect(flag).toHaveTextContent('Already in your dotfiles at 0123456; forget it here?');
-    await user.click(screen.getByRole('button', { name: `Forget: ${MAIN.text}` }));
-    await waitFor(() =>
-      expect(backend.decisions).toEqual([{ entryId: 'om-1', body: { decision: 'forget' } }])
-    );
-  });
-
-  it('moves an entry to the dotfiles: the text to copy, where it goes, then "I\'ve moved it"', async () => {
+  it('moves an entry to the instructions: the text to copy, a link there, then "I\'ve moved it"', async () => {
     const backend = serve({ entries: [MAIN] });
-    server.use(
-      ...dotfilesHandlers({
-        owner: { repository: 'oldsj/dotfiles', ref: 'main', path: 'agents', version: 1 }
-      })
-    );
     const user = userEvent.setup();
     renderOwnerMemory();
-    await user.click(await screen.findByRole('button', { name: `Move to dotfiles: ${MAIN.text}` }));
-    const panel = screen.getByTestId('owner-memory-move-dotfiles-om-1');
-    const text = await within(panel).findByRole('textbox');
-    expect(text).toHaveValue(MAIN.text);
-    expect(panel).toHaveTextContent('agents/AGENTS.md in oldsj/dotfiles (main)');
+    await user.click(
+      await screen.findByRole('button', { name: `Move to instructions: ${MAIN.text}` })
+    );
+    const panel = screen.getByTestId('owner-memory-move-instructions-om-1');
+    expect(within(panel).getByRole('textbox')).toHaveValue(MAIN.text);
+    expect(within(panel).getByRole('link', { name: 'Open your instructions' })).toHaveAttribute(
+      'href',
+      '/settings#owner-instructions'
+    );
     await user.click(within(panel).getByRole('button', { name: "I've moved it" }));
     await waitFor(() =>
       expect(backend.decisions).toEqual([{ entryId: 'om-1', body: { decision: 'moved' } }])
@@ -316,18 +300,5 @@ describe('owner memory section', () => {
     await waitFor(() =>
       expect(screen.queryByTestId('owner-memory-entry-om-1')).not.toBeInTheDocument()
     );
-  });
-
-  it('links to the dotfiles setup when no dotfiles source is configured', async () => {
-    const backend = serve({ entries: [MAIN] });
-    const user = userEvent.setup();
-    renderOwnerMemory();
-    await user.click(await screen.findByRole('button', { name: `Move to dotfiles: ${MAIN.text}` }));
-    const panel = screen.getByTestId('owner-memory-move-dotfiles-om-1');
-    expect(
-      await within(panel).findByRole('link', { name: 'Set up agent dotfiles' })
-    ).toHaveAttribute('href', '/settings#dotfiles');
-    expect(within(panel).queryByRole('button', { name: "I've moved it" })).not.toBeInTheDocument();
-    expect(backend.decisions).toEqual([]);
   });
 });

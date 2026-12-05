@@ -20,13 +20,12 @@ import (
 	"github.com/oldsj/mainloop/server/internal/config"
 	"github.com/oldsj/mainloop/server/internal/devices"
 	"github.com/oldsj/mainloop/server/internal/devloop"
-	"github.com/oldsj/mainloop/server/internal/dotfiles"
 	"github.com/oldsj/mainloop/server/internal/environments"
 	"github.com/oldsj/mainloop/server/internal/events"
 	"github.com/oldsj/mainloop/server/internal/health"
 	"github.com/oldsj/mainloop/server/internal/hitl"
 	"github.com/oldsj/mainloop/server/internal/httpx"
-	"github.com/oldsj/mainloop/server/internal/merge"
+	"github.com/oldsj/mainloop/server/internal/ownerinstructions"
 	"github.com/oldsj/mainloop/server/internal/ownermemory"
 	"github.com/oldsj/mainloop/server/internal/preview"
 	"github.com/oldsj/mainloop/server/internal/projects"
@@ -64,9 +63,8 @@ type Server struct {
 	*attention.AttentionAPI
 	*health.DataAPI
 	*schedules.SchedulesAPI
-	*merge.MergeAPI
 	*devloop.DevloopAPI
-	*dotfiles.DotfilesAPI
+	*ownerinstructions.InstructionsAPI
 	*transcripts.TranscriptsAPI
 	*preview.GrantAPI
 	*devices.DevicesAPI
@@ -122,8 +120,6 @@ type Deps struct {
 	Schedules *schedules.Service
 	// Transcripts serves stored session transcripts and their search.
 	Transcripts *transcripts.Service
-	// Merge serves the owner's read of a merge proposal's details. Nil answers that route with 503.
-	Merge *merge.Service
 	// Devloop serves the owner's view of the mainloop-dev lease. Nil answers those routes with 501
 	// (the fallback), since devloop's own operator flag already covers "not configured".
 	Devloop *devloop.LeaseService
@@ -206,9 +202,8 @@ func New(d Deps) *Server {
 		AttentionAPI:    attention.NewAPI(d.Attention),
 		DataAPI:         health.NewAPI(d.Health),
 		SchedulesAPI:    schedules.NewAPI(d.Schedules),
-		MergeAPI:        &merge.MergeAPI{Svc: d.Merge, OwnerID: d.Config.Identity.OwnerID},
 		DevloopAPI:      devloop.NewAPI(d.Devloop),
-		DotfilesAPI:     dotfiles.NewAPI(d.Pool, d.Config.Identity.OwnerID),
+		InstructionsAPI: &ownerinstructions.InstructionsAPI{Pool: d.Pool, OwnerID: d.Config.Identity.OwnerID},
 		TranscriptsAPI:  transcripts.NewAPI(d.Transcripts),
 		GrantAPI:        &preview.GrantAPI{Proxy: d.Preview, AuthOff: d.Auth == nil || d.Auth.Mode == auth.ModeOff},
 		DevicesAPI:      devicesAPI,

@@ -617,6 +617,45 @@ func (q *Queries) GetProject(ctx context.Context, id string) (Project, error) {
 	return i, err
 }
 
+const getProjectAuthority = `-- name: GetProjectAuthority :one
+SELECT id, user_id, owner, name, full_name, default_branch, merge_policy, merge_policy_version
+FROM projects WHERE id = $1 AND user_id = $2
+`
+
+type GetProjectAuthorityParams struct {
+	ID     string
+	UserID string
+}
+
+type GetProjectAuthorityRow struct {
+	ID                 string
+	UserID             string
+	Owner              string
+	Name               string
+	FullName           string
+	DefaultBranch      string
+	MergePolicy        dbstate.MergePolicy
+	MergePolicyVersion int64
+}
+
+// The project a tool call names, for the invoking session's owner. The GitHub repository id is
+// not stored on the project; callers take it from GitHub.
+func (q *Queries) GetProjectAuthority(ctx context.Context, arg GetProjectAuthorityParams) (GetProjectAuthorityRow, error) {
+	row := q.db.QueryRow(ctx, getProjectAuthority, arg.ID, arg.UserID)
+	var i GetProjectAuthorityRow
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.Owner,
+		&i.Name,
+		&i.FullName,
+		&i.DefaultBranch,
+		&i.MergePolicy,
+		&i.MergePolicyVersion,
+	)
+	return i, err
+}
+
 const getProjectByFullName = `-- name: GetProjectByFullName :one
 SELECT id, user_id, owner, name, full_name, description, default_branch, avatar_url, html_url, merge_policy, merge_policy_version, open_pr_count, open_issue_count, metadata_updated_at, created_at, last_used_at, verification_mode, ci_detection, ci_detected_at, workspace_service_command, workspace_service_ports, max_workers, supervisor_profile_id, supervisor_model, supervisor_effort, default_branch_guarded FROM projects WHERE user_id = $1 AND lower(full_name) = lower($2)
 `

@@ -1032,26 +1032,10 @@ describe('live session', () => {
     });
   });
 
-  it('reads asleep from the runtime association and the record from the transcript', async () => {
-    let active: boolean | undefined = false;
+  it('does not report asleep, and reads the record from the transcript', async () => {
     let warm = false;
     server.use(
-      http.get(`${API_URL}/sessions/:id/native`, () =>
-        HttpResponse.json({
-          always_warm: warm,
-          preparation_observation:
-            active === undefined
-              ? {}
-              : {
-                  runtime_association: {
-                    generation_id: 'g',
-                    actor_uid: 'a',
-                    phase: 'Running',
-                    current_active: active
-                  }
-                }
-        })
-      ),
+      http.get(`${API_URL}/sessions/:id/native`, () => HttpResponse.json({ always_warm: warm })),
       http.get(`${API_URL}/sessions/:id/transcript`, ({ request }) => {
         // The last entries, stored and live: the view shows the end of the session.
         const url = new URL(request.url);
@@ -1087,10 +1071,6 @@ describe('live session', () => {
         });
       })
     );
-    expect(await liveDeps.awake('s1')).toBe(false);
-    active = true;
-    expect(await liveDeps.awake('s1')).toBe(true);
-    active = undefined;
     expect(await liveDeps.awake('s1')).toBeNull();
     expect(await liveDeps.alwaysWarm?.('s1')).toBe(false);
     warm = true;

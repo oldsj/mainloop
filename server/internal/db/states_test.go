@@ -10,7 +10,6 @@ import (
 	"github.com/oldsj/mainloop/server/internal/api"
 	"github.com/oldsj/mainloop/server/internal/db/dbq"
 	"github.com/oldsj/mainloop/server/internal/db/dbstate"
-	"github.com/oldsj/mainloop/server/internal/dotfiles"
 	"github.com/oldsj/mainloop/server/internal/onboarding"
 	"github.com/oldsj/mainloop/server/internal/ownermemory"
 	"github.com/oldsj/mainloop/server/internal/projectcontext"
@@ -93,8 +92,6 @@ func TestStateConstantsMatchChecks(t *testing.T) {
 		{"push_notifications", "kind", strs(string(dbstate.PushAttention), string(dbstate.PushTask))},
 		{"session_defaults", "role", strs(string(dbstate.DefaultRoleMain), string(dbstate.DefaultRoleSupervisor), string(dbstate.DefaultRoleWorker))},
 		{"session_restarts", "state", strs(string(dbstate.RestartRequested), string(dbstate.RestartDone))},
-		{"session_dotfiles_refreshes", "state", strs(
-			string(dbstate.DotfilesRefreshPending), string(dbstate.DotfilesRefreshApplied), string(dbstate.DotfilesRefreshFailed))},
 		{"deliveries", "activity_kind", strs(
 			string(dbstate.ActivityEvent), string(dbstate.ActivityTool), string(dbstate.ActivityParked))},
 		{"tasks", "mode", strs(string(dbstate.TaskModeCode), string(dbstate.TaskModeCoordination))},
@@ -152,8 +149,6 @@ func TestStateConstantsMatchChecks(t *testing.T) {
 			string(dbstate.AttentionProblem), string(dbstate.AttentionReview))},
 		{"attention_items", "state", strs(
 			string(dbstate.AttentionOpen), string(dbstate.AttentionResolved), string(dbstate.AttentionDismissed))},
-		{"workspace_preparations", "state", strs(
-			dbstate.PreparationPlanned, dbstate.PreparationRequested, dbstate.PreparationConfirmed, dbstate.PreparationFailed)},
 		{"health_collection", "state", strs(
 			string(dbstate.HealthPending), string(dbstate.HealthCollected), string(dbstate.HealthUnavailable))},
 		{"scheduled_run_schedules", "state", strs(string(dbstate.ScheduleIntent), string(dbstate.ScheduleCreated))},
@@ -164,16 +159,6 @@ func TestStateConstantsMatchChecks(t *testing.T) {
 			string(dbstate.IssueWritePending), string(dbstate.IssueWriteDispatching), string(dbstate.IssueWriteUncertain),
 			string(dbstate.IssueWriteCreated), string(dbstate.IssueWriteRefused))},
 		{"issue_writes", "kind", strs(string(dbstate.IssueWriteIssue), string(dbstate.IssueWriteComment), string(dbstate.IssueWritePRComment), string(dbstate.IssueWritePRReview))},
-		{"merge_candidates", "route", strs(string(dbstate.RouteAuto), string(dbstate.RouteApproval))},
-		{"merge_candidates", "state", strs(
-			string(dbstate.MergePrepared), string(dbstate.MergeEvaluating), string(dbstate.MergeMerging),
-			string(dbstate.MergeUncertain), string(dbstate.MergeBlocked), string(dbstate.MergeExpired),
-			string(dbstate.MergeSuperseded), string(dbstate.MergeMerged))},
-		{"merge_request_keys", "tool", strs(
-			string(dbstate.ToolPrepare), string(dbstate.ToolMerge), string(dbstate.ToolApprovedMerge))},
-		{"merge_results", "state", strs(
-			string(dbstate.MergeBlocked), string(dbstate.MergeExpired), string(dbstate.MergeSuperseded),
-			string(dbstate.MergeMerged))},
 		{"devloop_operations", "kind", strs(
 			string(dbstate.DevloopSync), string(dbstate.DevloopStatus))},
 		{"devloop_operations", "state", strs(
@@ -211,7 +196,7 @@ func TestStateConstantsMatchChecks(t *testing.T) {
 		// No state machine, so no dbstate type: the contract enum is the constant the CHECK must match.
 		{"attention_items", "reason_code", strs(
 			string(api.AttentionItemReasonCodeReconciliation), string(api.AttentionItemReasonCodeRuntimeStopUnresolved),
-			string(api.AttentionItemReasonCodeMergeApproval), string(api.AttentionItemReasonCodeSessionLost),
+			string(api.AttentionItemReasonCodeSessionLost),
 			string(api.AttentionItemReasonCodeStalled), string(api.AttentionItemReasonCodeRuntimeLimit))},
 		{"environment_versions", "architecture", strs(
 			string(api.EnvironmentVersionArchitectureAmd64), string(api.EnvironmentVersionArchitectureArm64))},
@@ -224,9 +209,6 @@ func TestStateConstantsMatchChecks(t *testing.T) {
 		{"session_messages", "role", strs(string(api.MessageRoleUser), string(api.MessageRoleAssistant))},
 		{"deliveries", "source", strs(string(api.MessageSourceUser), string(api.MessageSourceMainloop))},
 		{"delivery_steers", "source", strs(string(api.MessageSourceUser), string(api.MessageSourceMainloop))},
-		{"dotfiles_exports", "status", strs(dotfiles.StatusReady, dotfiles.StatusRefused)},
-		{"session_dotfiles", "status", strs(
-			dotfiles.StatusReady, dotfiles.StatusNone, dotfiles.StatusUnavailable, dotfiles.StatusRefused)},
 		{"transcript_sessions", "state", strs(
 			string(transcripts.StateActive), string(transcripts.StateComplete), string(transcripts.StateUnavailable))},
 		{"transcript_entries", "kind", strs(

@@ -132,7 +132,6 @@ export function projection(overrides: Partial<TaskProjection> = {}): TaskProject
     ci_state: 'unknown',
     ci_head_sha: null,
     merge_state: null,
-    merge_proposal_id: null,
     publication_state: null,
     pending_approval_ids: [],
     observed_at: '2026-01-01T11:59:00Z',

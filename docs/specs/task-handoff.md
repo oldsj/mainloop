@@ -115,6 +115,6 @@ unpushed work (its workspace is not read).
 ## Not built
 
 - **Automatic recovery.** Mainloop does not retry or reassign a stuck task on its own before asking
-  the owner; see [inbox](inbox.md#reconciliation-and-merge-attention-a1) for the Problems
+  the owner; see [inbox](inbox.md#reconciliation-attention-a1) for the Problems
   classification a stuck task gets meanwhile.
 - **Retention.** Superseded sessions are not archived or deleted on a schedule.

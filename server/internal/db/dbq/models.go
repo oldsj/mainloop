@@ -296,24 +296,6 @@ type DevloopTarget struct {
 	VclusterServer    *string
 }
 
-type DotfilesBundle struct {
-	Digest    string
-	Content   []byte
-	CreatedAt time.Time
-}
-
-type DotfilesExport struct {
-	Repository string
-	Commit     string
-	Path       string
-	Status     string
-	Reason     string
-	Digest     *string
-	Findings   json.RawMessage
-	CreatedAt  time.Time
-	Format     int32
-}
-
 type EnvironmentGrant struct {
 	EnvironmentID string
 	ProjectID     string
@@ -418,12 +400,6 @@ type HitlDiagnostic struct {
 	Detail           string
 	ObservedAt       time.Time
 	DismissedAt      *time.Time
-}
-
-type HitlMergeTool struct {
-	RequestID  string
-	ToolID     string
-	ProposalID string
 }
 
 type HitlRequest struct {
@@ -535,59 +511,6 @@ type MainProviderHistory struct {
 	RetiredAt       time.Time
 }
 
-type MergeCandidate struct {
-	ID                  string
-	IdempotencyKey      string
-	OwnerID             string
-	ProjectID           string
-	RepositoryID        int64
-	Repository          string
-	PrNumber            int64
-	HeadSha             string
-	Route               dbstate.MergeRoute
-	State               dbstate.MergeState
-	Deadline            *time.Time
-	ReceiptActionID     *string
-	InvocationRequestID *string
-	ConsentPin          json.RawMessage
-	Detail              *string
-	MergeSha            *string
-	Attempts            int32
-	Rechecks            int32
-	NextAttemptAt       time.Time
-	LeaseOwner          *string
-	LeaseUntil          *time.Time
-	CreatedAt           time.Time
-	UpdatedAt           time.Time
-}
-
-type MergeProposal struct {
-	ID            string
-	CandidateID   string
-	OwnerID       string
-	SessionID     string
-	Facts         json.RawMessage
-	Presentation  json.RawMessage
-	SummaryDigest string
-	CreatedAt     time.Time
-}
-
-type MergeRequestKey struct {
-	OwnerID     string
-	Tool        dbstate.MergeTool
-	RequestID   string
-	PayloadHash string
-	ProposalID  string
-	CreatedAt   time.Time
-}
-
-type MergeResult struct {
-	ProposalID string
-	State      dbstate.MergeState
-	Result     json.RawMessage
-	CreatedAt  time.Time
-}
-
 type MessageFile struct {
 	ID        string
 	SessionID string
@@ -626,13 +549,16 @@ type OwnerDevice struct {
 	RevokedAt            *time.Time
 }
 
-type OwnerDotfilesSource struct {
-	OwnerID    string
-	Repository *string
-	Ref        string
-	Path       string
-	Version    int64
-	UpdatedAt  time.Time
+type OwnerInstructionPin struct {
+	AttemptID string
+	Version   int32
+}
+
+type OwnerInstructionVersion struct {
+	UserID    string
+	Version   int32
+	Text      string
+	CreatedAt time.Time
 }
 
 type OwnerMemoryEntry struct {
@@ -648,7 +574,6 @@ type OwnerMemoryEntry struct {
 	ReplacesID       *string
 	LastConfirmedAt  *time.Time
 	LapsedAt         *time.Time
-	InDotfilesCommit *string
 	MovedToProjectID *string
 	MovedToEntryID   *string
 	CreatedAt        time.Time
@@ -771,15 +696,6 @@ type Project struct {
 	SupervisorModel         *string
 	SupervisorEffort        *string
 	DefaultBranchGuarded    *bool
-}
-
-type ProjectDotfilesSource struct {
-	ProjectID  string
-	Repository *string
-	Ref        string
-	Path       string
-	Version    int64
-	UpdatedAt  time.Time
 }
 
 type ProjectEnvironmentSelection struct {
@@ -1000,32 +916,6 @@ type SessionDefault struct {
 	UpdatedAt time.Time
 }
 
-type SessionDotfile struct {
-	RequestID  string
-	SessionID  string
-	Repository string
-	Ref        string
-	Path       string
-	Commit     *string
-	Digest     *string
-	Status     string
-	Reason     string
-	CreatedAt  time.Time
-	Url        *string
-}
-
-type SessionDotfilesRefresh struct {
-	ID              string
-	SessionID       string
-	KagentSessionID string
-	State           dbstate.DotfilesRefreshState
-	Reason          string
-	Detail          *string
-	Attempts        int32
-	CreatedAt       time.Time
-	UpdatedAt       time.Time
-}
-
 type SessionMessage struct {
 	ID        string
 	SessionID string
@@ -1088,7 +978,6 @@ type Task struct {
 	ProjectedAt         *time.Time
 	CreatedAt           time.Time
 	UpdatedAt           time.Time
-	MergeProposalID     *string
 	Model               *string
 	Effort              *string
 	HeldUntil           *time.Time
@@ -1393,7 +1282,6 @@ type Workspace struct {
 	IdleSuspendedAt    *time.Time
 	CreatedAt          time.Time
 	UpdatedAt          time.Time
-	ServiceCommand     []string
 }
 
 type WorkspaceOp struct {
@@ -1411,22 +1299,6 @@ type WorkspaceOp struct {
 	LastError      *string
 	QuietSince     *time.Time
 	CreatedAt      time.Time
-}
-
-type WorkspacePreparation struct {
-	ID             string
-	IdempotencyKey string
-	ActionID       string
-	State          string
-	SetupProfile   string
-	SetupDigest    string
-	Detail         string
-	Attempts       int32
-	NextAttemptAt  time.Time
-	LeaseOwner     *string
-	LeaseUntil     *time.Time
-	CreatedAt      time.Time
-	UpdatedAt      time.Time
 }
 
 type WorkspaceWriterClaim struct {

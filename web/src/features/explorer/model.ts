@@ -94,10 +94,9 @@ const byUpdatedDesc = (a: TaskView, b: TaskView) =>
  * Where a working task's pull request stands, from the facts the task already carries (no new
  * read). The agent's part is over in both; what is left is the review or the merge.
  *
- * - `review`: the pull request is open, CI passed on its head, and no merge has been proposed. It
- *   is waiting to be looked at.
- * - `landing`: a merge is under way (the merge service holds a proposal for it), or the pull
- *   request has merged and the task is settling.
+ * - `review`: the pull request is open and CI passed on its head. It is waiting to be looked at or
+ *   merged.
+ * - `landing`: the pull request has merged and the task is settling.
  *
  * CI that is failing, still running or not known for this head is neither: that task is still work
  * in progress. The server already reports CI as unknown when its last look is stale.
@@ -107,9 +106,7 @@ export type PrStage = 'review' | 'landing';
 export function prStage(view: TaskView): PrStage | null {
   const p = view.projection;
   if (p.pr_state === 'merged') return 'landing';
-  if (p.pr_state !== 'open') return null;
-  if (p.merge_proposal_id) return 'landing';
-  return p.ci_state === 'success' ? 'review' : null;
+  return p.pr_state === 'open' && p.ci_state === 'success' ? 'review' : null;
 }
 
 /**
@@ -150,10 +147,9 @@ const prLabel = (view: TaskView) =>
 
 /** The line under a task whose pull request is ready or landing: the pull request and where it stands. */
 function prStageDetail(view: TaskView, stage: PrStage): string {
-  if (stage === 'review') return `${prLabel(view)} · CI passing`;
-  return view.projection.pr_state === 'merged'
-    ? `${prLabel(view)} · merged, settling`
-    : `${prLabel(view)} · merging`;
+  return stage === 'review'
+    ? `${prLabel(view)} · CI passing`
+    : `${prLabel(view)} · merged, settling`;
 }
 
 /**

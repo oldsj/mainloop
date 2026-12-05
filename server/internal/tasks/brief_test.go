@@ -133,3 +133,6 @@ func TestStandingSupervisorActsOnItsWorkersPlans(t *testing.T) {
 		}
 	}
 }
+
+// kagent's Session carries no workspace, so a code task's brief tells the agent to set up its own
+// checkout, naming the repository and the branch.

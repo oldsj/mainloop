@@ -324,8 +324,8 @@ func (s *Service) Refresh(ctx context.Context, id string) (api.WorkspaceLifecycl
 }
 
 // Wake admits something that is about to talk to the workspace (a message for its session) and
-// records the use. kagent suspends an idle Session's Actor itself and wakes it on the next send,
-// workspace preparation or attach, so there is nothing to resume: this only refuses a workspace
+// records the use. kagent suspends an idle Session's Actor itself and wakes it on the next send
+// or attach, so there is nothing to resume: this only refuses a workspace
 // that is being deleted, with a *RejectedError.
 func (s *Service) Wake(ctx context.Context, workspaceID string) error {
 	if _, err := s.lookup(ctx, workspaceID); err != nil {
@@ -499,13 +499,6 @@ func (s *Service) create(ctx context.Context, body api.CreateWorkspaceRequest, r
 		if err != nil {
 			return nil, err
 		}
-		if p.insert.Environment != nil {
-			if err := q.InsertWorkspacePreparation(ctx, dbq.InsertWorkspacePreparationParams{
-				ID: p.id, IdempotencyKey: "workspace-preparation:" + requestID, ActionID: preparationActionID(requestID),
-			}); err != nil {
-				return nil, err
-			}
-		}
 		if op, err = s.insertOp(ctx, q, p.id, dbstate.OpCreate, nil); err != nil {
 			return nil, err
 		}
@@ -677,7 +670,7 @@ func (s *Service) plan(ctx context.Context, body api.CreateWorkspaceRequest) (pl
 	if err != nil {
 		return plan{}, err
 	}
-	// A workspace with an environment is prepared by kagent against one exact commit, so the base
+	// A workspace with an environment works from one exact commit, so the base
 	// is fixed to a full SHA now and every retry of this create reuses it.
 	if env != nil && !gitref.IsSHA(ref) {
 		if s.Refs == nil {
@@ -692,10 +685,6 @@ func (s *Service) plan(ctx context.Context, body api.CreateWorkspaceRequest) (pl
 		return plan{}, err
 	}
 	id := uuid.NewString()
-	service, err := serviceCommand(project.WorkspaceServiceCommand, s.Config.Preview.BaseURL, id, ports)
-	if err != nil {
-		return plan{}, &InvalidError{err.Error()}
-	}
 	return plan{
 		id: id, kind: kind, project: project, repoURL: project.HTMLURL, ref: ref, branch: branch,
 		insert: dbq.InsertWorkspaceParams{
@@ -703,7 +692,6 @@ func (s *Service) plan(ctx context.Context, body api.CreateWorkspaceRequest) (pl
 			Branch: branch, Depth: int32(depth), AgentKind: kind, AgentNamespace: agent.Namespace, AgentName: agent.Name,
 			Ports:              portJSON,
 			IdleTimeoutMinutes: int32(idle), Environment: env, RequestID: uuid.NewString(),
-			ServiceCommand: service,
 		},
 	}, nil
 }

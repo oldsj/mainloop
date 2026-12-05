@@ -187,38 +187,6 @@ func TestRepliesForAnotherSessionAreOutcomeUnknown(t *testing.T) {
 	}
 }
 
-func TestPrepareReceiptMustBelongToTheRequest(t *testing.T) {
-	c, srv, _ := setup(t)
-	created, err := c.CreateSession(ctx, &api.CreateSessionRequest{RequestId: "r"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	req := func() *api.PrepareSessionWorkspaceRequest {
-		return &api.PrepareSessionWorkspaceRequest{SessionId: created.GetId(), ActionId: "action-1"}
-	}
-	receipt, err := c.PrepareSessionWorkspace(ctx, req())
-	if err != nil || receipt.GetOriginal().GetActionId() != "action-1" || receipt.GetContextId() != created.GetId() {
-		t.Fatalf("honest reply: %v, %v", receipt, err)
-	}
-	cases := map[string]func(*api.WorkspacePreparationReceipt){
-		"other action":  func(r *api.WorkspacePreparationReceipt) { r.Original.ActionId = "action-2" },
-		"other session": func(r *api.WorkspacePreparationReceipt) { r.ContextId = "someone-else" },
-		"no original":   func(r *api.WorkspacePreparationReceipt) { r.Original = nil },
-	}
-	for name, tamper := range cases {
-		t.Run(name, func(t *testing.T) {
-			srv.TamperReceipt = tamper
-			_, err := c.PrepareSessionWorkspace(ctx, req())
-			mustBe[*kagent.OutcomeUnknown](t, err)
-		})
-	}
-	t.Run("no receipt", func(t *testing.T) {
-		srv.TamperReceipt = func(r *api.WorkspacePreparationReceipt) { r.Reset() }
-		_, err := c.PrepareSessionWorkspace(ctx, req())
-		mustBe[*kagent.OutcomeUnknown](t, err)
-	})
-}
-
 func TestGetAgentMustBeTheAgentAskedFor(t *testing.T) {
 	c, srv, _ := setup(t)
 	srv.AddAgent("kagent", "mainloop-main")
@@ -239,24 +207,16 @@ func TestGetAgentMustBeTheAgentAskedFor(t *testing.T) {
 func TestCreateEchoIgnoresFieldsTheClientDoesNotKnow(t *testing.T) {
 	c, srv, _ := setup(t)
 	srv.AddAgent("kagent", "a")
-	req := &api.CreateSessionRequest{
-		RequestId: "r", Agent: &api.ResourceReference{Namespace: "kagent", Name: "a"},
-		Workspace:              &api.Workspace{Repo: "https://example.test/o/r", Ref: "main", Branch: "b", Depth: 1},
-		DevelopmentEnvironment: &api.DevelopmentEnvironment{Image: "img", Platform: "linux/amd64", PolicyIdentity: "p"},
-	}
+	req := &api.CreateSessionRequest{RequestId: "r", Agent: &api.ResourceReference{Namespace: "kagent", Name: "a"}}
 	srv.TamperSession = func(_ string, s *api.Session) {
-		s.Workspace.ProtoReflect().SetUnknown([]byte{0xf8, 0x01, 0x01}) // field 31, varint 1
+		s.Agent.Ref.ProtoReflect().SetUnknown([]byte{0xf8, 0x01, 0x01}) // field 31, varint 1
 	}
 	if _, err := c.CreateSession(ctx, req); err != nil {
 		t.Fatalf("an unknown field in the echo was rejected: %v", err)
 	}
 	for name, tamper := range map[string]func(*api.Session){
-		"repo":     func(s *api.Session) { s.Workspace.Repo = "https://example.test/o/other" },
-		"depth":    func(s *api.Session) { s.Workspace.Depth = 2 },
-		"image":    func(s *api.Session) { s.DevelopmentEnvironment.Image = "other" },
-		"policy":   func(s *api.Session) { s.DevelopmentEnvironment.PolicyIdentity = "other" },
-		"agent":    func(s *api.Session) { s.Agent.Ref.Name = "other" },
-		"platform": func(s *api.Session) { s.DevelopmentEnvironment.Platform = "linux/arm64" },
+		"agent":     func(s *api.Session) { s.Agent.Ref.Name = "other" },
+		"namespace": func(s *api.Session) { s.Agent.Ref.Namespace = "other" },
 	} {
 		t.Run(name, func(t *testing.T) {
 			srv.TamperSession = func(_ string, s *api.Session) { tamper(s) }
@@ -267,14 +227,16 @@ func TestCreateEchoIgnoresFieldsTheClientDoesNotKnow(t *testing.T) {
 }
 
 func TestFakeRejectsARetriedRequestIDWithAnotherContract(t *testing.T) {
-	c, _, _ := setup(t)
-	mk := func(repo string) *api.CreateSessionRequest {
-		return &api.CreateSessionRequest{RequestId: "r", Workspace: &api.Workspace{Repo: repo}}
+	c, srv, _ := setup(t)
+	srv.AddAgent("kagent", "a")
+	srv.AddAgent("kagent", "b")
+	mk := func(name string) *api.CreateSessionRequest {
+		return &api.CreateSessionRequest{RequestId: "r", Agent: &api.ResourceReference{Namespace: "kagent", Name: name}}
 	}
-	if _, err := c.CreateSession(ctx, mk("https://example.test/a")); err != nil {
+	if _, err := c.CreateSession(ctx, mk("a")); err != nil {
 		t.Fatal(err)
 	}
-	_, err := c.CreateSession(ctx, mk("https://example.test/b"))
+	_, err := c.CreateSession(ctx, mk("b"))
 	se := asType[*kagent.SessionError](t, err)
 	if se.Code != connect.CodeAlreadyExists {
 		t.Fatalf("code %v", se.Code)

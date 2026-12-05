@@ -23,8 +23,8 @@ So Mainloop picks a size by picking an Agent, the same way an overflow slot alre
 `agent-overflow` Agent ([tasks](tasks.md#capacity)). It does not ask kagent for a size, and needs no
 kagent change. Each larger size is one more Agent per provider: the **same** `AgentTemplate` as the
 standard workspace Agent, paired with a Harness that sets more CPU and memory. Keeping the template
-the same keeps the merge-approval mapping working, because that mapping keys on the template name
-([merge policy](merge-policy.md)). Supervisors run on the standard workspace Agents too (`KAGENT_SUPERVISOR_*_AGENT`
+the same keeps every size on the same tools and instructions.
+Supervisors run on the standard workspace Agents too (`KAGENT_SUPERVISOR_*_AGENT`
 defaults to them), so changing the standard Harness changes supervisors as well; a larger size
 never does.
 

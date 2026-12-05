@@ -157,15 +157,9 @@ func serveAPI(ctx context.Context, cfg *config.Config, log *slog.Logger) error {
 	}
 	projectSvc := projects.NewService(cfg, pool, remote, attn.NeedsOwner, log)
 	var wsOpts []workspaces.Option
-	var sessOpts []sessions.ServiceOption
 	if gh != nil {
 		// A workspace kagent prepares starts from one exact commit, so its base ref is resolved here.
 		wsOpts = append(wsOpts, workspaces.WithRefs(gh))
-		// Agent dotfiles are read server-side through the App and pinned to each Session; agents
-		// get only the exported bundle, never access to the repository.
-		exports := newDotfilesExports(pool, gh, log)
-		wsOpts = append(wsOpts, workspaces.WithDotfiles(exports))
-		sessOpts = append(sessOpts, sessions.WithDotfiles(exports))
 	}
 	ledger := sessions.NewLedger(cfg, pool)
 	// Every path that deletes a kagent Session copies its finished turns first. The ingester learns
@@ -175,7 +169,7 @@ func serveAPI(ctx context.Context, cfg *config.Config, log *slog.Logger) error {
 	wsSvc := workspaces.New(cfg, pool, kcDel, reg, creds, ledger, projectSvc, log, wsOpts...)
 	healthSvc := health.NewService(cfg, pool, kc, log)
 	live := progress.New(hub)
-	svc := sessions.NewService(cfg, pool, kcDel, reg, creds, healthSvc, wsSvc, live, log, sessOpts...)
+	svc := sessions.NewService(cfg, pool, kcDel, reg, creds, healthSvc, wsSvc, live, log)
 	transcriptSvc.Agents = svc
 	hitlSvc := hitl.NewService(cfg, pool, hitl.FromClient(kc), svc, svc, svc, log)
 	schedSvc := schedules.NewService(cfg, pool, kc, reg, log)
@@ -193,7 +187,7 @@ func serveAPI(ctx context.Context, cfg *config.Config, log *slog.Logger) error {
 		taskOpts = append(taskOpts, tasks.WithObserver(tasks.GitHubObserver(&github.TaskObserver{App: gh})), tasks.WithBranches(gh))
 	}
 	taskSvc := tasks.NewService(cfg, pool, reg, log, taskOpts...)
-	prSvc, mergeSvc := newPullRequestServices(cfg, pool, gh, kc, log)
+	prSvc, _ := newPullRequestServices(pool, gh, log)
 	// The CI service serves the verification routes and runs the watch loop; watch_checks rows are
 	// written by the MCP process. Nil without a GitHub App.
 	ciSvc := newCIService(pool, gh)
@@ -209,7 +203,7 @@ func serveAPI(ctx context.Context, cfg *config.Config, log *slog.Logger) error {
 	handler, err := app.New(app.Deps{
 		Config: cfg, Log: log, DB: pool, Pool: pool, Hub: hub, Live: live,
 		Providers: reg, Projects: projectSvc, Tasks: taskSvc, Workspaces: wsSvc, Sessions: svc, Preview: previews, LiveRelay: liveRelay,
-		HITL: hitlSvc, Attention: attn, Health: healthSvc, Schedules: schedSvc, Merge: mergeSvc, Transcripts: transcriptSvc,
+		HITL: hitlSvc, Attention: attn, Health: healthSvc, Schedules: schedSvc, Transcripts: transcriptSvc,
 		Devloop: &devloop.LeaseService{Pool: pool}, DevloopTargets: &devloop.TargetService{Pool: pool}, CI: ciSvc,
 		Auth: authn,
 	}).Handler()
@@ -250,7 +244,6 @@ func serveAPI(ctx context.Context, cfg *config.Config, log *slog.Logger) error {
 	runner.AddSweep(svc.CancelSweep())
 	runner.AddSweep(svc.PromoteStrandedQueuedSweep())
 	runner.AddSweep(svc.RestartSweep())
-	runner.AddSweep(svc.DotfilesRefreshSweep())
 	runner.AddSweep(svc.StallSweep())
 	runner.AddSweep(svc.CheckpointSweep())
 	runner.AddSweep(svc.ForkSweep())
@@ -294,11 +287,6 @@ func serveAPI(ctx context.Context, cfg *config.Config, log *slog.Logger) error {
 	}
 	if prSvc != nil {
 		runner.Add(prSvc.Loop())
-		// Merges run only where the merge tools are on: nothing else creates a candidate.
-		if cfg.MergeToolsEnabled {
-			runner.Add(mergeSvc.Loop())
-			runner.AddSweep(mergeSvc.CompletionSweep())
-		}
 	}
 
 	g.Go(func() error { return notifier.Run(gctx) })

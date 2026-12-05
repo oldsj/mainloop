@@ -233,9 +233,8 @@ describe('liveWord', () => {
 });
 
 describe('workspaceStateWord', () => {
-  it('does not show sleep: suspended reads ready and resuming reads starting', () => {
+  it('does not show sleep: suspending reads ready and resuming reads starting', () => {
     expect(workspaceStateWord('running')).toBe('running');
-    expect(workspaceStateWord('suspended')).toBe('ready');
     expect(workspaceStateWord('suspending')).toBe('ready');
     expect(workspaceStateWord('resuming')).toBe('starting');
     expect(workspaceStateWord('failed')).toBe('failed');
@@ -264,9 +263,8 @@ describe('relativeTime', () => {
 
 describe('workspace helpers', () => {
   it('tones the observed state', () => {
-    // Up or asleep is at rest; in motion is working; a failure needs the owner.
+    // Up is at rest; in motion is working; a failure needs the owner.
     expect(workspaceTone('running')).toBe('muted');
-    expect(workspaceTone('suspended')).toBe('muted');
     expect(workspaceTone('suspending')).toBe('muted');
     expect(workspaceTone('resuming')).toBe('active');
     expect(workspaceTone('failed')).toBe('bad');

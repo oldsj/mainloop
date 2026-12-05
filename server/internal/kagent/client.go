@@ -23,14 +23,12 @@ import (
 // Procedure names, generated from the fork's own service definitions (see third_party/kagentproto).
 // Exported so kagenttest and its callers can key faults and request counts off the exact wire path.
 const (
-	ProcCreateSession           = apiconnect.SessionServiceCreateSessionProcedure
-	ProcPrepareSessionWorkspace = apiconnect.SessionServicePrepareSessionWorkspaceProcedure
-	ProcGetSession              = apiconnect.SessionServiceGetSessionProcedure
-	ProcListSessions            = apiconnect.SessionServiceListSessionsProcedure
-	ProcDeleteSession           = apiconnect.SessionServiceDeleteSessionProcedure
-	ProcRevertSession           = apiconnect.SessionServiceRevertSessionProcedure
-	ProcUpdateSessionDotfiles   = apiconnect.SessionServiceUpdateSessionDotfilesProcedure
-	ProcGetAgent                = apiconnect.AgentServiceGetAgentProcedure
+	ProcCreateSession = apiconnect.SessionServiceCreateSessionProcedure
+	ProcGetSession    = apiconnect.SessionServiceGetSessionProcedure
+	ProcListSessions  = apiconnect.SessionServiceListSessionsProcedure
+	ProcDeleteSession = apiconnect.SessionServiceDeleteSessionProcedure
+	ProcRevertSession = apiconnect.SessionServiceRevertSessionProcedure
+	ProcGetAgent      = apiconnect.AgentServiceGetAgentProcedure
 
 	ProcCreateScheduledRun         = apiconnect.ScheduledRunServiceCreateScheduledRunProcedure
 	ProcGetScheduledRun            = apiconnect.ScheduledRunServiceGetScheduledRunProcedure

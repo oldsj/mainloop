@@ -121,8 +121,10 @@ flowchart TB
 - The actor holds one `ml_` bearer, for MCP. kagent injects it by origin from a Secret Mainloop
   publishes; Mainloop stores only its hash. See [credentials](../specs/credentials.md).
 - Merges go through `merge_pull_request`, which applies the project's merge policy (`auto` or
-  `approval`). Under `approval` the agent calls `merge_pull_request_with_approval`, which is served
-  alone on `/mcp/merge-approval` and bound with `requireApproval: true`, so the owner approves it.
+  `approval`) and squash-merges only when the CI checks on the exact head SHA are green. Under
+  `approval` the agent calls `merge_pull_request_with_approval`, which is served alone on
+  `/mcp/merge-approval` and bound with `requireApproval: true`, so kagent shows the owner an
+  ordinary approval card; Mainloop relies on that card and keeps no consent record of its own.
   See [merge policy](../specs/merge-policy.md).
 - Egress is the package registries, Mainloop, and GitHub (`github.com` and `api.github.com`, with
   the injected token).

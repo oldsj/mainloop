@@ -12,7 +12,6 @@
 //     still held by final tasks or older attempts. Confirmation clears the stop's need. Its kind is
 //     always 'problem': it is Mainloop's own recovery work, not yet an owner decision, so it does
 //     not count toward Needs-you (see [Service.Snapshot]).
-//   - merge_proposal: one item per proposal awaiting approval, linked to its canonical HITL ask.
 //   - turn_stalled: one item per stalled turn (no task activity past its allowance) of the main
 //     thread or a standalone session, opened and resolved by [Service.SyncTasks] from the sessions
 //     ledger's stalled_at. A task-owned session is left to the task liveness sweep.
@@ -20,7 +19,7 @@
 //     opened, updated with the count and resolved by [Service.SyncTasks] from
 //     project_memory_entries. It is a low-priority decision: counted, listed last, never pushed.
 //   - owner_memory: one 'review' item per owner while owner memory proposals wait, or entries are
-//     due for review, lapsed or already in the dotfiles (docs/specs/owner-memory.md), opened,
+//     due for review or lapsed (docs/specs/owner-memory.md), opened,
 //     rewritten and resolved by [Service.SyncTasks] like project_memory. The same sweep first
 //     lapses the entries whose review window and grace have run out.
 //   - loop_no_progress: one owner_decision item per loop that stopped for no progress, on the task it
@@ -73,7 +72,6 @@ const (
 	SourceHITL              = "hitl_request"
 	SourceTaskDecision      = "task_decision"
 	SourceReconciliation    = "task_reconciliation"
-	SourceMerge             = "merge_proposal"
 	SourceStalledTurn       = "turn_stalled"
 	SourceQueue             = "queue"
 	SourceProjectMemory     = "project_memory"
@@ -144,8 +142,8 @@ func (s *Service) Sweep() reconcile.Sweep {
 	return reconcile.Sweep{Name: "attention", Every: every, Run: s.SyncTasks}
 }
 
-// SyncTasks opens items for owner decisions, reconciliation needs, merge proposals, stalled turns,
-// project memory proposals, loops stopped for no progress and unguarded default branches, and resolves the items whose need
+// SyncTasks opens items for owner decisions, reconciliation needs, stalled turns, project memory
+// proposals, loops stopped for no progress and unguarded default branches, and resolves the items whose need
 // has ended: a decision that cleared, a question of a finished task, an item of a finished or
 // archived session, an item whose task has finished or whose attempt was replaced, archived or
 // deleted, a project with no memory proposal left, a stopped loop's task that changed or finished.
@@ -176,7 +174,6 @@ func (s *Service) SyncTasks(ctx context.Context) error {
 		for _, step := range []func(context.Context, string) ([]string, error){
 			q.OpenTaskDecisionAttention, q.ResolveStaleTaskDecisions, q.ResolveQueueForFinishedTasks,
 			q.OpenTaskReconciliationAttention, q.ResolveTaskReconciliationAttention,
-			q.OpenMergeProposalAttention, q.ResolveMergeProposalAttention,
 			q.OpenStalledTurnAttention, q.ResolveStalledTurnAttention,
 			q.OpenProjectMemoryAttention, q.ResolveProjectMemoryAttention,
 			openOwnerMemory, resolveOwnerMemory,
@@ -412,17 +409,6 @@ func (s *Service) item(r dbq.AttentionItem) (api.AttentionItem, bool) {
 		out.Id = "ruleset:" + r.SourceID
 	case SourceOwnerMemory:
 		out.Id = "owner-memory:" + r.SourceID
-	case SourceMerge:
-		var detail struct {
-			RequestID string `json:"hitl_request_id"`
-		}
-		if json.Unmarshal(r.Detail, &detail) != nil || detail.RequestID == "" {
-			return out, false
-		}
-		out.Id = "merge:" + r.SourceID
-		item := r
-		item.SourceID = detail.RequestID
-		out.QueueItem = s.hitlQueueItem(item)
 	case SourceQueue:
 		out.Id, out.TaskId = "queue:"+r.SourceID, r.TaskID
 		qi, ok := s.queueItem(r)

@@ -1,13 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { memoryOrigin } from '@/features/projects/model';
 import { memoryEntry } from '@/features/projects/test/fixtures';
-import {
-  confirmedAge,
-  isDue,
-  ownerMemoryLists,
-  ownerMemoryOrigin,
-  shortCommit
-} from './ownerMemory';
+import { confirmedAge, isDue, ownerMemoryLists, ownerMemoryOrigin } from './ownerMemory';
 import { ownerEntry } from './test/ownerMemory';
 
 const NOW = Date.parse('2026-11-27T12:00:00Z');
@@ -54,10 +48,6 @@ describe('owner memory model', () => {
     expect(ownerMemoryOrigin(ownerEntry({ author: 'task' }), ago)).toBe(
       'Proposed by a task, 2d ago'
     );
-  });
-
-  it('shortens a commit', () => {
-    expect(shortCommit('0123456789abcdef')).toBe('0123456');
   });
 
   it('says a project entry moved from owner memory came from there', () => {

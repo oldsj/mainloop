@@ -16,7 +16,6 @@ import (
 	"github.com/oldsj/mainloop/server/internal/apierr"
 	"github.com/oldsj/mainloop/server/internal/db/dbq"
 	"github.com/oldsj/mainloop/server/internal/db/dbstate"
-	"github.com/oldsj/mainloop/server/internal/dotfiles"
 )
 
 // deliveriesShown is how many recent deliveries GET /main-thread lists.
@@ -366,18 +365,13 @@ func (a *SessionsAPI) native(ctx context.Context, q *dbq.Queries, row nativeBind
 	} else if !errors.Is(err, pgx.ErrNoRows) {
 		return nil, err
 	}
-	if pin, ok, err := dotfiles.Latest(ctx, q, row.SessionID); err != nil {
-		return nil, err
-	} else if ok {
-		n.Dotfiles = dotfilesView(pin)
-	}
 	restartable, err := a.Svc.isRestartable(ctx, row.SessionID)
 	if err != nil {
 		return nil, err
 	}
 	n.Restartable = &restartable
-	state, observation, note := a.sessionState(ctx, row)
-	n.SessionState, n.PreparationObservation = state, observation
+	state, note := a.sessionState(ctx, row)
+	n.SessionState = state
 	if unknown {
 		note = "delivery unknown: the last message was not replayed; new messages wait until this is settled, then check the reply and send again if needed"
 	} else if lastAttempted(deliveries) == string(dbstate.DeliveryUncertain) {
@@ -392,21 +386,6 @@ func (a *SessionsAPI) native(ctx context.Context, q *dbq.Queries, row nativeBind
 	return n, nil
 }
 
-// dotfilesView is the API shape of a session's dotfiles pin.
-func dotfilesView(p dotfiles.Pinned) *api.SessionDotfiles {
-	v := &api.SessionDotfiles{
-		Status: api.SessionDotfilesStatus(p.Status), Reason: p.Reason,
-		Repository: p.Repository, Ref: p.Ref, Path: p.Path,
-	}
-	if p.Commit != "" {
-		v.Commit = &p.Commit
-	}
-	if p.Digest != "" {
-		v.Digest = &p.Digest
-	}
-	return v
-}
-
 // lastAttempted is the state of the newest delivery that is not itself still queued, or "" when
 // every delivery shown is queued (nothing has been attempted yet).
 func lastAttempted(ds []api.NativeDeliveryInfo) string {
@@ -419,24 +398,19 @@ func lastAttempted(ds []api.NativeDeliveryInfo) string {
 }
 
 // sessionState reads the kagent session once, best effort: kagent being down must not take the
-// main thread view down with it. The state and the preparation observation both come from that one
-// GetSession reply; a reply whose runtime fields cannot be projected counts as unavailable.
-func (a *SessionsAPI) sessionState(ctx context.Context, row nativeBinding) (state *string, observation *api.NativePreparationObservation, note string) {
+// main thread view down with it.
+func (a *SessionsAPI) sessionState(ctx context.Context, row nativeBinding) (state *string, note string) {
 	if a.Svc.Kagent == nil || row.KagentSessionID == nil || *row.KagentSessionID == "" {
-		return nil, nil, ""
+		return nil, ""
 	}
 	ctx, cancel := context.WithTimeout(ctx, sessionStateTimeout)
 	defer cancel()
 	sess, err := a.Svc.Kagent.ObserveSession(ctx, *row.KagentSessionID)
 	if err != nil {
-		return nil, nil, "kagent session unavailable: " + safeDetail(err.Error())
-	}
-	observation, err = projectPreparation(sess)
-	if err != nil {
-		return nil, nil, "kagent session unavailable: " + err.Error()
+		return nil, "kagent session unavailable: " + safeDetail(err.Error())
 	}
 	s := strings.ToLower(strings.TrimPrefix(sess.GetState().String(), "RUNTIME_STATE_"))
-	return &s, observation, ""
+	return &s, ""
 }
 
 // toSession is the wire shape of a session row. needsOwner is the session's needs_owner: whether it
@@ -785,66 +759,6 @@ func (a *SessionsAPI) RestartSession(ctx context.Context, r api.RestartSessionRe
 	return api.RestartSession200JSONResponse(api.SessionRestartResponse{
 		Status: api.SessionRestartResponseStatus(res.Outcome), FailedMessageIds: failed,
 	}), nil
-}
-
-// GetSessionDotfiles implements api.StrictServerInterface.
-func (a *SessionsAPI) GetSessionDotfiles(ctx context.Context, r api.GetSessionDotfilesRequestObject) (api.GetSessionDotfilesResponseObject, error) {
-	info, err := a.Svc.SessionDotfiles(ctx, r.SessionId)
-	switch {
-	case errors.Is(err, ErrNotFound):
-		return nil, apierr.NotFound("Session not found")
-	case err != nil:
-		return nil, err
-	}
-	out := api.SessionDotfilesInfo{Behind: info.Behind, Refreshable: info.Refreshable}
-	if info.Current != nil {
-		out.Current = dotfilesView(*info.Current)
-	}
-	if h := info.Source; h != nil {
-		out.Source = &api.DotfilesHead{Repository: h.Repository, Ref: h.Ref, Path: h.Path, Reason: h.Reason}
-		if h.Commit != "" {
-			out.Source.Commit = &h.Commit
-		}
-	}
-	if info.Refresh != nil {
-		v := refreshView(*info.Refresh)
-		out.Refresh = &v
-	}
-	return api.GetSessionDotfiles200JSONResponse(out), nil
-}
-
-// RefreshSessionDotfiles implements api.StrictServerInterface.
-func (a *SessionsAPI) RefreshSessionDotfiles(ctx context.Context, r api.RefreshSessionDotfilesRequestObject) (api.RefreshSessionDotfilesResponseObject, error) {
-	if r.Body == nil {
-		return nil, apierr.Invalid("the body is required")
-	}
-	res, err := a.Svc.RefreshDotfiles(ctx, r.SessionId, r.Body.RequestId.String())
-	var kerr *KagentError
-	switch {
-	case errors.Is(err, ErrNotFound):
-		return nil, apierr.NotFound("Session not found")
-	case errors.Is(err, ErrConflict):
-		return nil, conflictResponse(err)
-	case errors.Is(err, ErrInvalid):
-		return nil, apierr.Invalid(reason(err, ErrInvalid))
-	case errors.As(err, &kerr):
-		return nil, apierr.BadGateway("Could not refresh the session's dotfiles: " + safeDetail(kerr.Err.Error()))
-	case err != nil:
-		return nil, err
-	}
-	return api.RefreshSessionDotfiles200JSONResponse(refreshView(res)), nil
-}
-
-// refreshView is the API shape of a dotfiles refresh.
-func refreshView(r DotfilesRefresh) api.SessionDotfilesRefresh {
-	v := api.SessionDotfilesRefresh{
-		Id: r.ID, State: api.SessionDotfilesRefreshState(r.State), Reason: api.SessionDotfilesRefreshReason(r.Reason),
-		CreatedAt: r.CreatedAt,
-	}
-	if r.Dotfiles != nil {
-		v.Dotfiles = dotfilesView(*r.Dotfiles)
-	}
-	return v
 }
 
 // CancelSession implements api.StrictServerInterface.

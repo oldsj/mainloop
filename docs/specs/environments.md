@@ -343,8 +343,8 @@ is also supported. A version stores evidence for one platform; a missing platfor
 revoked grant, missing default, pending version or stale validation policy rejects creation before kagent is called.
 
 The workspace stores the environment and version ids, platform image digest reference,
-platform, and policy identity (`version_id:validator_version`). CreateSession sends this
-selection as `development_environment`. Replacement and uncertain-create recovery reuse
+platform, and policy identity (`version_id:validator_version`). CreateSession does not
+send it: kagent's Session carries no development environment. Replacement and uncertain-create recovery reuse
 that stored selection. Recovery retries the persisted request id; a replacement uses a fresh
 request id. Default changes and CLI/runtime updates never change the recorded environment. kagent's reported development environment and runtime composition
 are stored separately when present. The workspace view displays the short resolved digest.

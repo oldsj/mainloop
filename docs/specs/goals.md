@@ -36,12 +36,12 @@ Fields recorded at creation:
   child delegation outside this list is refused before admission, the same shape as today's
   `child_capacity` / `global_capacity` refusals. `allowed_paths`, optional path globs per project,
   describing where the goal expects to touch. Mainloop has no general per-task, per-path write
-  restriction today — only the project-level protected-path policy in
-  [merge-policy](merge-policy.md) — so `allowed_paths` is advisory, carried in every child's brief,
+  restriction today, and [merge-policy](merge-policy.md) has no path rules either,
+  so `allowed_paths` is advisory, carried in every child's brief,
   until a scoped workspace write boundary exists (see "Open questions").
 - **Reserved owner decisions.** A list of decision categories the supervisor must not decide on its
-  own and must instead raise as an owner decision. Merging a protected path, or any PR under a
-  project with `approval` merge policy, is already mechanically reserved by
+  own and must instead raise as an owner decision. Merging any PR under a
+  project with `approval` merge policy is already mechanically reserved by
   [merge-policy](merge-policy.md) regardless of what a goal names here. Any other category (for
   example, "spend above $X", "touch another team's service") is carried as brief text the supervisor
   is asked to honor; Mainloop cannot yet detect a free-text reserved decision mechanically (see
@@ -113,8 +113,8 @@ a single coding task ("A provider report or finished turn cannot prove coding-ta
 extends it to the goal as a whole: a `completed` report from the goal supervisor is not evidence of
 anything by itself.
 
-- **A merged pull request.** A named child task's projection shows `merge_state: merged` with a
-  `merge_proposal_id`, the same verified completion gate [tasks](tasks.md)'s `task-complete` sweep
+- **A merged pull request.** A named child task's projection shows `merge_state: merged` at the
+  head it published, the same verified completion gate [tasks](tasks.md)'s `task-complete` sweep
   already enforces for one task.
 - **A passing check.** A named child task's CI projection reads `success` at the current head,
   under the same freshness rule already enforced for task reads: the CI head must equal the PR head,
@@ -144,7 +144,7 @@ A goal stops and raises an attention item in three cases, and the mechanism diff
   the goal task (`blocked`, a goal-specific reason such as `goal_limit`) and opens an attention item
   directly, the same way the existing liveness and stop-resolver sweeps already open a
   `task_reconciliation` item with no agent report involved (see [inbox](inbox.md), "Reconciliation
-  and merge attention"). Because a limit hit has no further automatic recovery to attempt, this item
+  attention"). Because a limit hit has no further automatic recovery to attempt, this item
   is a real decision (`owner_decision` kind), not the `problem` kind those sweeps use today — unlike
   a stalled or lost session, there is nothing left to retry before asking.
 - **Repairs stop converging.** The same guardrail check as above, triggered when a child's repair
@@ -154,8 +154,8 @@ A goal stops and raises an attention item in three cases, and the mechanism diff
   brief and raises it the existing way every supervisor already does: `report(outcome=blocked,
 owner_action=...)`, which [tasks](tasks.md) already turns into the task's `owner_decision` and an
   attention item. Mainloop does not detect a free-text reserved category on its own; it relies on the
-  supervisor's own judgment except where [merge-policy](merge-policy.md)'s protected-path and
-  approval-policy checks already enforce a reservation mechanically.
+  supervisor's own judgment except where [merge-policy](merge-policy.md)'s
+  approval policy already enforces a reservation mechanically.
 
 In every case the owner sees the same kind of card the rest of Mainloop already uses for a real
 decision — nothing about a goal's stop-and-ask needs a new attention surface, only a new reason code
@@ -216,7 +216,7 @@ green" works without the owner polling it. Concretely:
    message to the task's supervisor: "CI is green on `<task link>`'s PR; current state: `<PR/CI
 summary>`."
 3. The supervisor, already holding merge authority for its own child, calls the existing
-   `merge_pull_request` (or, on the approval route, waits for the owner's existing approval card)
+   `merge_pull_request` (or, under the `approval` policy, `merge_pull_request_with_approval`, which waits on the owner's kagent approval card)
    without the owner having to notice CI turned green first.
 
 This depends on, and builds nothing new beyond:

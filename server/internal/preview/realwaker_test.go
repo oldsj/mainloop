@@ -97,8 +97,8 @@ func TestPreviewOfASleepingWorkspaceTunnelsToItsActor(t *testing.T) {
 		t.Fatal(err)
 	}
 	fake.Sleep(ksid)
-	if w, err := svc.Get(context.Background(), id); err != nil || w.ObservedState != api.WorkspaceObservedStateSuspended {
-		t.Fatalf("a sleeping workspace shows as %+v %v", w.ObservedState, err)
+	if w, err := svc.Get(context.Background(), id); err != nil || w.ObservedState != api.WorkspaceObservedStateRunning {
+		t.Fatalf("a sleeping workspace shows as %+v %v, want running: it wakes on use", w.ObservedState, err)
 	}
 
 	rec := e.do("GET", host, "/", nil, nil)

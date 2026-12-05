@@ -7,7 +7,7 @@ import { createSseApplier } from '@/api/invalidation';
 import { workspaceFixture } from '@/test/fixtures';
 import { attempt, view } from '@/test/fixtures/tasks';
 import { server } from '@/test/msw/server';
-import { ASLEEP, UNCONFIRMED, UNREADABLE, UNREADABLE_ACTION } from './model';
+import { UNCONFIRMED, UNREADABLE, UNREADABLE_ACTION } from './model';
 import {
   portsRead,
   problem,
@@ -101,7 +101,7 @@ describe('workspace page', () => {
     expect(button('Refresh status')).toBeInTheDocument();
   });
 
-  it.each(['running', 'suspended', 'resuming', 'failed'] as const)(
+  it.each(['running', 'resuming', 'failed'] as const)(
     'offers Refresh and Delete, and no Suspend or Resume button, while %s',
     async (observed_state) => {
       server.use(...serveWorkspace(workspaceFixture({ observed_state })));
@@ -113,16 +113,6 @@ describe('workspace page', () => {
       expect(screen.queryByRole('button', { name: /resum/i })).not.toBeInTheDocument();
     }
   );
-
-  it('says a suspended workspace is asleep and wakes on use', async () => {
-    server.use(...serveWorkspace(workspaceFixture({ observed_state: 'suspended' })));
-    renderWorkspace('/workspaces/w1');
-    await heading();
-    expect(screen.getByText('suspended', { selector: 'span' })).toBeInTheDocument();
-    expect(lifecycle().getByRole('status')).toHaveTextContent(
-      'Asleep. It wakes when you send a message or open a preview.'
-    );
-  });
 
   it('sends one refresh request for a double press', async () => {
     let refreshes = 0;
@@ -517,23 +507,6 @@ describe('workspace page', () => {
     expect(await screen.findByText('Sessions list')).toBeInTheDocument();
     expect(queryClient.getQueryData(keys.workspace('w1'))).toBeUndefined();
     expect(queryClient.getQueryData(keys.workspacePorts('w1'))).toBeUndefined();
-  });
-
-  it('settles a suspending workspace when a live update says it is suspended', async () => {
-    server.use(...serveWorkspace(workspaceFixture({ observed_state: 'suspending' })));
-    const { queryClient } = renderWorkspace('/workspaces/w1');
-    await heading();
-    expect(lifecycle().getByRole('status')).toHaveTextContent(/Changing state/);
-
-    // The same path the app's event stream takes: the applier writes the upsert into the cache.
-    createSseApplier(queryClient)({
-      event: 'workspace:updated',
-      data: JSON.stringify({ workspace: workspaceFixture({ observed_state: 'suspended' }) })
-    });
-
-    await waitFor(() => expect(lifecycle().getByRole('status')).toHaveTextContent(ASLEEP));
-    expect(screen.getByText('suspended', { selector: 'span' })).toBeInTheDocument();
-    expect(screen.queryByText(/Changing state/)).not.toBeInTheDocument();
   });
 
   it('settles a resuming workspace when a live update says it is running', async () => {

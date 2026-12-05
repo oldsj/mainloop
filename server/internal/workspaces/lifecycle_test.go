@@ -47,10 +47,18 @@ func TestCreateBindsOneSessionAndPublishes(t *testing.T) {
 		t.Fatalf("sessions: %d", len(ss))
 	}
 	row := h.row(w.WorkspaceId)
-	got := ss[0].GetWorkspace()
-	if got.GetRepo() != "https://github.com/oldsj/mainloop" || got.GetRef() != row.Ref ||
-		!strings.HasPrefix(got.GetBranch(), "mainloop/") || got.GetBranch() != row.Branch {
-		t.Fatalf("workspace sent to kagent: %v (row %+v)", got, row)
+	// kagent gets no workspace: the agent clones the repository and checks out its branch itself.
+	reqs := h.fake.CreateRequests()
+	if len(reqs) == 0 {
+		t.Fatal("no create request")
+	}
+	for _, r := range reqs {
+		if r.GetWorkspace() != nil || r.GetDevelopmentEnvironment() != nil {
+			t.Fatalf("create request carries a workspace: %v", r)
+		}
+	}
+	if row.RepoURL != "https://github.com/oldsj/mainloop" || !strings.HasPrefix(row.Branch, "mainloop/") {
+		t.Fatalf("row %+v", row)
 	}
 	if row.KagentSessionID == nil || *row.KagentSessionID != ss[0].GetId() {
 		t.Fatalf("binding %v, kagent %s", row.KagentSessionID, ss[0].GetId())
@@ -346,13 +354,8 @@ func TestStateMapping(t *testing.T) {
 		state, op string
 		want      api.WorkspaceObservedState
 		detail    bool
-		awake     bool
-		asleep    bool
 	}{
-		{state: "RUNTIME_STATE_READY", op: "RUNTIME_OPERATION_NONE", want: api.WorkspaceObservedStateRunning, awake: true},
-		// Asleep: READY with an association that is not current.
-		{state: "RUNTIME_STATE_READY", op: "RUNTIME_OPERATION_NONE", want: api.WorkspaceObservedStateSuspended, asleep: true},
-		// No association: kagent did not say, and the Session runs on use.
+		// READY runs: kagent wakes a parked Actor on use.
 		{state: "RUNTIME_STATE_READY", op: "RUNTIME_OPERATION_NONE", want: api.WorkspaceObservedStateRunning},
 		// kagent's own lifecycle work is brief: the workspace is on its way to running.
 		{state: "RUNTIME_STATE_READY", op: "RUNTIME_OPERATION_RESUME", want: api.WorkspaceObservedStateResuming},
@@ -367,12 +370,6 @@ func TestStateMapping(t *testing.T) {
 	}
 	for _, c := range cases {
 		sess := &kagentapi.Session{State: kagentapi.RuntimeState(S[c.state]), Operation: kagentapi.RuntimeOperation(O[c.op])}
-		if c.asleep {
-			sess.RuntimeAssociation = &kagentapi.RuntimeAssociation{CurrentActive: false}
-		}
-		if c.awake {
-			sess.RuntimeAssociation = &kagentapi.RuntimeAssociation{CurrentActive: true}
-		}
 		got, detail := stateOf(sess)
 		if got != c.want || (detail != nil) != c.detail {
 			t.Errorf("%s/%s: %s %v", c.state, c.op, got, detail)

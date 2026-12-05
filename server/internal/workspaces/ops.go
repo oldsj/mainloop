@@ -14,7 +14,6 @@ import (
 	"github.com/oldsj/mainloop/server/internal/api"
 	"github.com/oldsj/mainloop/server/internal/db/dbq"
 	"github.com/oldsj/mainloop/server/internal/db/dbstate"
-	"github.com/oldsj/mainloop/server/internal/dotfiles"
 	"github.com/oldsj/mainloop/server/internal/events"
 	"github.com/oldsj/mainloop/server/internal/kagent"
 	"github.com/oldsj/mainloop/server/internal/reconcile"
@@ -44,7 +43,6 @@ func (s *Service) Loop() reconcile.Loop {
 // Register adds the lifecycle loop and the periodic sweeps to the runner.
 func (s *Service) Register(r *reconcile.Runner) {
 	r.Add(s.Loop())
-	r.Add(s.preparationLoop())
 	for _, sw := range s.sweeps() {
 		r.AddSweep(sw)
 	}
@@ -347,21 +345,13 @@ func notFoundErr(err error) bool {
 }
 
 // createRequest is the one request every attempt sends: the agent was resolved and stored when the
-// workspace was created, so later config changes cannot make a replay a different request.
+// workspace was created, so later config changes cannot make a replay a different request. It names
+// no repository: the agent clones it and checks out its branch on its first turn, as its brief says.
 func (w wsRow) createRequest() *kagentapi.CreateSessionRequest {
-	req := &kagentapi.CreateSessionRequest{
+	return &kagentapi.CreateSessionRequest{
 		Agent:     &kagentapi.ResourceReference{Namespace: w.AgentNamespace, Name: w.AgentName},
 		RequestId: w.RequestID,
-		Workspace: &kagentapi.Workspace{
-			Repo: w.RepoURL, Ref: w.Ref, Branch: w.Branch, Depth: w.Depth, ServiceCommand: w.ServiceCommand,
-		},
 	}
-	if e := w.environment(); e != nil {
-		req.DevelopmentEnvironment = &kagentapi.DevelopmentEnvironment{
-			Image: e.Image, Platform: e.Platform, PolicyIdentity: e.PolicyIdentity,
-		}
-	}
-	return req
 }
 
 func (s *Service) doCreate(ctx context.Context, w wsRow) result {
@@ -376,19 +366,6 @@ func (s *Service) doCreate(ctx context.Context, w wsRow) result {
 		return result{err: err}
 	}
 	req.Credentials = creds
-	mcpOrigin := ""
-	if len(creds) > 0 {
-		mcpOrigin = s.Config.MCPOrigin()
-	}
-	// The dotfiles are pinned to the workspace's request before it is sent, so a retry sends the
-	// same ones.
-	if s.Dotfiles != nil {
-		p, err := s.Dotfiles.Pin(ctx, w.ID, w.RequestID, mcpOrigin)
-		if err != nil {
-			return result{err: err}
-		}
-		req.Dotfiles = p.Request()
-	}
 	sess, err := s.Kagent.CreateSession(ctx, req)
 	if err != nil {
 		return result{err: err}
@@ -450,9 +427,6 @@ func (s *Service) doDelete(ctx context.Context, w wsRow) result {
 			return result{err: &transient{err}}
 		}
 		req.Credentials = s.Credentials.ReplayCredentials(w.ID, s.Config.MCPOrigin(), b.Role, b.MCPGrantKind)
-		if req.Dotfiles, err = dotfiles.Sent(ctx, q, w.RequestID); err != nil {
-			return result{err: &transient{err}}
-		}
 		sess, err := s.Kagent.CreateSession(ctx, req)
 		if replayFoundNoSession(err) {
 			// No Session holds the request id, or the orphan sweep reclaims it if a kagent-side

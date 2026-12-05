@@ -76,15 +76,6 @@ func TestProdShapedEnvironment(t *testing.T) {
 	if codex.Enabled {
 		t.Error("enabled:false must be kept")
 	}
-	if len(cfg.MergeConfigurations) != 2 {
-		t.Fatalf("merge configurations = %+v", cfg.MergeConfigurations)
-	}
-	if got := cfg.MergeConfigurations[0].PublicName(); got != "mcp__mainloop-merge-approval__merge_pull_request_with_approval" {
-		t.Errorf("claude public name = %q", got)
-	}
-	if got := cfg.MergeConfigurations[1].PublicName(); got != "mainloop-merge-approval.merge_pull_request_with_approval" {
-		t.Errorf("codex public name = %q", got)
-	}
 	if cfg.GitToken.SecretName != "mainloop-github-token" || cfg.GitToken.Namespace != "kagent" || cfg.GitToken.Key != "token" {
 		t.Errorf("git token = %+v, want the defaults", cfg.GitToken)
 	}
@@ -129,7 +120,7 @@ func TestDefaults(t *testing.T) {
 	if cfg.Events.RetentionHours != 24 || cfg.Events.SubscriberBuffer != 64 || cfg.Events.PollInterval.Duration() != 5*time.Second {
 		t.Errorf("events defaults: %+v", cfg.Events)
 	}
-	if cfg.MergeToolsEnabled || cfg.MergeConfigurations != nil || cfg.Kagent.ProviderProfiles != nil {
+	if cfg.MergeToolsEnabled || cfg.Kagent.ProviderProfiles != nil {
 		t.Error("merge and provider defaults must be empty")
 	}
 	if cfg.IsDev() {
@@ -173,7 +164,6 @@ func keys(m map[string]string) []string {
 
 func TestInvalidValues(t *testing.T) {
 	base := func(k, v string) map[string]string { return map[string]string{"AGENT_TOKEN_KEY": "k", k: v} }
-	merge := fixture(t, "merge_configurations.json")
 	profiles := fixture(t, "provider_profiles.json")
 	tests := []struct {
 		name string
@@ -229,14 +219,6 @@ func TestInvalidValues(t *testing.T) {
 		{"reserved alias", base("PROVIDER_PROFILES", `[`+profileJSON("a", "claude", `"codex"`)+`]`), "reserved"},
 		{"reserved id redirected", base("PROVIDER_PROFILES", `[`+profileJSON("codex", "claude", "")+`]`), "must not change"},
 		{"proved without evidence", base("PROVIDER_PROFILES", strings.Replace(profiles, `"state": "unknown"`, `"state": "proved"`, 1)), "scoped evidence"},
-		{"merge not an array", base("MAINLOOP_MERGE_CONFIGURATIONS", `{}`), "MAINLOOP_MERGE_CONFIGURATIONS"},
-		{"merge legacy shape", base("MAINLOOP_MERGE_CONFIGURATIONS", fixture(t, "merge_configurations_legacy.json")), "legacy per-session"},
-		{"merge unknown field", base("MAINLOOP_MERGE_CONFIGURATIONS", strings.Replace(merge, `"tool"`, `"extra": 1, "tool"`, 1)), "invalid template mapping"},
-		{"merge approval off", base("MAINLOOP_MERGE_CONFIGURATIONS", strings.Replace(merge, `"require_approval": true`, `"require_approval": false`, 1)), "require_approval"},
-		{"merge other tool", base("MAINLOOP_MERGE_CONFIGURATIONS", strings.Replace(merge, `"merge_pull_request_with_approval"`, `"delete_repo"`, 1)), "tool must be"},
-		{"merge other provider", base("MAINLOOP_MERGE_CONFIGURATIONS", strings.Replace(merge, `"provider": "claude"`, `"provider": "gemini"`, 1)), "provider"},
-		{"merge too many", base("MAINLOOP_MERGE_CONFIGURATIONS", "["+strings.Repeat(`{},`, 100)+`{}]`), "exceeds 100"},
-		{"merge too large", base("MAINLOOP_MERGE_CONFIGURATIONS", "["+strings.Repeat(" ", MaxMergeConfigurationBytes)+"]"), "128 KiB"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -256,11 +238,11 @@ func profileJSON(id, provider, aliases string) string {
 }
 
 func TestEmptyJSONValuesUseDefaults(t *testing.T) {
-	cfg, err := Parse(map[string]string{"AGENT_TOKEN_KEY": "k", "PROVIDER_PROFILES": "", "MAINLOOP_MERGE_CONFIGURATIONS": "  "})
+	cfg, err := Parse(map[string]string{"AGENT_TOKEN_KEY": "k", "PROVIDER_PROFILES": ""})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cfg.Kagent.ProviderProfiles != nil || cfg.MergeConfigurations != nil {
+	if cfg.Kagent.ProviderProfiles != nil {
 		t.Error("blank JSON values must mean empty")
 	}
 }
@@ -293,7 +275,7 @@ func TestSecretsNeverPrint(t *testing.T) {
 
 func TestParseErrorsNeverQuoteSecretBearingJSON(t *testing.T) {
 	const marker = "super-secret-marker"
-	for _, name := range []string{"PROVIDER_PROFILES", "MAINLOOP_MERGE_CONFIGURATIONS"} {
+	for _, name := range []string{"PROVIDER_PROFILES"} {
 		for _, value := range []string{
 			`[{"id":"` + marker + `","bogus":"` + marker + `"}]`,
 			`[{"id":"` + marker + `"`,
@@ -480,7 +462,6 @@ func TestGatesAreOnlyForTheExactValueTrue(t *testing.T) {
 		"MAINLOOP_OWNER_POLICY_WRITES_ENABLED": func(c *Config) bool { return bool(c.OwnerPolicyWritesEnabled) },
 		"MAINLOOP_OWNER_HITL_WRITES_ENABLED":   func(c *Config) bool { return bool(c.OwnerHITLWritesEnabled) },
 		"MAINLOOP_MERGE_TOOLS_ENABLED":         func(c *Config) bool { return bool(c.MergeToolsEnabled) },
-		"MAINLOOP_MERGE_PROTECTED_AUTO":        func(c *Config) bool { return bool(c.MergeProtectedAuto) },
 	}
 	for name, on := range gates {
 		for value, want := range map[string]bool{

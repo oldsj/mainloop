@@ -13,7 +13,7 @@ ordinary reconciliation do not imply owner attention. An empty inbox says **Noth
 status bar, the phone's bottom bar and the Inbox's own Needs you tab), and it is the number of rows the Inbox's Needs you view lists. It counts the owner
 actions `GET /attention` lists, plus each task that needs a decision and that no listed item names:
 a task that failed in the last seven days and can still be retried, reassigned or cancelled, a
-blocked task, or a task whose pull request waits on the owner: one that is open with CI passed and no merge proposed, or one that was closed without merging when nobody above the task can decide it (nothing can merge it, so the task could only wait for ever; the server lists it as an attention item, below, and its page offers Cancel task and a follow-up asking the agent for a new pull request). A failed task that asks the owner
+blocked task, or a task whose pull request waits on the owner: one that is open with CI passed and not yet merged, or one that was closed without merging when nobody above the task can decide it (nothing can merge it, so the task could only wait for ever; the server lists it as an attention item, below, and its page offers Cancel task and a follow-up asking the agent for a new pull request). A failed task that asks the owner
 nothing stops counting seven days after it last changed (the reach of Finished recently): retry
 stays available on a failed task for good, so without an end a failure nobody retried would need
 the owner for ever. It stays on its project's page and its own, where it can still be retried. Those tasks follow the listed items in the Inbox, newest first,
@@ -61,7 +61,7 @@ the panel being mounted when a request arrives. Polling and SSE refresh the same
 Tool calls show exact names, native call IDs and arguments. Each call needs an explicit decision;
 a complete batch is submitted together. Questions require all answers and respect single/multiple
 choices or free text. Malformed/unsupported requests show no actionable controls. Agent notes
-and unknown fields are inspectable, escaped text, never merge evidence.
+and unknown fields are inspectable, escaped text, never evidence.
 
 Writes default off. Disabled writes, stale observations, unavailable requests, selected alias
 routes and decision delivery uncertainty each have visible states. One browser shares the
@@ -106,17 +106,13 @@ A delegated leaf's pending input links to the existing canonical HITL inbox card
 and root task roll up that same card ID as presentation only. Duplicate observations create
 no additional owner card or task attention event. The existing native leaf identity,
 continuation destination and immutable receipt retain ownership; a parent link is not a
-response route and cannot grant merge consent.
+response route.
 
 The observer refreshes task links after committing its HITL observation, releasing receipt
 locks before taking task-tree locks. Leaf/root projection updates then commit together.
 Already-recorded leaf receipts and superseded input are excluded from pending task attention.
-An unanswered native merge retry remains task attention even when its proposal is stale,
-expired or blocked: the task stays Waiting for approval and the shared HITL card explains its
-staleness. Changed-head observation clears the old merge proposal but preserves native input
-links. Terminal merge evaluation recovers unanswered native links dropped by an older cache.
 Response submission refreshes each unique canonical leaf binding after the durable receipt
-commits and leaf/merge decision locks are released. Same-action replay refreshes those links
+commits and leaf decision locks are released. Same-action replay refreshes those links
 without recording another decision or sending another native response. Attention failure or
 timeout preserves the existing receipt and continuation path.
 
@@ -150,7 +146,7 @@ History before `e776537` describes the retired Python backend. Where other text 
 - **Not built:** the notification toast. The plan drops it (production never creates notification rows, and the inbox covers attention), but F4's result assigned it to F5. The supervisor needs to settle this.
 - **Not built:** the retired SvelteKit app's `?inbox=<id>` parameter. The deep link is `/inbox?item=<id>`.
 - **Not built:** skeleton loading, and the **Last checked** and offline timestamps. Loading shows a status line. A failed refresh keeps the rows already shown.
-- **Not proven:** the 390 px layout of the request card and merge SHAs, which the vitest tests do not measure. The Playwright journeys for inbox (the answer view, Needs you, Activity, dismiss at phone width), deferred to F9 (`web/e2e/**`). Also not proven: live SSE delivery, poll timing in a real browser, and any run against the Go server.
+- **Not proven:** the 390 px layout of the request card, which the vitest tests do not measure. The Playwright journeys for inbox (the answer view, Needs you, Activity, dismiss at phone width), deferred to F9 (`web/e2e/**`). Also not proven: live SSE delivery, poll timing in a real browser, and any run against the Go server.
 
 ## Go HITL observer and response dispatch
 
@@ -241,7 +237,6 @@ Not built:
   HITL extension metadata and the `A2A-Extensions` header) is tested only against the in-process
   fake.
 - Answering nested delegated requests (shown, not answerable) and task-tree attention links.
-  Merge details are served by the Go merge slice; the Go card context is described below.
 
 ## Go attention, activity and queue (G9b)
 
@@ -298,7 +293,7 @@ PostgreSQL. Nothing here has run against a live cluster.
 - **Not built.** `403` (there is one owner), queue expiry, FYI notification rows, and delivery of
   an answer to the main thread.
 
-## Reconciliation and merge attention (A1)
+## Reconciliation attention (A1)
 
 Implemented in the Go server with scratch PostgreSQL and fake-runtime tests; no deployed proof.
 
@@ -319,24 +314,9 @@ Implemented in the Go server with scratch PostgreSQL and fake-runtime tests; no 
   to need attention. The item resolves when both conditions clear (or the task finishes), and
   reopens under the same identity if the need recurs. It links to task evidence and grants no new
   task action.
-- The HITL observer binds merge calls to the runtime's named template and configured provider/tool,
-  then stores their owner/session/project-scoped proposal associations. The attention sweep opens
-  one `merge_proposal` item per approval-route proposal (`merge:<proposal id>`, reason
-  `merge_approval`), linked to its canonical HITL request. The card remains a structured HITL
-  response, not an ordinary queue answer. While a proposal item is open, it suppresses the generic
-  native inbox duplicate for the entire request. Once the last proposal item resolves, the generic
-  item reappears for any still-unanswered native input, including pure merge requests and mixed
-  batches. Only the native request's own response and finality rules can close that remaining need.
-- Recording approval or refusal resolves proposal attention, as do supersession, expiry, a passed
-  deadline, a request becoming unavailable, or the candidate leaving `prepared`. A response rejected
-  by transport can reopen attention while the same proposal still waits. Final or archived sessions
-  and obsolete task attempts cannot reopen merge approval items. A candidate can also stay
-  `prepared` forever once its pull request is merged or closed outside Mainloop's own merge flow,
-  since nothing claims a `prepared` row to ask GitHub again on its own; the sweep instead resolves
-  the item once any task's own, independently polled `pr_state` for that exact repository, PR
-  number and head reads `merged` or `closed`, with no GitHub call of its own. The head must match
-  too, so a stale snapshot from before the pull request was pushed to and reopened cannot resolve a
-  later, unrelated proposal for the same PR.
+- A merge approval is an ordinary native tool approval for `merge_pull_request_with_approval`
+  (see [merge policy](merge-policy.md)). It appears as the generic native HITL item; there is no
+  separate merge item.
 - A [loop](loops.md) armed with `expect_change` that stopped for no progress opens one
   `owner_decision` item (`source_kind = loop_no_progress`, `attn_loop_<loop id>`, listed as `loop:<loop id>`, no `reason_code`)
   on the task it watched, linking to `/tasks/<id>`: three checks in a row found the task unchanged,

@@ -2,7 +2,7 @@ import { Link } from '@tanstack/react-router';
 import { useId, useState } from 'react';
 import { $api } from '@/api';
 import { statusLabel, taskForApproval } from '@/lib/taskState';
-import { loadMergeDetails, respondHITL, useAnswered, useHITL, hitlClient } from './hitl-client';
+import { respondHITL, useAnswered, useHITL, hitlClient } from './hitl-client';
 import { HITLRequest } from './hitl-request';
 import { decidedLine, isDecided } from './receipt';
 
@@ -53,9 +53,6 @@ export function HITLCard({ requestId }: HITLCardProps) {
           void respondHITL(requestId, draft, snapshot.view?.context?.session_id ?? null)
         }
         onRefresh={() => void hitlClient.refresh(requestId)}
-        onLoadMergeDetails={(proposalId, section, cursor) =>
-          loadMergeDetails(requestId, proposalId, section, cursor)
-        }
       />
     </div>
   );

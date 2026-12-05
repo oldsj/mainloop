@@ -17,7 +17,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -26,8 +25,8 @@ import (
 
 	"github.com/oldsj/mainloop/server/internal/db"
 	"github.com/oldsj/mainloop/server/internal/db/dbq"
-	"github.com/oldsj/mainloop/server/internal/dotfiles"
 	"github.com/oldsj/mainloop/server/internal/projectcontext"
+	"github.com/oldsj/mainloop/server/internal/secretscan"
 )
 
 // Bounds. Owner memory rides in every brief of every project, next to that project's
@@ -111,7 +110,6 @@ type Entry struct {
 	LastConfirmedAt  *time.Time
 	DecidedAt        *time.Time
 	LapsedAt         *time.Time
-	InDotfilesCommit *string
 	MovedToProjectID *string
 	MovedToEntryID   *string
 }
@@ -192,7 +190,7 @@ func (s *Service) Remember(ctx context.Context, by Recorder, text, replaces stri
 	if err != nil {
 		return Entry{}, err
 	}
-	if len(dotfiles.Scan([]dotfiles.File{{Path: "entry", Data: []byte(text)}})) > 0 {
+	if len(secretscan.Scan(text)) > 0 {
 		return Entry{}, ErrSecret
 	}
 	now := s.now()
@@ -319,7 +317,7 @@ func (s *Service) Decide(ctx context.Context, entryID string, d Decision, projec
 			out, err = w.end(ctx, row, StateForgotten, now, nil, nil)
 		case DecisionMoved:
 			if row.State == StateMoved && row.MovedToProjectID != nil {
-				return ErrEntryState // moved to a project, not to the dotfiles
+				return ErrEntryState // moved to a project, not to the owner instructions
 			}
 			out, err = w.end(ctx, row, StateMoved, now, nil, nil)
 		case DecisionMoveToProject:
@@ -581,31 +579,6 @@ func Lapse(ctx context.Context, q *dbq.Queries, owner string, now time.Time) ([]
 	return ids, nil
 }
 
-// CheckDotfiles flags every active and lapsed entry of the owner whose text appears in agentsMD,
-// the AGENTS.md the owner's dotfiles exported at commit, and clears the flag of every other one.
-// Both sides are folded as an entry is (one line, runs of whitespace as one space) and compared
-// case-insensitively. The match is exact on purpose: a reworded line is not found.
-func CheckDotfiles(ctx context.Context, pool *pgxpool.Pool, owner, commit string, agentsMD []byte) error {
-	q := dbq.New(pool)
-	rows, err := q.ListOwnerMemoryForDotfiles(ctx, owner)
-	if err != nil || len(rows) == 0 {
-		return err
-	}
-	file := fold(string(agentsMD))
-	for _, r := range rows {
-		var at *string
-		if file != "" && strings.Contains(file, fold(r.Text)) {
-			at = &commit
-		}
-		if err := q.SetOwnerMemoryInDotfiles(ctx, dbq.SetOwnerMemoryInDotfilesParams{ID: r.ID, Commit: at}); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-func fold(s string) string { return strings.ToLower(strings.Join(strings.Fields(s), " ")) }
-
 func entryOf(r dbq.OwnerMemoryEntry) Entry {
 	return Entry{
 		ID: r.ID, Text: r.Text, State: r.State, Author: Author(r.Author),
@@ -614,7 +587,7 @@ func entryOf(r dbq.OwnerMemoryEntry) Entry {
 			AttemptID: r.SourceAttemptID, DeliveryID: r.SourceDeliveryID,
 		},
 		ReplacesID: r.ReplacesID, CreatedAt: r.CreatedAt, LastConfirmedAt: r.LastConfirmedAt,
-		DecidedAt: r.DecidedAt, LapsedAt: r.LapsedAt, InDotfilesCommit: r.InDotfilesCommit,
+		DecidedAt: r.DecidedAt, LapsedAt: r.LapsedAt,
 		MovedToProjectID: r.MovedToProjectID, MovedToEntryID: r.MovedToEntryID,
 	}
 }

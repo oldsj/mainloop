@@ -322,7 +322,7 @@ func (q *Queries) ListOpenAttention(ctx context.Context, ownerID string) ([]Atte
 }
 
 const listSessionsNeedingOwner = `-- name: ListSessionsNeedingOwner :many
-SELECT v.session_id::text AS session_id, bool_or(v.source_kind IN ('hitl_request', 'merge_proposal'))::boolean AS waiting_on_input
+SELECT v.session_id::text AS session_id, bool_or(v.source_kind = 'hitl_request')::boolean AS waiting_on_input
 FROM attention_visible v
 WHERE v.owner_id = $1 AND v.session_id IS NOT NULL
 GROUP BY v.session_id
@@ -409,75 +409,6 @@ RETURNING a.id
 // while the subject is still unfinished and unchanged since the stop.
 func (q *Queries) OpenLoopNoProgressAttention(ctx context.Context, ownerID string) ([]string, error) {
 	rows, err := q.db.Query(ctx, openLoopNoProgressAttention, ownerID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []string{}
-	for rows.Next() {
-		var id string
-		if err := rows.Scan(&id); err != nil {
-			return nil, err
-		}
-		items = append(items, id)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const openMergeProposalAttention = `-- name: OpenMergeProposalAttention :many
-INSERT INTO attention_items AS a (id, owner_id, kind, source_kind, source_id, session_id, title, needed, href, reason_code, detail)
-SELECT DISTINCT ON (p.id) 'attn_merge_' || p.id, p.owner_id, 'approval', 'merge_proposal', p.id, r.session_id,
-       coalesce(p.presentation->>'title', 'Merge proposal'),
-       'Approve merging ' || c.repository || ' #' || c.pr_number::text || '?',
-       '/sessions/' || r.session_id || '?hitl=' || r.id, 'merge_approval',
-       jsonb_build_object('hitl_request_id', r.id)
-FROM hitl_merge_tools m
-JOIN hitl_requests r ON r.id = m.request_id
-JOIN merge_proposals p ON p.id = m.proposal_id AND p.owner_id = r.owner_id AND p.session_id = r.session_id
-JOIN merge_candidates c ON c.id = p.candidate_id AND c.owner_id = p.owner_id
-JOIN sessions s ON s.id = r.session_id AND s.user_id = r.owner_id
-JOIN agent_bindings b ON b.session_id = r.session_id AND b.kagent_session_id = r.kagent_session_id AND b.kagent_deleted_at IS NULL
-WHERE r.owner_id = $1 AND r.availability IN ('pending', 'stale') AND c.route = 'approval' AND c.state = 'prepared'
-  AND (c.deadline IS NULL OR c.deadline > now())
-  AND s.archived_at IS NULL AND s.status NOT IN ('completed', 'failed', 'cancelled', 'superseded')
-  AND s.project_id = c.project_id
-  AND NOT EXISTS (
-      SELECT 1 FROM task_attempts at JOIN tasks t ON t.id = at.task_id
-      WHERE at.session_id = r.session_id AND (
-          t.status IN ('completed', 'failed', 'cancelled') OR at.archived_at IS NOT NULL OR at.native_deleted_at IS NOT NULL
-          OR at.state NOT IN ('creating', 'active', 'draining')
-          OR (at.state <> 'creating' AND t.current_attempt_id IS DISTINCT FROM at.id)))
-  AND NOT EXISTS (SELECT 1 FROM hitl_responses h WHERE h.request_id = r.id AND h.state IN ('recorded', 'sending', 'accepted', 'uncertain'))
-  AND NOT EXISTS (
-      SELECT 1 FROM tasks pr
-      WHERE pr.owner_id = p.owner_id AND pr.pr_number = c.pr_number AND pr.pr_repository = lower(c.repository)
-        AND pr.pr_head_sha = c.head_sha AND pr.pr_state IN ('merged', 'closed') AND pr.projected_at >= c.created_at
-        AND NOT EXISTS (
-            SELECT 1 FROM tasks newer
-            WHERE newer.owner_id = pr.owner_id AND newer.pr_number = pr.pr_number AND lower(newer.pr_repository) = lower(pr.pr_repository)
-              AND newer.pr_state = 'open' AND newer.projected_at > pr.projected_at
-        )
-  )
-ORDER BY p.id, r.created_at DESC, r.id
-ON CONFLICT (source_kind, source_id) DO UPDATE
-SET state = 'open', resolved_at = NULL, updated_at = now(), session_id = EXCLUDED.session_id,
-    read_at = CASE WHEN a.state <> 'open' THEN NULL ELSE a.read_at END,
-    href = EXCLUDED.href, detail = EXCLUDED.detail
-WHERE a.state <> 'open' OR a.detail IS DISTINCT FROM EXCLUDED.detail
-RETURNING id
-`
-
-// One proposal item linked to its latest live native approval request. The observer establishes
-// the trusted association; this sweep performs no runtime or GitHub I/O. Eligibility (the WHERE
-// below, from r.owner_id through the externally-settled-PR check) is the one rule shared with
-// ResolveMergeProposalAttention: an unchanged sweep finds the row already open and unchanged, so the
-// ON CONFLICT guard below writes nothing, and the resolver's mirrored, negated rule finds it still
-// eligible and also writes nothing. Neither side may drift from the other.
-func (q *Queries) OpenMergeProposalAttention(ctx context.Context, ownerID string) ([]string, error) {
-	rows, err := q.db.Query(ctx, openMergeProposalAttention, ownerID)
 	if err != nil {
 		return nil, err
 	}
@@ -833,75 +764,6 @@ RETURNING a.id
 // A no-progress item resolves once its task changed or finished: the negation of the open condition.
 func (q *Queries) ResolveLoopNoProgressAttention(ctx context.Context, ownerID string) ([]string, error) {
 	rows, err := q.db.Query(ctx, resolveLoopNoProgressAttention, ownerID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []string{}
-	for rows.Next() {
-		var id string
-		if err := rows.Scan(&id); err != nil {
-			return nil, err
-		}
-		items = append(items, id)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const resolveMergeProposalAttention = `-- name: ResolveMergeProposalAttention :many
-UPDATE attention_items a SET state = 'resolved', resolved_at = now(), updated_at = now()
-WHERE a.owner_id = $1 AND a.source_kind = 'merge_proposal' AND a.state = 'open'
-  AND NOT EXISTS (
-      SELECT 1 FROM merge_proposals p JOIN merge_candidates c ON c.id = p.candidate_id
-      JOIN hitl_requests r ON r.id = a.detail->>'hitl_request_id'
-      JOIN hitl_merge_tools m ON m.request_id = r.id AND m.proposal_id = p.id
-      JOIN sessions s ON s.id = r.session_id AND s.user_id = r.owner_id
-      JOIN agent_bindings b ON b.session_id = r.session_id AND b.kagent_session_id = r.kagent_session_id AND b.kagent_deleted_at IS NULL
-      WHERE p.id = a.source_id AND p.owner_id = a.owner_id AND r.owner_id = p.owner_id AND p.session_id = r.session_id
-        AND r.availability IN ('pending', 'stale') AND c.route = 'approval' AND c.state = 'prepared'
-        AND (c.deadline IS NULL OR c.deadline > now())
-        AND s.project_id = c.project_id AND s.archived_at IS NULL AND s.status NOT IN ('completed', 'failed', 'cancelled', 'superseded')
-        AND NOT EXISTS (
-            SELECT 1 FROM task_attempts at JOIN tasks t ON t.id = at.task_id
-            WHERE at.session_id = r.session_id AND (
-                t.status IN ('completed', 'failed', 'cancelled') OR at.archived_at IS NOT NULL OR at.native_deleted_at IS NOT NULL
-                OR at.state NOT IN ('creating', 'active', 'draining')
-                OR (at.state <> 'creating' AND t.current_attempt_id IS DISTINCT FROM at.id)))
-        AND NOT EXISTS (SELECT 1 FROM hitl_responses h WHERE h.request_id = r.id AND h.state IN ('recorded', 'sending', 'accepted', 'uncertain'))
-        AND NOT EXISTS (
-            SELECT 1 FROM tasks pr
-            WHERE pr.owner_id = p.owner_id AND pr.pr_number = c.pr_number AND pr.pr_repository = lower(c.repository)
-              AND pr.pr_head_sha = c.head_sha AND pr.pr_state IN ('merged', 'closed') AND pr.projected_at >= c.created_at
-              AND NOT EXISTS (
-                  SELECT 1 FROM tasks newer
-                  WHERE newer.owner_id = pr.owner_id AND newer.pr_number = pr.pr_number AND lower(newer.pr_repository) = lower(pr.pr_repository)
-                    AND newer.pr_state = 'open' AND newer.projected_at > pr.projected_at
-              )
-        )
-  )
-RETURNING a.id
-`
-
-// Approval/refusal ends the owner's need as soon as it is recorded; a rejected transport can
-// reopen it. Supersession, expiry and all later candidate states also end it. A candidate can also
-// stay `prepared` forever once the pull request is merged or closed outside Mainloop's own merge
-// flow, since nothing here claims a `prepared` row to ask GitHub again: a task's own, independently
-// polled pr_state for that exact repository, PR number and head is the durable signal that it is
-// settled, so the card drops for that reason too, with no GitHub call of its own. The head must
-// also match, not just the repository and PR number, so a stale snapshot from before the PR was
-// pushed to and reopened cannot resolve a later, unrelated proposal for the same PR. Only a current
-// observation may settle it: a closed or merged snapshot taken before the proposal's own candidate
-// was prepared is ignored (it predates this proposal and cannot speak to it), and a later, open
-// snapshot for the same pull request always wins over an older closed one, so a same-head reopen
-// cannot be settled by a stale closed observation that a fresher one has superseded. The resolved
-// condition below is the exact negation of OpenMergeProposalAttention's WHERE, so the two queries
-// cannot disagree about whether the card belongs open: an unchanged sweep finds the row already
-// open there and still eligible here, so both write nothing and no inbox:updated event follows.
-func (q *Queries) ResolveMergeProposalAttention(ctx context.Context, ownerID string) ([]string, error) {
-	rows, err := q.db.Query(ctx, resolveMergeProposalAttention, ownerID)
 	if err != nil {
 		return nil, err
 	}

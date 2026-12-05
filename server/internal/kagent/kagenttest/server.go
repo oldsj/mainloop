@@ -10,7 +10,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -134,9 +133,6 @@ type Server struct {
 	agents   map[string]*api.Agent
 	sessions map[string]*api.Session
 
-	dotfileUpdates []*api.UpdateSessionDotfilesRequest
-	// origins are each Session's credential origins, which a dotfiles url must be on.
-	origins map[string][]string
 	order   []string
 	byReq   map[string]string                    // create request id -> session id
 	first   map[string]*api.CreateSessionRequest // create request id -> the request that made its Session
@@ -150,18 +146,11 @@ type Server struct {
 	// The Tamper hooks edit a reply, to test the client's checks that a reply belongs to its request.
 	// Set them before the first request.
 	TamperSession func(proc string, s *api.Session)
-	TamperReceipt func(*api.WorkspacePreparationReceipt)
-	// PrepareClassification is the classification the fake gives a prepared workspace's receipt;
-	// empty means "confirmed". Use "pending" to keep a preparation open.
-	PrepareClassification string
-	// RequirePreparation makes a send to a Session with a workspace and a development environment
-	// fail, as kagent does, until its workspace preparation is confirmed.
-	RequirePreparation bool
 	// Actors gives every READY Session a running Actor, and so a runtime association. Without it no
 	// Session carries one.
 	Actors bool
-	// IdleActors, with Actors, starts every Session asleep: its Actor is parked until a send, a
-	// workspace preparation or Wake starts it. A sleeping Session stays READY and its runtime
+	// IdleActors, with Actors, starts every Session asleep: its Actor is parked until a send or Wake
+	// starts it. A sleeping Session stays READY and its runtime
 	// association is not current.
 	IdleActors bool
 	// NoAssociation withholds the runtime association, as kagent does on a read that verified no
@@ -171,7 +160,6 @@ type Server struct {
 	woken         map[string]bool
 	wakes         map[string]int
 	forced        []string
-	prepares      []*api.PrepareSessionWorkspaceRequest
 	TamperAgent   func(*api.Agent)
 	// TamperSchedule edits a schedule in a ScheduledRunService reply, without changing the stored one.
 	TamperSchedule func(proc string, sc *api.ScheduledRun)
@@ -217,7 +205,6 @@ func New() *Server {
 		faults:   map[string][]Fault{},
 		agents:   map[string]*api.Agent{},
 		sessions: map[string]*api.Session{},
-		origins:  map[string][]string{},
 		byReq:    map[string]string{},
 		first:    map[string]*api.CreateSessionRequest{},
 		tasks:    map[a2a.TaskID]*a2a.Task{},
@@ -226,14 +213,10 @@ func New() *Server {
 	mux := http.NewServeMux()
 	handle := func(proc string, h http.Handler) { mux.Handle(proc, s.guard(proc, h)) }
 	handle(kagent.ProcCreateSession, connect.NewUnaryHandler(kagent.ProcCreateSession, s.createSession))
-	handle(kagent.ProcPrepareSessionWorkspace,
-		connect.NewUnaryHandler(kagent.ProcPrepareSessionWorkspace, s.prepare))
 	handle(kagent.ProcGetSession, connect.NewUnaryHandler(kagent.ProcGetSession, s.getSession))
 	handle(kagent.ProcListSessions, connect.NewUnaryHandler(kagent.ProcListSessions, s.listSessions))
 	handle(kagent.ProcDeleteSession, connect.NewUnaryHandler(kagent.ProcDeleteSession, s.deleteSession))
 	handle(kagent.ProcRevertSession, connect.NewUnaryHandler(kagent.ProcRevertSession, s.revertSession))
-	handle(kagent.ProcUpdateSessionDotfiles,
-		connect.NewUnaryHandler(kagent.ProcUpdateSessionDotfiles, s.updateDotfiles))
 	handle(kagent.ProcGetAgent, connect.NewUnaryHandler(kagent.ProcGetAgent, s.getAgent))
 	s.registerSchedules(handle)
 	s.registerCheckpoints(handle)
@@ -311,13 +294,6 @@ func (s *Server) Requests() []Request {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return append([]Request(nil), s.requests...)
-}
-
-// PrepareRequests returns the workspace preparations kagent accepted, in order.
-func (s *Server) PrepareRequests() []*api.PrepareSessionWorkspaceRequest {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return append([]*api.PrepareSessionWorkspaceRequest(nil), s.prepares...)
 }
 
 // Count returns how many requests had this key.
@@ -469,16 +445,11 @@ func (s *Server) createSession(
 	id := fmt.Sprintf("session-%d", s.sessSeq)
 	sess := &api.Session{
 		Id: id, ContextId: id, Creator: "mainloop", Name: m.GetName(),
-		Agent: provenance(m.GetAgent()), Workspace: proto.CloneOf(m.GetWorkspace()),
-		DevelopmentEnvironment: proto.CloneOf(m.GetDevelopmentEnvironment()),
-		Dotfiles:               proto.CloneOf(m.GetDotfiles()),
-		State:                  api.RuntimeState_RUNTIME_STATE_READY,
-		CreatedAt:              timestamppb.Now(), UpdatedAt: timestamppb.Now(),
+		Agent:     provenance(m.GetAgent()),
+		State:     api.RuntimeState_RUNTIME_STATE_READY,
+		CreatedAt: timestamppb.Now(), UpdatedAt: timestamppb.Now(),
 	}
 	s.sessions[id] = sess
-	for _, c := range m.GetCredentials() {
-		s.origins[id] = append(s.origins[id], c.GetOrigin())
-	}
 	s.order = append(s.order, id)
 	s.byReq[m.GetRequestId()] = id
 	s.first[m.GetRequestId()] = proto.CloneOf(m)
@@ -503,44 +474,6 @@ func (s *Server) getSession(
 		return nil, err
 	}
 	return connect.NewResponse(&api.GetSessionResponse{Session: s.out(kagent.ProcGetSession, sess)}), nil
-}
-
-// updateDotfiles is kagent's compare-and-swap on the digest (oldsj/kagent#112): unchanged when the
-// Session holds exactly these dotfiles, applied at previous_digest, FailedPrecondition otherwise. A
-// url whose origin carries none of the Session's credentials is refused, as kagent refuses it.
-func (s *Server) updateDotfiles(
-	_ context.Context, req *connect.Request[api.UpdateSessionDotfilesRequest],
-) (*connect.Response[api.UpdateSessionDotfilesResponse], error) {
-	m := req.Msg
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.dotfileUpdates = append(s.dotfileUpdates, proto.CloneOf(m))
-	sess, err := s.lookup(m.GetSessionId())
-	if err != nil {
-		return nil, err
-	}
-	if proto.Equal(sess.GetDotfiles(), m.GetDotfiles()) {
-		return connect.NewResponse(&api.UpdateSessionDotfilesResponse{Session: s.out(kagent.ProcUpdateSessionDotfiles, sess)}), nil
-	}
-	if sess.GetDotfiles().GetDigest() != m.GetPreviousDigest() {
-		return nil, connect.NewError(connect.CodeFailedPrecondition,
-			fmt.Errorf("session %q does not hold dotfiles %q", sess.GetId(), m.GetPreviousDigest()))
-	}
-	u, err := url.Parse(m.GetDotfiles().GetUrl())
-	if err != nil || !slices.Contains(s.origins[sess.GetId()], u.Scheme+"://"+u.Host) {
-		return nil, connect.NewError(connect.CodeInvalidArgument,
-			fmt.Errorf("dotfiles url origin carries none of the session's credentials"))
-	}
-	sess.Dotfiles = proto.CloneOf(m.GetDotfiles())
-	sess.UpdatedAt = timestamppb.Now()
-	return connect.NewResponse(&api.UpdateSessionDotfilesResponse{Session: s.out(kagent.ProcUpdateSessionDotfiles, sess)}), nil
-}
-
-// DotfileUpdates returns the UpdateSessionDotfiles requests received, in order.
-func (s *Server) DotfileUpdates() []*api.UpdateSessionDotfilesRequest {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return slices.Clone(s.dotfileUpdates)
 }
 
 func (s *Server) listSessions(
@@ -680,35 +613,6 @@ func removeString(list []string, v string) []string {
 		}
 	}
 	return out
-}
-
-func (s *Server) prepare(
-	_ context.Context, req *connect.Request[api.PrepareSessionWorkspaceRequest],
-) (*connect.Response[api.PrepareSessionWorkspaceResponse], error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	sess, err := s.lookup(req.Msg.GetSessionId())
-	if err != nil {
-		return nil, err
-	}
-	if s.wake(sess.GetId()) || (s.Actors && (req.Msg.GetGenerationId() != s.generationID(sess.GetId()) || req.Msg.GetActorUid() != "uid-"+sess.GetId())) {
-		// A preparation wakes a sleeping runtime itself and is refused, as is a stale generation or
-		// Actor; the caller reads the Session again and retries (kagent #87).
-		return nil, connect.NewError(connect.CodeFailedPrecondition,
-			errors.New("Current prepared runtime identity is unavailable")) //nolint:staticcheck // kagent's own wording
-	}
-	receipt := &api.WorkspacePreparationReceipt{
-		Original: proto.CloneOf(req.Msg), ContextId: req.Msg.GetSessionId(), Classification: "confirmed",
-	}
-	if s.PrepareClassification != "" {
-		receipt.Classification = s.PrepareClassification
-	}
-	sess.WorkspacePreparation = proto.CloneOf(receipt)
-	s.prepares = append(s.prepares, proto.CloneOf(req.Msg))
-	if s.TamperReceipt != nil {
-		s.TamperReceipt(receipt)
-	}
-	return connect.NewResponse(&api.PrepareSessionWorkspaceResponse{Receipt: receipt}), nil
 }
 
 func (s *Server) getAgent(
@@ -883,12 +787,6 @@ func (s *Server) listTasks(p a2a.ListTasksRequest) *a2a.ListTasksResponse {
 // send streams the next script, or the default turn.
 func (s *Server) send(w http.ResponseWriter, r *http.Request, call rpcCall, msg *a2a.Message) {
 	s.mu.Lock()
-	if sess := s.sessions[msg.ContextID]; s.RequirePreparation && sess.GetWorkspace() != nil &&
-		sess.GetDevelopmentEnvironment() != nil && sess.GetWorkspacePreparation().GetClassification() != "confirmed" {
-		s.mu.Unlock()
-		writeEnvelope(w, call.ID, nil, &RPCError{Code: -32600, Message: "reply does not match the pending input request"})
-		return
-	}
 	s.wake(msg.ContextID) // any A2A message wakes a sleeping Actor
 	if steer, _ := msg.Metadata["kagent.steer"].(bool); steer && msg.TaskID != "" {
 		task, refusal := s.steerLocked(msg)
@@ -1102,12 +1000,10 @@ func (s *Server) ForcedDeletes() []string {
 }
 
 // sameContract reports whether a replayed create matches the request that made the Session for the
-// same request id: the Agent, the workspace, the environment and the credentials all have to match,
-// as in kagent. Dotfiles can be updated, so they are not compared (oldsj/kagent#112).
+// same request id: the Agent and the credentials have to match,
+// as in kagent.
 func sameContract(prev, m *api.CreateSessionRequest) bool {
 	return proto.Equal(prev.GetAgent(), m.GetAgent()) &&
-		proto.Equal(prev.GetWorkspace(), m.GetWorkspace()) &&
-		proto.Equal(prev.GetDevelopmentEnvironment(), m.GetDevelopmentEnvironment()) &&
 		slices.EqualFunc(prev.GetCredentials(), m.GetCredentials(), func(a, b *api.SessionCredential) bool { return proto.Equal(a, b) })
 }
 
