@@ -109,8 +109,7 @@ argument, and it never reruns, cancels or triggers a check.
 without holding the agent's turn. It records a durable watch and returns at once with `watch_id`,
 `state` (`watching`), `deadline` and `superseded`. The agent then ends its turn, so its workspace
 can go idle and suspend while CI runs. When the watch settles, Mainloop sends the agent's session
-one message; it steers into a running turn when the agent supports that, and otherwise queues as
-the next turn, like any other message from Mainloop.
+one message; while a turn runs it queues as the next turn, like any other message from Mainloop.
 
 The watch settles with one outcome:
 

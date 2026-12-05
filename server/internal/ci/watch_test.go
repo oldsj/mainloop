@@ -20,7 +20,6 @@ import (
 
 type sent struct {
 	session, id, text string
-	steer             bool
 }
 
 // fakeSender records deliveries. err, when set, is answered (and cleared) by the next send.
@@ -30,14 +29,14 @@ type fakeSender struct {
 	err   error
 }
 
-func (f *fakeSender) SendToWith(_ context.Context, _ sessions.Source, sessionID, messageID, text string, o sessions.SendOptions) (sessions.Sent, error) {
+func (f *fakeSender) SendToWith(_ context.Context, _ sessions.Source, sessionID, messageID, text string, _ sessions.SendOptions) (sessions.Sent, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if err := f.err; err != nil {
 		f.err = nil
 		return sessions.Sent{}, err
 	}
-	f.sends = append(f.sends, sent{sessionID, messageID, text, o.Steer})
+	f.sends = append(f.sends, sent{sessionID, messageID, text})
 	return sessions.Sent{MessageID: messageID}, nil
 }
 
@@ -149,7 +148,7 @@ func TestWatchDeliversOnceWhenNothingIsPending(t *testing.T) {
 		t.Fatalf("state %s outcome %s sends %v", st, outcome, got)
 	}
 	m := got[0]
-	if m.session != "s1" || m.id != w.ID || !m.steer {
+	if m.session != "s1" || m.id != w.ID {
 		t.Errorf("send = %+v", m)
 	}
 	for _, want := range []string{"watch_checks result for PR #42", "CI failed at PR #42", "x_test.go:12 TestFoo: want 1, got 2", "call watch_checks again"} {

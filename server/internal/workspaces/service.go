@@ -657,7 +657,7 @@ func (s *Service) plan(ctx context.Context, body api.CreateWorkspaceRequest, age
 		return plan{}, err
 	}
 	if !ownPorts {
-		if ports, err = projects.ServicePorts(project); err != nil {
+		if ports, err = projects.PreviewPorts(project); err != nil {
 			return plan{}, err
 		}
 	}

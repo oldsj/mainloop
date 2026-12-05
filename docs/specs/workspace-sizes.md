@@ -133,7 +133,7 @@ effective_size, sizes: [{name, label}]}`. `PUT` takes `{workspace_size}` (a decl
   its session id, old and new value), never rewritten.
 - **Onboarding.** `project_propose` validates `workspace_size` against the declared names when it is
   called (an unknown name is `[validation]` and nothing is stored), and approving applies it as a
-  step after the workspace service. A proposal made before this ships, with a name that is no longer
+  step after the checks mode. A proposal made before this ships, with a name that is no longer
   valid, applies everything else and records the size as skipped.
 - **Web.** The project's settings page shows a size picker with the labels and the effective size.
 - **Reads.** The workspace and task views show the size the attempt was created with.

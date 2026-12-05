@@ -147,7 +147,7 @@ export function reviewSeed() {
     needs_owner: true,
     created_at: now
   });
-  // A cancelled session whose agent ran the SDK runner: its page opens at `/sessions/sess-gone-0002`.
+  // A cancelled session: its page opens at `/sessions/sess-gone-0002`.
   const gone = session({
     id: 'sess-gone-0002',
     title: 'abandoned spike',
@@ -371,7 +371,7 @@ export function reviewSeed() {
         : HttpResponse.json({ detail: 'Session not found' }, { status: 404 });
     }),
     http.get(url(`/sessions/${gone.id}/native`), () =>
-      HttpResponse.json(native({ session_id: gone.id, live: true }))
+      HttpResponse.json(native({ session_id: gone.id }))
     ),
     http.get(url('/projects'), () => HttpResponse.json([repo, infra])),
     // Every project's supervisor is on the default provider until the page saves another choice.

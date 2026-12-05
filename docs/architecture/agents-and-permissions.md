@@ -78,8 +78,8 @@ In production (infrastructure repository, `k8s/apps/kagent/base/`):
   deployment values that change; they are not repeated here.
 - The workspace harnesses set `git.origins: [github.com]` with read and push proxy origins
   pointing at Mainloop's `mainloop-git-read` and `mainloop-git-push` Services.
-- The Claude harnesses set `KAGENT_CLAUDE_DRIVER=sdk`: one long-lived Agent SDK session per
-  kagent Session, which is what makes steering and the live view possible.
+- The Claude harnesses run upstream kagent's `claude -p` process driver (since 2026-12-05; before,
+  the Agent SDK driver, which the removed live view and steering needed).
 - Every Mainloop Agent has the `package-registries` egress policy (npm, PyPI, the Go proxy).
 - Provider credentials are subscription OAuth tokens in `ModelConfig` Secrets, owned by kagent.
 
@@ -120,7 +120,7 @@ flowchart TB
 
 - kagent's managed Claude profile runs the SDK with `permissionMode: "bypassPermissions"`
   (`go/harness/claude/internal/driver/sdk.go` in the kagent fork). Codex runs with native approvals
-  off. The owner can change the mode of a live session from the live view (Shift+Tab).
+  off.
 - The actor holds no GitHub credential. It holds three `ml_` bearers, one each for MCP, Git read and
   Git push. kagent injects them by origin from Secrets Mainloop publishes; Mainloop stores only
   their hashes. See [credentials](../specs/credentials.md).
@@ -185,7 +185,7 @@ sequenceDiagram
   S->>K: tool call needs permission
   K-->>ML: A2A task input-required (tool approval request)
   ML->>ML: HITL scan records a hitl_requests row
-  ML-->>You: approval card (live view shows "1. Yes / 2. No")
+  ML-->>You: approval card
   You->>ML: POST /hitl/{request_id}/respond
   ML->>ML: record the response
   ML->>K: A2A message on the task (tool_approval_response)

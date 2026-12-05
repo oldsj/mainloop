@@ -1251,7 +1251,7 @@ func WithRuntimes(ws WorkspaceRuntime, sess SessionRuntime) Option {
 }
 
 // WithSender sets the session runtime of a process that takes requests but runs no reconcile loops
-// (the MCP process). Follow-ups, steers and supervisor sends only record their message, with a
+// (the MCP process). Follow-ups and supervisor sends only record their message, with a
 // notify, in the database; the API process's delivery loop sends it. The loops stay unbuilt: there
 // is no workspace runtime.
 func WithSender(sess SessionRuntime) Option { return func(s *Service) { s.Sessions = sess } }

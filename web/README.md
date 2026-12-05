@@ -29,7 +29,7 @@ There are two ways to get an API behind the dev server. Both leave the app calli
 
 **With fixtures (no backend).** `VITE_MSW=1 node_modules/.bin/vite` starts a Mock Service Worker in the browser. The default responses live in `src/test/msw/handlers.ts`; the same handlers back the Vitest suite. Feature slices add their fixtures next to them.
 
-The default fixtures are empty. `VITE_MSW=1 VITE_MSW_SEED=review node_modules/.bin/vite` adds data for looking at the app in a browser (`src/test/msw/review-seed.ts`): tasks in every explorer group, a project page, a blocked task and more Needs-you rows than fit on a phone. `?seed=review` does the same for one page load only, so use the variable when you will open more than one URL. `?live=1` opens a session's live channel against a fake runner, and `?hitl=request` opens a pending approval card.
+The default fixtures are empty. `VITE_MSW=1 VITE_MSW_SEED=review node_modules/.bin/vite` adds data for looking at the app in a browser (`src/test/msw/review-seed.ts`): tasks in every explorer group, a project page, a blocked task and more Needs-you rows than fit on a phone. `?seed=review` does the same for one page load only, so use the variable when you will open more than one URL. `?hitl=request` opens a pending approval card.
 
 `VITE_API_URL` sets the API base URL at build time. It defaults to `/api`.
 
@@ -43,9 +43,9 @@ node_modules/.bin/playwright test               # starts Vite with VITE_MSW=1 VI
 node_modules/.bin/playwright test -g streams    # one test
 ```
 
-The app is served with Mock Service Worker and the e2e seed (`src/test/msw/e2e-seed.ts`): the main session runs the fake runner (`src/features/live/fakeRunner.ts`) behind the live view, with a long conversation already behind it, a pending approval at `?hitl=request` and a decided one at `?hitl=decided`. Every turn is scripted, so the run needs no backend, secrets or agent. CI runs it as the `Browser tests (chat)` job in `.github/workflows/web.yml`, on GitHub-hosted runners. Set `E2E_PORT` if 5183 is taken.
+The app is served with Mock Service Worker and the e2e seed (`src/test/msw/e2e-seed.ts`): the main thread has a long conversation already behind it, a pending approval at `?hitl=request` and a decided one at `?hitl=decided`. Every turn ends with the same reply a few seconds after the send, so the run needs no backend, secrets or agent. CI runs it as the `Browser tests (chat)` job in `.github/workflows/web.yml`, on GitHub-hosted runners. Set `E2E_PORT` if 5183 is taken.
 
-**Against a deployed instance (opt-in).** `E2E_BASE_URL=https://<host> node_modules/.bin/playwright test` skips the server and the seed and runs the chat specs in a browser against that instance. The live view needs a main session whose agent runs the SDK runner, and a turn is a real agent turn, so it consumes the owner's subscription: run it only when asked, never in CI. The specs that need the seeded requests are skipped. `E2E_PROMPT` replaces the message sent, which should make the agent run two shell commands and then answer. The suite has no login step, so the instance must let the browser in as it is. This mode has not been run against mainloop-dev.
+**Against a deployed instance (opt-in).** `E2E_BASE_URL=https://<host> node_modules/.bin/playwright test` skips the server and the seed and runs the chat specs in a browser against that instance. A turn is a real agent turn, so it consumes the owner's subscription: run it only when asked, never in CI. The specs that need the seeded requests are skipped. `E2E_PROMPT` replaces the message sent. The suite has no login step, so the instance must let the browser in as it is. This mode has not been run against mainloop-dev.
 
 ## Layout
 

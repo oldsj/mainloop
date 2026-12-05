@@ -191,7 +191,6 @@ func serveAPI(ctx context.Context, cfg *config.Config, log *slog.Logger) error {
 	if err != nil {
 		return err
 	}
-	liveRelay := preview.NewLive(previews, svc, []byte(cfg.Identity.AgentTokenKey.Reveal()), cfg.FrontendOrigin(), cfg.IsDev(), log)
 	taskOpts := []tasks.Option{
 		tasks.WithRuntimes(wsSvc, svc),
 		tasks.WithStopObserver(&tasks.KagentStops{Pool: pool, OwnerID: cfg.Identity.OwnerID, Sessions: svc, Kagent: kc, Liveness: kc, Deleter: kcDel}),
@@ -216,7 +215,7 @@ func serveAPI(ctx context.Context, cfg *config.Config, log *slog.Logger) error {
 	}
 	handler, err := app.New(app.Deps{
 		Config: cfg, Log: log, DB: pool, Pool: pool, Hub: hub, Live: live,
-		Providers: reg, Projects: projectSvc, Tasks: taskSvc, Workspaces: wsSvc, Sessions: svc, Preview: previews, LiveRelay: liveRelay,
+		Providers: reg, Projects: projectSvc, Tasks: taskSvc, Workspaces: wsSvc, Sessions: svc, Preview: previews,
 		HITL: hitlSvc, Attention: attn, Health: healthSvc, Schedules: schedSvc, Transcripts: transcriptSvc,
 		Devloop: &devloop.LeaseService{Pool: pool}, DevloopTargets: &devloop.TargetService{Pool: pool}, CI: ciSvc,
 		Auth: authn,
@@ -250,7 +249,6 @@ func serveAPI(ctx context.Context, cfg *config.Config, log *slog.Logger) error {
 		(&gittransport.Enroller{Pool: pool, Creds: creds, Log: log}).Register(runner)
 	}
 	runner.Add(svc.DeliveryLoop())
-	runner.Add(svc.SteerLoop())
 	runner.AddSweep(svc.EnsureSweep())
 	runner.AddSweep(svc.ResolveCreatesSweep())
 	runner.AddSweep(svc.CancelSweep())
@@ -303,10 +301,6 @@ func serveAPI(ctx context.Context, cfg *config.Config, log *slog.Logger) error {
 	g.Go(func() error { return notifier.Run(gctx) })
 	g.Go(func() error { return source.Run(gctx) })
 	g.Go(func() error { return runner.Run(gctx) })
-	if cfg.Sessions.MainAlwaysWarm {
-		// The main thread never sleeps (docs/specs/sessions.md, "Always warm").
-		g.Go(func() error { liveRelay.Keep(gctx, svc); return nil })
-	}
 	g.Go(func() error { return httpx.Serve(gctx, log, "api", cfg.ListenAddr(), handler) })
 	if addr := cfg.MetricsListenAddr(); addr != "" {
 		// Only serve-api serves metrics: the processes share a pod, and the values come from the

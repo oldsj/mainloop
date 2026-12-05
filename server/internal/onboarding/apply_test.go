@@ -119,7 +119,7 @@ func (a *applyEnv) detail(t *testing.T, id, step string) string {
 }
 
 // Given an approved proposal, when the applier runs, then the repository is a project with the
-// proposed Harness, checks mode and workspace service, every step is audited, and a second run
+// proposed Harness and checks mode, every step is audited, and a second run
 // changes nothing.
 func TestApproveAppliesTheProposal(t *testing.T) {
 	a := newApplyEnv(t)
@@ -134,13 +134,12 @@ func TestApproveAppliesTheProposal(t *testing.T) {
 		t.Fatalf("state = %s project %v error %v", state, projectID, lastError)
 	}
 	var fullName, mode string
-	var command []string
-	if err := a.db.Pool.QueryRow(ctx, `SELECT full_name, verification_mode, workspace_service_command FROM projects WHERE id = $1 AND user_id = $2`,
-		*projectID, owner).Scan(&fullName, &mode, &command); err != nil {
+	if err := a.db.Pool.QueryRow(ctx, `SELECT full_name, verification_mode FROM projects WHERE id = $1 AND user_id = $2`,
+		*projectID, owner).Scan(&fullName, &mode); err != nil {
 		t.Fatal(err)
 	}
-	if fullName != "oldsj/opencozy-next" || mode != "ci" || strings.Join(command, " ") != "pnpm dev" {
-		t.Fatalf("project = %s %s %v", fullName, mode, command)
+	if fullName != "oldsj/opencozy-next" || mode != "ci" {
+		t.Fatalf("project = %s %s", fullName, mode)
 	}
 	if h := a.harness(t, *projectID); h != "opencozy" {
 		t.Fatalf("project harness = %q", h)
@@ -148,7 +147,7 @@ func TestApproveAppliesTheProposal(t *testing.T) {
 	if d := a.detail(t, p.ID, "harness"); d != "set to opencozy" {
 		t.Errorf("harness step = %q", d)
 	}
-	want := "decided,import,github_app,harness,verification,workspace_service,applied"
+	want := "decided,import,github_app,harness,verification,applied"
 	if got := a.steps(t, p.ID); got != want {
 		t.Fatalf("steps = %s, want %s", got, want)
 	}

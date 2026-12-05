@@ -1,28 +1,14 @@
-/**
- * The one status a session's row shows. The thread (delivery ledger and reachability) and the live
- * view (its channel and the runner's turn) each know part of it; `barStatus` puts them in one
- * order, so the row never says "ready" beside "connecting…".
- */
+/** The one status a session's row shows, from the thread's delivery ledger and reachability. */
 import type { ThreadStatus } from './delivery';
 import type { Tone } from './taskState';
 
-/** What the live view knows: the runner's turn while attached, else what the channel is doing. */
-export type LiveStatus =
-  | 'needs you'
-  | 'stalled'
-  | 'starting'
+export type BarStatus =
+  | 'unreachable'
   | 'working'
   | 'ready'
-  | 'connecting…'
-  | 'reconnecting…'
-  | 'unavailable';
-
-export type BarStatus =
-  | LiveStatus
-  | 'unreachable'
+  | 'idle'
   | 'last message failed'
-  | 'last message unconfirmed'
-  | 'idle';
+  | 'last message unconfirmed';
 
 /** The words for a thread status. A failed or unconfirmed last delivery is never called ready. */
 export function threadWords(status: ThreadStatus): BarStatus {
@@ -32,38 +18,16 @@ export function threadWords(status: ThreadStatus): BarStatus {
 }
 
 /**
- * Most urgent first: the backend cannot be reached; the owner is asked; a turn is running; the last
- * message failed or is unconfirmed; then whatever the live channel says (connecting, ready).
- * Without a live view the thread's own status stands.
- */
-export function barStatus(thread: ThreadStatus | null, live: LiveStatus | null): BarStatus {
-  if (thread === 'unreachable') return 'unreachable';
-  if (live === null) return thread ? threadWords(thread) : 'idle';
-  if (live === 'stalled') return live;
-  if (live === 'needs you' || live === 'working' || live === 'starting') return live;
-  if (thread === 'failed' || thread === 'unconfirmed' || thread === 'working')
-    return threadWords(thread);
-  return live;
-}
-
-/**
- * The status's place in the status language, so its icon is the sidebar's: needs you and an
- * unconfirmed message are the owner's turn; a turn running, starting or waking is working; the
- * backend unreachable, the channel unavailable or the last message failed is a failure; everything
- * else is at rest, including still trying to connect.
+ * The status's place in the status language, so its icon is the sidebar's: an unconfirmed message
+ * is the owner's turn; a turn running is working; the backend unreachable or the last message
+ * failed is a failure; everything else is at rest.
  */
 const TONE: Record<BarStatus, Tone> = {
-  'needs you': 'attention',
-  stalled: 'attention',
   'last message unconfirmed': 'attention',
   working: 'active',
-  starting: 'active',
   unreachable: 'bad',
-  unavailable: 'bad',
   'last message failed': 'bad',
   ready: 'muted',
-  'connecting…': 'muted',
-  'reconnecting…': 'muted',
   idle: 'muted'
 };
 

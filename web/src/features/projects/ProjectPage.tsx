@@ -24,7 +24,7 @@ import { MergePolicySection } from './MergePolicySection';
 import { SupervisorSettingsSection } from './SupervisorSettingsSection';
 import { WorkerLimitSection, WorkersRunning } from './WorkerLimitSection';
 import { VerificationSection } from './VerificationSection';
-import { WorkspaceServiceSection } from './WorkspaceServiceSection';
+import { PreviewPortsSection } from './PreviewPortsSection';
 import {
   agentKindOf,
   commitRowSchema,
@@ -359,7 +359,7 @@ export function ProjectPage({ id, tasks, stuckSessions }: ProjectPageProps) {
             <WorkerLimitSection projectId={id} />
             <VerificationSection projectId={id} />
             <HarnessSection projectId={id} />
-            <WorkspaceServiceSection projectId={id} />
+            <PreviewPortsSection projectId={id} />
           </div>
         </div>
       </section>

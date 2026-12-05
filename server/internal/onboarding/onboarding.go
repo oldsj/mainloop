@@ -21,13 +21,11 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/oldsj/mainloop/server/internal/api"
 	"github.com/oldsj/mainloop/server/internal/attention"
 	"github.com/oldsj/mainloop/server/internal/config"
 	"github.com/oldsj/mainloop/server/internal/db/dbq"
 	"github.com/oldsj/mainloop/server/internal/events"
 	"github.com/oldsj/mainloop/server/internal/github"
-	"github.com/oldsj/mainloop/server/internal/projects"
 )
 
 // Proposal states. A proposal waits in proposed until the owner answers its card; approved ones
@@ -79,13 +77,12 @@ var (
 // Spec is what the proposer asks for. Services and WorkspaceSize are recorded and shown to the
 // owner, but nothing applies them: Mainloop has no declared services or workspace sizes yet.
 type Spec struct {
-	Repository       string                `json:"repository"`
-	Why              string                `json:"why"`
-	Harness          string                `json:"harness,omitempty"`
-	VerificationMode string                `json:"verification_mode,omitempty"`
-	WorkspaceService *api.WorkspaceService `json:"workspace_service,omitempty"`
-	Services         []string              `json:"services,omitempty"`
-	WorkspaceSize    string                `json:"workspace_size,omitempty"`
+	Repository       string   `json:"repository"`
+	Why              string   `json:"why"`
+	Harness          string   `json:"harness,omitempty"`
+	VerificationMode string   `json:"verification_mode,omitempty"`
+	Services         []string `json:"services,omitempty"`
+	WorkspaceSize    string   `json:"workspace_size,omitempty"`
 }
 
 // Facts are what Mainloop found when the proposal was made.
@@ -303,17 +300,6 @@ func normalize(spec *Spec) (github.Repo, error) {
 	}
 	if spec.VerificationMode = strings.TrimSpace(spec.VerificationMode); spec.VerificationMode != "" && !contains(VerificationModes, spec.VerificationMode) {
 		return repo, fmt.Errorf("%w: verification_mode must be one of %s", ErrInvalid, strings.Join(VerificationModes, ", "))
-	}
-	if ws := spec.WorkspaceService; ws != nil {
-		if ws.Command == nil {
-			ws.Command = []string{}
-		}
-		if ws.Ports == nil {
-			ws.Ports = []api.WorkspacePort{}
-		}
-		if err := projects.ValidateWorkspaceService(*ws); err != nil {
-			return repo, fmt.Errorf("%w: workspace_service: %s", ErrInvalid, err.Error())
-		}
 	}
 	if len(spec.Services) > MaxServices {
 		return repo, fmt.Errorf("%w: at most %d services", ErrInvalid, MaxServices)

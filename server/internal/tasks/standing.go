@@ -147,7 +147,7 @@ func (s *Service) coordinationInProject(ctx context.Context, q *dbq.Queries, own
 // noticeText is what a supervisor reads when the owner starts a task under it.
 func noticeText(t dbq.Task) string {
 	return fmt.Sprintf("[the owner started child task %s under you]\n%s (%s): /tasks/%s\n"+
-		"It reports to you, and you manage it as one you delegated: read it with task_get, steer, follow up or cancel it.",
+		"It reports to you, and you manage it as one you delegated: read it with task_get, follow up or cancel it.",
 		t.ID, t.Title, t.Mode, t.ID)
 }
 

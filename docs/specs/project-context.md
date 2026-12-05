@@ -93,7 +93,7 @@ section and is pinned the same way (see [project memory](#project-memory)).
 ### Edits and sessions
 
 An edit reaches every attempt briefed after it. An attempt already briefed keeps the version it
-was given: nothing is steered into a running turn. A running agent can read the current text with
+was given: nothing is sent into a running turn. A running agent can read the current text with
 `project_context`, and its next message carries the change (see
 [running sessions](#running-sessions)).
 

@@ -70,10 +70,6 @@ func TestStateConstantsMatchChecks(t *testing.T) {
 			string(dbstate.DeliveryQueued), string(dbstate.DeliveryRecorded), string(dbstate.DeliverySending),
 			string(dbstate.DeliveryDelivered), string(dbstate.DeliveryCompleted), string(dbstate.DeliveryFailed),
 			string(dbstate.DeliveryCancelled), string(dbstate.DeliveryUncertain))},
-		{"delivery_steers", "state", strs(
-			string(dbstate.SteerRecorded), string(dbstate.SteerSending), string(dbstate.SteerUncertain),
-			string(dbstate.SteerDelivered), string(dbstate.SteerCompleted), string(dbstate.SteerFailed),
-			string(dbstate.SteerCancelled), string(dbstate.SteerConverted))},
 		{"push_notifications", "state", strs(
 			string(dbstate.PushPending), string(dbstate.PushSent), string(dbstate.PushSuppressed), string(dbstate.PushFailed),
 			string(dbstate.PushSkipped))},
@@ -206,7 +202,6 @@ func TestStateConstantsMatchChecks(t *testing.T) {
 			string(api.TaskProjectionCiStateFailure), string(api.TaskProjectionCiStateUnknown))},
 		{"session_messages", "role", strs(string(api.MessageRoleUser), string(api.MessageRoleAssistant))},
 		{"deliveries", "source", strs(string(api.MessageSourceUser), string(api.MessageSourceMainloop))},
-		{"delivery_steers", "source", strs(string(api.MessageSourceUser), string(api.MessageSourceMainloop))},
 		{"transcript_sessions", "state", strs(
 			string(transcripts.StateActive), string(transcripts.StateComplete), string(transcripts.StateUnavailable))},
 		{"transcript_entries", "kind", strs(

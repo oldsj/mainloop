@@ -104,8 +104,6 @@ type Deps struct {
 	// Preview routes preview hosts to workspace dev servers. Nil serves no previews, and a
 	// preview host is then refused by the Host guard like any unknown host.
 	Preview *preview.Proxy
-	// Live relays GET /sessions/{id}/live to the session's SDK runner. Nil serves no live sessions.
-	LiveRelay *preview.Live
 	// HITL observes kagent for tasks that wait for the owner and carries the answers back.
 	HITL *hitl.Service
 	// Attention is the owner's inbox.
@@ -238,16 +236,12 @@ func (s *Server) Handler() (http.Handler, error) {
 	})
 	// Authentication sits inside CORS, so a refusal still carries the CORS headers the browser needs
 	// to read it, and ahead of the body cap and validator, so an unauthenticated caller learns
-	// nothing from a 422. It covers the live relay and the SSE streams, which are routes like any other.
+	// nothing from a 422. It covers the SSE streams, which are routes like any other.
 	authn, err := d.Auth.Middleware(spec)
 	if err != nil {
 		return nil, err
 	}
-	inner := routes
-	if d.LiveRelay != nil {
-		inner = d.LiveRelay.Route(routes)
-	}
-	ownerAPI := httpx.Chain(inner,
+	ownerAPI := httpx.Chain(routes,
 		httpx.HostGuard(cfg.AllowedAPIHosts(), cfg.IsDev(), "/health"),
 		httpx.OriginGuard(cfg.FrontendOrigin(), cfg.IsDev()),
 		httpx.CORS(cfg.FrontendOrigin(), cfg.IsDev()),

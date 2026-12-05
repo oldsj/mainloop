@@ -99,7 +99,7 @@ function placeholder(
 }
 
 /**
- * The text box and its send button, drawn as the live view's composer is. Enter sends, Shift+Enter adds a line, IME composition never sends.
+ * The text box and its send button. Enter sends, Shift+Enter adds a line, IME composition never sends.
  * When `commands` names slash commands, a leading `/` opens an autosuggest dropdown: Up/Down moves
  * the highlight, Tab accepts it, Enter accepts it too unless the typed name is already exact (then
  * it sends), and Escape dismisses the dropdown without accepting.
@@ -467,7 +467,7 @@ export function Composer({
               ))}
             </ul>
           ) : null}
-          {/* One box, as in the live view: the prompt mark, the text and the send key. */}
+          {/* One box: the prompt mark, the text and the send key. */}
           <div
             className={cn(
               'border-border focus-within:border-ring pl-sm flex items-end gap-2 border p-1',

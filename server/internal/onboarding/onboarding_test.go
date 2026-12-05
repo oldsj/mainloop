@@ -82,7 +82,6 @@ func fullSpec() onboarding.Spec {
 		Why:              "Pilot: run OpenCozy UI work through Mainloop.",
 		Harness:          "opencozy",
 		VerificationMode: "ci",
-		WorkspaceService: &api.WorkspaceService{Command: []string{"pnpm", "dev"}, Ports: []api.WorkspacePort{{Name: "web", Number: 5173}}},
 		Services:         []string{"postgres:16"},
 		WorkspaceSize:    "large",
 	}
@@ -122,7 +121,6 @@ func TestProposeOpensOneApprovalCard(t *testing.T) {
 		"Project: new; approving imports it.",
 		"Harness: opencozy.",
 		"Checks: ci.",
-		"Workspace service: pnpm dev; ports web=5173.",
 		"Recorded, not applied (Mainloop has no declared services or workspace sizes yet): services postgres:16; workspace size large.",
 	} {
 		if !strings.Contains(it.QueueItem.Content, want) {
@@ -270,9 +268,6 @@ func TestProposeValidates(t *testing.T) {
 		"harness too long":   func(s *onboarding.Spec) { s.Harness = strings.Repeat("a", onboarding.MaxHarnessLen+1) },
 		"too many services":  func(s *onboarding.Spec) { s.Services = strings.Split("a,b,c,d,e,f,g,h,i", ",") },
 		"multi-line service": func(s *onboarding.Spec) { s.Services = []string{"postgres\nrm -rf"} },
-		"bad port": func(s *onboarding.Spec) {
-			s.WorkspaceService = &api.WorkspaceService{Command: []string{"x"}, Ports: []api.WorkspacePort{{Name: "Web", Number: 0}}}
-		},
 	}
 	for name, mutate := range cases {
 		t.Run(name, func(t *testing.T) {
