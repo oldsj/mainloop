@@ -225,7 +225,7 @@ Not proven:
 
 | Observed state | User label | Meaning                                                                                                                                                                           |
 | -------------- | ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `running`      | RUNNING    | kagent reports the Session ready; an asleep Actor wakes on use.                                                                                                                      |
+| `running`      | RUNNING    | kagent reports the Session ready; an asleep Actor wakes on use.                                                                                                                   |
 | `resuming`     | RESUMING   | The Session is being created (including automatic create retries), or kagent is doing brief lifecycle work on it (a `SUSPENDED` state, or a suspend, resume or revert operation). |
 | `failed`       | FAILED     | kagent reports the Session failed, or automatic create retries stopped. `detail` carries the reason.                                                                              |
 | `unknown`      | UNKNOWN    | kagent is unreachable, has no such Session, or reports a deleting one.                                                                                                            |
