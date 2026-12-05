@@ -139,13 +139,8 @@ func TestAWorkerSessionSendClaimsFilesToo(t *testing.T) {
 		t.Fatalf("another session's upload: got %v", err)
 	}
 	mid := uuid.NewString()
-	// A steer is never a file send, even when asked for.
-	sent, err := e.svc.SendToWith(ctx, sessions.SourceUser, sid, mid, "see this", sessions.SendOptions{FileIDs: []string{ref.ID}, Steer: true})
-	if err != nil {
+	if _, err := e.svc.SendToWith(ctx, sessions.SourceUser, sid, mid, "see this", sessions.SendOptions{FileIDs: []string{ref.ID}}); err != nil {
 		t.Fatal(err)
-	}
-	if sent.Steered {
-		t.Fatal("a message with files was sent as a steer")
 	}
 	rows, err := dbq.New(e.pool).ListMessageFilesByMessage(ctx, mid)
 	if err != nil || len(rows) != 1 {

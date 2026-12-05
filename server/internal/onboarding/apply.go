@@ -35,7 +35,6 @@ const (
 // ProjectWriter is the project API the apply step uses.
 type ProjectWriter interface {
 	Import(ctx context.Context, text string) (dbq.Project, error)
-	SetWorkspaceService(ctx context.Context, id string, in api.WorkspaceService) (api.WorkspaceService, error)
 }
 
 // EnvironmentWriter is the environment API the apply step uses.
@@ -197,14 +196,6 @@ func (a *Applier) apply(ctx context.Context, p Proposal) (string, error) {
 			return "", fmt.Errorf("checks mode: %w", err)
 		}
 		if err := a.event(ctx, p.ID, "verification", "checks mode "+m); err != nil {
-			return "", err
-		}
-	}
-	if ws := p.Spec.WorkspaceService; ws != nil {
-		if _, err := a.Projects.SetWorkspaceService(ctx, project.ID, *ws); err != nil {
-			return "", fmt.Errorf("workspace service: %w", err)
-		}
-		if err := a.event(ctx, p.ID, "workspace_service", "command "+strings.Join(ws.Command, " ")); err != nil {
 			return "", err
 		}
 	}

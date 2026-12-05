@@ -531,10 +531,6 @@ func TestAdversarialRequests(t *testing.T) {
 			e.exec(`UPDATE workspace_writer_claims SET held=true,generation=2`)
 			return b, nil
 		}, "stale_writer_generation"},
-		{"changed runtime", func(e *env, b []byte) ([]byte, func(*http.Request)) {
-			e.native.session.PreparedRevision = "replacement"
-			return b, nil
-		}, "runtime_changed"},
 		{"another repository", func(e *env, b []byte) ([]byte, func(*http.Request)) {
 			return b, func(r *http.Request) { r.URL.Path = "/oldsj/beta.git/git-receive-pack" }
 		}, "repository_mismatch"},
@@ -1083,7 +1079,7 @@ func TestChildRequiresLiveParent(t *testing.T) {
 }
 
 func TestFreshAuthorityBeforePublication(t *testing.T) {
-	for _, kind := range []string{"writer", "runtime", "policy", "remote ref"} {
+	for _, kind := range []string{"writer", "policy", "remote ref"} {
 		t.Run(kind, func(t *testing.T) {
 			e := newEnv(t)
 			e.upstream.before = func(stage string) {
@@ -1094,10 +1090,6 @@ func TestFreshAuthorityBeforePublication(t *testing.T) {
 				case "writer":
 					e.exec(`UPDATE task_attempts SET state=state`)
 					e.exec(`UPDATE agent_bindings SET mcp_grant_kind='none' WHERE session_id='ws'`)
-				case "runtime":
-					e.native.mu.Lock()
-					e.native.session.PreparedRevision = "replacement"
-					e.native.mu.Unlock()
 				case "policy":
 					if err := e.svc.SetPolicy(context.Background(), "p", 1, Policy{DefaultBranch: "main", ProtectedPatterns: []string{"*"}}); err != nil {
 						t.Fatal(err)

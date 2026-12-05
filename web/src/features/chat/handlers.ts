@@ -185,7 +185,11 @@ function startTurn(native: NativeSessionInfo, messageId: string): NativeSessionI
  */
 export function createChatBackend(
   initial: Partial<ChatBackendState> = {},
-  options: { autoEndTurnMs?: number } = {}
+  options: {
+    autoEndTurnMs?: number;
+    /** What every auto-ended turn replies; `Echo: <message>` when not given. */
+    reply?: string;
+  } = {}
 ) {
   const freshState = (): ChatBackendState => ({
     mainThread: mainThreadFixture(),
@@ -543,7 +547,7 @@ export function createChatBackend(
         conversation_id: conversationId,
         native: startTurn(state.mainThread.native ?? nativeFixture(), message.id)
       };
-      scheduleTurnEnd(() => endTurn(`Echo: ${body.message}`));
+      scheduleTurnEnd(() => endTurn(options.reply ?? `Echo: ${body.message}`));
       if (lost === 'recorded') return HttpResponse.error();
       const response: Schemas['ChatResponse'] = {
         conversation_id: conversationId,
@@ -594,7 +598,7 @@ export function createChatBackend(
         native: startTurn(thread.native, message.id),
         messages: [...thread.messages, message]
       });
-      scheduleTurnEnd(() => endSessionTurn(sessionId, `Echo: ${body.message}`));
+      scheduleTurnEnd(() => endSessionTurn(sessionId, options.reply ?? `Echo: ${body.message}`));
       if (lost === 'recorded') return HttpResponse.error();
       const response: Schemas['SessionMessageResponse'] = {
         status: 'ok',

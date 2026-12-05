@@ -128,41 +128,6 @@ const control = (overrides: Partial<MainProviderControl> = {}): MainProviderCont
 
 const withProvider = (provider: MainProviderInfo | null) => mainThreadFixture({ provider });
 
-describe('MainThreadHeader under the live view', () => {
-  const controls = <button type="button">Retry now</button>;
-
-  it('shows one status word, the live one, for a session at rest', () => {
-    view(mainThreadFixture({ native: nativeFixture({ session_state: 'suspended' }) }), {
-      live: { status: 'ready', controls: null }
-    });
-    expect(screen.getAllByRole('status')).toHaveLength(1);
-    expect(screen.getByTestId('mt-state')).toHaveTextContent(/^ready$/);
-    expect(screen.queryByRole('button', { name: /wake|resume/i })).toBeNull();
-  });
-
-  it('puts the live view’s control in the row', () => {
-    view(mainThreadFixture(), { live: { status: 'unavailable', controls } });
-    expect(screen.getByRole('button', { name: 'Retry now' })).toBeInTheDocument();
-  });
-
-  it('keeps a failed last message above a resting live view, and needs you above it', () => {
-    const failed = mainThreadFixture({
-      native: nativeFixture({ deliveries: [deliveryFixture({ state: 'failed' })] })
-    });
-    const { rerender } = view(failed, { live: { status: 'ready', controls } });
-    expect(screen.getByTestId('mt-state')).toHaveTextContent('last message failed');
-    rerender(
-      <MainThreadHeader info={failed} offline={false} live={{ status: 'needs you', controls }} />
-    );
-    expect(screen.getByTestId('mt-state')).toHaveTextContent('needs you');
-  });
-
-  it('says unreachable when offline, whatever the live view says', () => {
-    view(mainThreadFixture(), { offline: true, live: { status: 'working', controls } });
-    expect(screen.getByTestId('mt-state')).toHaveTextContent('unreachable');
-  });
-});
-
 describe('MainThreadHeader session info', () => {
   it('is a labelled toggle that opens the topic index', async () => {
     view(mainThreadFixture());

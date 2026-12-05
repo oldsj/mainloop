@@ -90,7 +90,6 @@ func fullSpec() onboarding.Spec {
 		Why:              "Pilot: run OpenCozy UI work through Mainloop.",
 		EnvironmentImage: "ghcr.io/oldsj/opencozy-env@sha256:" + strings.Repeat("a", 64),
 		VerificationMode: "ci",
-		WorkspaceService: &api.WorkspaceService{Command: []string{"pnpm", "dev"}, Ports: []api.WorkspacePort{{Name: "web", Number: 5173}}},
 		Services:         []string{"postgres:16"},
 		WorkspaceSize:    "large",
 	}
@@ -130,7 +129,6 @@ func TestProposeOpensOneApprovalCard(t *testing.T) {
 		"GitHub App: installed",
 		"Project: new; approving imports it.",
 		"Checks: ci.",
-		"Workspace service: pnpm dev; ports web=5173.",
 		"Recorded, not applied (Mainloop has no declared services or workspace sizes yet): services postgres:16; workspace size large.",
 	} {
 		if !strings.Contains(it.QueueItem.Content, want) {
@@ -278,9 +276,6 @@ func TestProposeValidates(t *testing.T) {
 		"architecture, no image": func(s *onboarding.Spec) { s.EnvironmentImage = ""; s.EnvironmentArchitecture = "arm64" },
 		"too many services":      func(s *onboarding.Spec) { s.Services = strings.Split("a,b,c,d,e,f,g,h,i", ",") },
 		"multi-line service":     func(s *onboarding.Spec) { s.Services = []string{"postgres\nrm -rf"} },
-		"bad port": func(s *onboarding.Spec) {
-			s.WorkspaceService = &api.WorkspaceService{Command: []string{"x"}, Ports: []api.WorkspacePort{{Name: "Web", Number: 0}}}
-		},
 	}
 	for name, mutate := range cases {
 		t.Run(name, func(t *testing.T) {

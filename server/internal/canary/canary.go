@@ -233,7 +233,7 @@ func (r runner) ping(ctx context.Context, session string) (string, error) {
 		return "", err
 	}
 	if sent.Status != api.SessionMessageResponseStatusOk {
-		// Queued or steered behind an open turn: an earlier canary turn never ended.
+		// Queued behind an open turn: an earlier canary turn never ended.
 		r.stop(ctx, session)
 		return "", fmt.Errorf("message %s: an earlier turn is still open; stopped it", sent.Status)
 	}

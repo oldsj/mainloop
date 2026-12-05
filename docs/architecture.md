@@ -46,13 +46,12 @@ either.
 stateDiagram-v2
   [*] --> Running: workspace created
   Running --> Asleep: kagent's quiesce delay passes with no use
-  Asleep --> Running: message, preview request or live-view attach
+  Asleep --> Running: message or preview request
 ```
 
 A sleeping Session stays `READY` and shows as `running`: Mainloop does not read the runtime
 association, so it does not tell asleep from awake. What wakes it is the next A2A send, or a
-connection through the Substrate router (a preview request
-or a live-view attach). Opening a workspace page does not wake its actor. Processes do not survive
+connection through the Substrate router (a preview request). Opening a workspace page does not wake its actor. Processes do not survive
 sleep, because snapshots are data-only: the checkout is kept, but a dev server must be started
 again after a wake. The workspace's `dev.idle_timeout_minutes` is still stored and returned but is
 no longer enforced.
@@ -144,15 +143,18 @@ when kagent reports one, then the actor its A2A authority names, and otherwise k
 (`session-<kagent session id, lower case>` in `KAGENT_ACTOR_ATESPACE`). The proxy asks kagent to
 wake nothing: the `CONNECT` through the router is what wakes a sleeping Actor. A Session that is
 not `READY` gets the "waking up" page (`503`, `Retry-After: 2`) and the router is not contacted.
-A preview of a just-woken workspace can fail until the agent has started the dev server again.
+A preview of a just-woken workspace can fail until the agent has started the dev server again, so
+previews work only while the workspace is awake, in practice during a turn. A project's preview
+ports (`GET`/`PUT /projects/{project_id}/preview-ports`) are copied to each workspace created
+without its own.
 
-The router connection (previews and the live-view relay) is the one place Mainloop talks to
+The router connection (previews) is the one place Mainloop talks to
 Substrate itself, over mutual TLS. [AGENTS.md](../AGENTS.md) says the Substrate workspace adapter
 is being removed: do not extend this path, and do not add another workspace runtime.
 
 ## Isolation and known gaps
 
-- Preview and live-view CONNECT traffic goes through the Substrate router over mutual TLS: the
+- Preview CONNECT traffic goes through the Substrate router over mutual TLS: the
   backend presents a pod certificate whose SPIFFE ID must be on the router's allow-list, and
   verifies the router against the servicedns trust bundle. The router knows nothing of owners or
   ports; those checks live in Mainloop. The backend reaches Substrate only through this path.

@@ -2,8 +2,8 @@ import { defineConfig, devices } from '@playwright/test';
 
 /**
  * The browser tests for the main-thread chat (`e2e/`). By default the app is served by Vite with
- * Mock Service Worker and the e2e seed (`src/test/msw/e2e-seed.ts`): a fake runner behind the live
- * view and fixtures for the requests, so the run is deterministic and needs no backend or secrets.
+ * Mock Service Worker and the e2e seed (`src/test/msw/e2e-seed.ts`): a fake chat backend and
+ * fixtures for the requests, so the run is deterministic and needs no backend or secrets.
  * CI runs exactly this. Both shells are covered: a desktop window and a Pixel 5 (393x851).
  *
  * `E2E_BASE_URL` runs the same specs against a deployed instance instead, such as mainloop-dev;
@@ -14,7 +14,7 @@ const port = Number(process.env.E2E_PORT ?? 5183);
 
 export default defineConfig({
   testDir: './e2e',
-  // The dev server compiles on first load, and a scripted turn runs for about ten seconds, a real agent's much longer.
+  // The dev server compiles on first load, and a real agent's turn runs much longer than a seeded one.
   timeout: target ? 300_000 : 60_000,
   expect: { timeout: 15_000 },
   fullyParallel: true,
@@ -24,7 +24,7 @@ export default defineConfig({
   use: {
     baseURL: target ?? `http://127.0.0.1:${port}`,
     trace: 'on-first-retry',
-    // The live view's own channel is a websocket, which a service worker may intercept.
+    // Mock Service Worker serves the API from a service worker.
     serviceWorkers: 'allow'
   },
   webServer: target

@@ -107,7 +107,7 @@ func TestTheMCPProcessCanSendButRunsNoLoops(t *testing.T) {
 		t.Fatal(err)
 	}
 	svc := newMCPTasks(cfg, nil, reg, kc, quiet)
-	// Follow-ups, steers and supervisor sends need a sender and the liveness reader; the loops need
+	// Follow-ups and supervisor sends need a sender and the liveness reader; the loops need
 	// a workspace runtime, which only serve-api has.
 	if svc.Sessions == nil || svc.Liveness == nil {
 		t.Fatalf("sessions = %v, liveness = %v", svc.Sessions, svc.Liveness)

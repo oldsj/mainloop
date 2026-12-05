@@ -29,7 +29,7 @@ one layer-2 agent and that main no longer puts work into a project except throug
 
 - The standing supervisor is a **task**: a root coordination task with `standing = true` and a
   `project_id`. Being a task gives it, unchanged, everything a supervisor already has: children
-  whose reports route to it, `steer`/`follow_up`/`task_cancel`/`task_retry` over them, loops,
+  whose reports route to it, `follow_up`/`task_cancel`/`task_retry` over them, loops,
   transcripts, liveness, a task page and a session page.
 - **One per project, until the owner retires it.** A partial unique index on
   `tasks (project_id) WHERE standing` and not ended makes a second one impossible
@@ -44,7 +44,7 @@ one layer-2 agent and that main no longer puts work into a project except throug
   `supervisor_send(project_id, request_id, text)`. It ensures the supervisor exists and sends
   `text` to its session like `follow_up` does (`[message from main]`, message id from the caller
   and `request_id`, so a retry never sends twice), waking it. The result names the supervisor's
-  task and session and says `sent` or `queued`. Main can also use `steer`, `follow_up`,
+  task and session and says `sent` or `queued`. Main can also use `follow_up`,
   `task_get`, `task_transcript` on it by task id, as on any task.
 - **Main's `delegate` with a `project_id` is refused** (409 `project_supervisor`, "send the work
   to the project's supervisor with supervisor_send"), for both modes. The refusal comes after the
@@ -72,7 +72,7 @@ one layer-2 agent and that main no longer puts work into a project except throug
   moves a standing supervisor with no turn running (no kagent task submitted or working, nothing
   queued for it) to `waiting`/`idle` instead of `stalled`; `stalled` applies to it only while a
   turn is open and records nothing new for `TASK_STALL_TIMEOUT` (a wedged turn).
-- **Wakes** on a message: main's `supervisor_send`/`follow_up`/`steer`, the owner's composer or
+- **Wakes** on a message: main's `supervisor_send`/`follow_up`, the owner's composer or
   follow-up, a child's report, a loop firing, a check watch. Each is an existing delivery to its
   session; the delivery that starts a turn moves the task to `running` and sets the attempt's
   `reopened_at`, so `TASK_MAX_RUNTIME` bounds a **wake**, not the supervisor's whole life.
@@ -128,7 +128,7 @@ account of them. Both are on the supervisor's tab and task page.
 ## Workers and caps
 
 The supervisor spawns workers and reviewers with `delegate` (its project is inherited; code tasks
-need the project's environment as today), and steers, follows up, cancels, retries and reads them
+need the project's environment as today), and follows up, cancels, retries and reads them
 with the tools it already has. `TASK_MAX_CHILDREN_PER_PARENT` and `TASK_MAX_CHILDREN_GLOBAL` (and
 the overflow tier) apply unchanged; supervisors are root tasks, so they hold no worker slot. One
 consequence: every code task becomes a child, so the global cap now counts work main used to start

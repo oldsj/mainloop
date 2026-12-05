@@ -66,8 +66,7 @@ History before `e776537` describes the retired Python backend. Where other text 
   `WORKSPACE_CREATE_RETRY_INITIAL_SECONDS`, `_MAX_SECONDS` and `_WINDOW_SECONDS`.
 - There are no suspend or resume operations, and Mainloop never asks kagent to suspend or wake a
   Session. kagent suspends an idle Session's Actor itself, after its own quiesce delay, and wakes
-  it on use: the next A2A send or a connection through the Substrate router (a preview request or
-  a live-view attach). A sleeping Session stays `READY` and shows as `running`, since it runs on
+  it on use: the next A2A send or a connection through the Substrate router (a preview request). A sleeping Session stays `READY` and shows as `running`, since it runs on
   use. Mainloop does not read the runtime association, so it does not tell asleep from awake.
   `RUNTIME_STATE_SUSPENDED` and the `SUSPEND`,
   `RESUME` and `REVERT` operations can still appear briefly for kagent's own lifecycle work;
@@ -310,8 +309,7 @@ workspace operations.
   excluded: task provisioning retries its own creates.
 - There is no suspend or resume. kagent puts an idle workspace's Actor to sleep after its own
   quiesce delay; the workspace still reads `running` and keeps its checkout, its workspace grant
-  and its token hash. The next message, a preview request or a live-view
-  attach wakes it. Processes do not survive sleep, so the agent has to start a dev server again
+  and its token hash. The next message or a preview request wakes it. Processes do not survive sleep, so the agent has to start a dev server again
   after a wake.
 - Delete is refused (`409`) while a delivery is open. If the create's outcome was never known,
   delete first resolves it with the same idempotent `CreateSession` (the stored request id and the
@@ -349,7 +347,7 @@ nothing of owners or ports, so the owner check is Mainloop's. Mainloop does not 
 kagent to wake anything: the `CONNECT` through the router is what wakes a sleeping Actor. A
 Session that is not `READY` shows the waking page and the router is not contacted. Processes do
 not survive sleep, so a preview of a just-woken workspace can fail until the agent has started the
-dev server again, unless the project declares a workspace service (below).
+dev server again (see [project preview ports](#project-preview-ports)).
 
 ## Preview screenshots
 
@@ -428,44 +426,30 @@ This is anonymous browsing: the browser has no sign-in and no credential. It is 
 - **Size.** The browser adds about 1 GB uncompressed (about 270 MB compressed, measured on arm64)
   to the dev image. `chromium-headless-shell` would save roughly 200 MB if headless-only is enough.
 
-## Workspace service
+## Project preview ports
 
-A project can declare a workspace service: the argv of a long-running process, such as a
-development server, and the preview ports of its workspaces. Both are set with
-`PUT /projects/{id}/workspace-service` or the project page's Workspace service section
-(`{"command": [...], "ports": [{"name": "web", "number": 3000}]}`: at most 61 non-empty arguments
-of at most 4096 bytes, `[]` declaring none; at most 16 ports, unique by name and number, checked
-as `dev.ports` is) and read with `GET`. It is owner-only Mainloop configuration, never read from
-the repository. Ports and command are independent: ports without a service are allowed.
+A project can declare the preview ports of its workspaces with
+`PUT /projects/{project_id}/preview-ports` or the project page's Preview ports section, and read
+them with `GET` (`{"ports": [{"name": "web", "number": 3000}]}`). It takes at most 16 ports, unique
+by name and number, each with a name matching `[a-z][a-z0-9-]{0,31}` and a number from 1 to 65535;
+anything else is `422`, and an unknown project is `404`. It is owner-only Mainloop configuration,
+never read from the repository.
 
-- **Ports.** A workspace whose create request has no `dev.ports`, which includes every task
-  workspace, declares the project's ports when it is planned, stored in `workspaces.ports` like
-  its own would be. A request that names ports, an empty list included, keeps them.
+A workspace whose create request has no `dev.ports`, which includes every task workspace, declares
+the project's ports when it is planned, stored in `workspaces.ports` like its own would be. A
+request that names ports, an empty list included, keeps them. Changing the project later changes
+only workspaces created after it.
 
-- **Create.** Mainloop no longer sends the command to kagent: `CreateSession` carries no
-  `Workspace.service_command` and workspaces store none. The workspace service feature itself is
-  removed separately; until then the preview hold below still keys off the project's declaration.
-- **Runtime (kagent).** kagent starts the command in the checkout at every start and resume of the
-  workspace's runtime, once the checkout is ready, without waiting for a turn,
-  so a preview that wakes the workspace also starts its service. kagent's harness owns the process
-  tree, caps its log at two 8 MiB files under `/data/workspace-service/`, and writes
-  `/data/workspace-service/status.json` (`command`, `state`, `pid`, exit status). The agent's
-  instructions say a declared service is already running and how to restart it; the agent reads
-  the workspace id and preview URLs from `command` there. A service that exits is not restarted
-  until the next resume.
-- **Preview hold.** For a workspace that declares a service, the preview proxy keeps retrying a
-  tunnel the router refuses (backoff from 250 ms to 2 s) for up to 10 seconds per request instead
-  of once. Past that, and for a `GET`, `HEAD` or `OPTIONS` whose tunnel closes before any response
-  (nothing listening on the port yet), it answers `503` with `Retry-After: 2` and a "Workspace
-  service starting" page that reloads itself every 2 seconds and names the service log. Other
-  methods keep the `502` "outcome unknown" answer and are never replayed. A workspace with no
-  service keeps the single retry and the plain waking page.
+Mainloop starts no process in the workspace: the agent starts its dev server during a turn.
+Processes do not survive sleep, so a preview works only while the workspace is awake and the agent
+has the server running, in practice during a turn. A preview request to a sleeping workspace wakes
+it but finds nothing listening until the agent starts the server again.
 
-Known limits: a [forked workspace](#forked-workspaces-issue-311) keeps the source workspace's
-command, so its service sees the source's `MAINLOOP_WORKSPACE_ID` and preview URLs (kagent's fork
-copies the Session's workspace). The variables are in the service's environment, not the agent's
-process environment. There is no UI or MCP tool for the setting yet. Tested against fakes (the fake
-router and fake kagent); not measured against a live router or kagent.
+Removed (2026-12-05): the workspace service (a project's service command that kagent started at
+each resume, `GET`/`PUT /projects/{id}/workspace-service`, `workspaces.service_command`,
+`/data/workspace-service/`, and the preview proxy's "Workspace service starting" hold). The
+migration drops the command columns and renames `projects.workspace_service_ports` to
+`preview_ports`.
 
 Mainloop has one owner, set by `MAINLOOP_OWNER_ID` (default `local-dev-user`, which Kind and
 local development use). Every REST handler and the preview proxy take the user from the configured owner.
@@ -610,7 +594,7 @@ request id, access log and panic recovery still wrap it. Any other host is the A
   denied" in the router's log; measured on Substrate 1.0.1 on Kind). By then the request has been
   forwarded, so it is a `502` and is not replayed. A missing or unreadable credential file, or a
   router certificate the trust bundle does not sign, fails the dial before anything is sent: after
-  the one retry (or the service hold, see [workspace service](#workspace-service)) the owner sees the waking page, logged as "preview tunnel not ready" with the
+  the one retry the owner sees the waking page, logged as "preview tunnel not ready" with the
   reason. The chart's `substrateRouterAuth.enabled` mounts both files into the API container only.
 - **Tunnel.** `CONNECT actor-upstream:<port>` to `SUBSTRATE_ROUTER_ADDRESS` with
   `ate-target-actor: <atespace>/<actor name>` from the kagent Session's runtime association (read
@@ -736,7 +720,7 @@ about the current API:
 
 **Not verified live on the current kagent API (`kagent.api.v1`, Substrate 1.0):** everything
 above about sleep and wake. That kagent suspends an idle Actor and keeps the Session `READY`,
-that a send, a preview request or a live-view attach wakes it, and the observed-state mapping are implemented and tested
+that a send or a preview request wakes it, and the observed-state mapping are implemented and tested
 with fakes only. A live check on a Kind stack is pending.
 
 **Not verified live:**

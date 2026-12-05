@@ -127,7 +127,7 @@ func TestBusyStandingSupervisorPastItsRuntimeBoundIsNotBlocked(t *testing.T) {
 }
 
 // A supervisor blocked runtime_limit before the rollover existed is lifted by anyone's follow-up, and
-// neither main's follow-up nor its steer is refused runtime_limit_needs_owner.
+// main's follow-up is not refused runtime_limit_needs_owner.
 func TestMainReachesAStandingSupervisorBlockedOnTheRuntimeLimit(t *testing.T) {
 	r := newRig(t)
 	r.run()
@@ -136,11 +136,6 @@ func TestMainReachesAStandingSupervisorBlockedOnTheRuntimeLimit(t *testing.T) {
 	main := r.mainPrincipal()
 	attempt, _ := r.attemptOf(id)
 	r.exec(`UPDATE tasks SET status = 'blocked', reason = 'runtime_limit', version = version + 1 WHERE id = $1`, id)
-
-	// When main steers it, Then it is not refused for the owner
-	if _, err := r.svc.Steer(context.Background(), main, tasks.SteerInput{TaskID: id, RequestID: "s1", Text: "go on"}); err != nil {
-		t.Fatalf("main's steer: %v", err)
-	}
 
 	// When main follows up, Then the bound is lifted and the runtime bound starts again
 	if _, err := r.svc.FollowUp(context.Background(), main, tasks.FollowUpInput{TaskID: id, RequestID: "f1", Text: "go on"}); err != nil {

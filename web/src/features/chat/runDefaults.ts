@@ -95,44 +95,6 @@ function fieldWords(run: RunField, role: DefaultsRole): string {
   return sourceWords(run.source, run.from ?? role);
 }
 
-export interface RunNotes {
-  /** One note for the whole chip, when the model and the effort come from the same place. */
-  all?: string;
-  /** A note per part, when they do not. */
-  model?: string;
-  effort?: string;
-  /** The recorded values for the chip to fall back on; see `runRecorded`. */
-  recorded?: { model?: string; effort?: string };
-}
-
-/**
- * The notes the session controls chip shows, so "opus-5-5 · high" says whose choice it is:
- * "(worker default)" when both come from one place, or one note per part when they differ. The
- * provider's own is not noted: it is what the chip means when it says nothing, and the row has no
- * room to spare on a phone.
- */
-export function runNotes(run: RunDefaults, role: DefaultsRole): RunNotes {
-  const note = (f: RunField) => (f.source === 'provider' ? undefined : fieldWords(f, role));
-  const model = note(run.model);
-  const effort = note(run.effort);
-  if (run.model.source === run.effort.source && model === effort) {
-    return model ? { all: model } : {};
-  }
-  return { ...(model ? { model } : {}), ...(effort ? { effort } : {}) };
-}
-
-/**
- * The model and effort Mainloop has on record for the session: its own choice, else the owner's
- * default. The session controls chip shows them while the runner has not said what it runs (a
- * session that is asleep or has ended). The provider's own is not known here, so it is left out.
- */
-export function runRecorded(run: RunDefaults): { model?: string; effort?: string } {
-  return {
-    ...(run.model.value ? { model: run.model.value } : {}),
-    ...(run.effort.value ? { effort: run.effort.value } : {})
-  };
-}
-
 /**
  * One field of the chat composer's line. A session's own choice is shown bare, as before; a role
  * default is shown with whose it is; the provider's is "default", since nothing is sent for it.

@@ -231,7 +231,7 @@ func TestBusyParentGetsTheReportLater(t *testing.T) {
 	parent, sup := r.supervisor()
 	_, supSession := r.attemptOf(parent)
 	// The supervisor's brief turn is still open, so the report waits, pending, for it to end: it is
-	// not refused, not steered into the turn, and not yet a message of its own.
+	// not refused and not yet a message of its own.
 	child := r.codeChild(sup, "feat")
 	r.eventually("child provisioned", func() bool { return r.opState(child) == "completed" })
 	_, binding := r.attemptOf(child)
@@ -244,9 +244,6 @@ func TestBusyParentGetsTheReportLater(t *testing.T) {
 	})
 	if n := r.count(`SELECT count(*) FROM session_messages WHERE session_id = $1 AND content LIKE '[report from%'`, supSession); n != 0 {
 		t.Fatalf("report messages = %d, want 0 while the turn is open", n)
-	}
-	if n := r.count(`SELECT count(*) FROM delivery_steers WHERE session_id = $1`, supSession); n != 0 {
-		t.Fatalf("the report was steered into the open turn")
 	}
 	// fakeSessions runs with no kagent client, so nothing is ever actually sent; admission is as far
 	// as this rig can observe. Once the supervisor's turn ends, the report is sent and admitted.
