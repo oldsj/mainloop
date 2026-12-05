@@ -2,16 +2,17 @@
 -- A project picks a kagent Harness (docs/specs/harness.md) instead of a registered development
 -- environment. The environment registry, its versions, grants and project selections are removed,
 -- and so is every pinned environment on workspaces, attempts and tasks: the image now comes from the
--- Harness of the Agent a workspace runs on, which the attempt already records.
-DROP TABLE project_environment_selections;
-DROP TABLE environment_grants;
-ALTER TABLE dev_environments DROP CONSTRAINT dev_environments_default_version_fk;
-DROP TABLE environment_versions;
-DROP FUNCTION reject_environment_version_mutation();
-DROP TABLE dev_environments;
+-- Harness of the Agent a workspace runs on, which the attempt already records. IF EXISTS because
+-- mainloop-dev ran this change once under an earlier number.
+DROP TABLE IF EXISTS project_environment_selections;
+DROP TABLE IF EXISTS environment_grants;
+ALTER TABLE IF EXISTS dev_environments DROP CONSTRAINT IF EXISTS dev_environments_default_version_fk;
+DROP TABLE IF EXISTS environment_versions;
+DROP FUNCTION IF EXISTS reject_environment_version_mutation();
+DROP TABLE IF EXISTS dev_environments;
 
-ALTER TABLE workspaces DROP COLUMN environment;
-ALTER TABLE tasks DROP COLUMN accepted_environment;
+ALTER TABLE workspaces DROP COLUMN IF EXISTS environment;
+ALTER TABLE tasks DROP COLUMN IF EXISTS accepted_environment;
 
 -- The routing trigger names the attempt's environment, so it is replaced before the column goes.
 -- +goose StatementBegin
@@ -24,15 +25,15 @@ BEGIN
     RETURN NEW;
 END $$;
 -- +goose StatementEnd
-ALTER TABLE task_attempts DROP COLUMN environment;
+ALTER TABLE task_attempts DROP COLUMN IF EXISTS environment;
 
 -- The Harness a project's code workspaces run on: one of the operator's WORKSPACE_HARNESSES. No
 -- row means the provider profile's own workspace Agent.
-CREATE TABLE project_harnesses (
+CREATE TABLE IF NOT EXISTS project_harnesses (
     project_id text PRIMARY KEY REFERENCES projects (id),
     harness text NOT NULL CHECK (harness ~ '^[a-z0-9]([-a-z0-9]*[a-z0-9])?$' AND length(harness) <= 63)
 );
 
 -- +goose Down
 -- Removed for good: Mainloop is greenfield and keeps no path back to the environment registry.
-DROP TABLE project_harnesses;
+DROP TABLE IF EXISTS project_harnesses;
