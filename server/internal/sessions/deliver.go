@@ -288,9 +288,6 @@ func (t *turn) ensureKagentSession(ctx context.Context) (string, error) {
 		if t.ksid == "" {
 			return "", errWorkspaceNotReady
 		}
-		if err := t.workspacePrepared(ctx); err != nil {
-			return "", err
-		}
 		if t.s.Waker != nil {
 			if err := t.s.Waker.Wake(ctx, *t.d.WorkspaceID); err != nil {
 				return "", fmt.Errorf("wake the workspace: %w", err)
@@ -354,32 +351,10 @@ func (t *turn) ensureKagentSession(ctx context.Context) (string, error) {
 	}
 }
 
-// workspacePrepared returns nil when the workspace needs no preparation or kagent has confirmed it.
-// kagent admits nothing to a prepared-workspace Session before then, and refuses a send with an
-// error that looks like a bad reply, so callers wait for it instead of sending.
-func (t *turn) workspacePrepared(ctx context.Context) error {
-	p, err := dbq.New(t.s.Pool).GetWorkspacePreparation(ctx, *t.d.WorkspaceID)
-	switch {
-	case errors.Is(err, pgx.ErrNoRows):
-		return nil
-	case err != nil:
-		return err
-	case p.State == dbstate.PreparationFailed:
-		return fmt.Errorf("%w: %s", errWorkspacePreparationFailed, p.Detail)
-	case p.State != dbstate.PreparationConfirmed:
-		return errWorkspacePreparing
-	}
-	return nil
-}
-
 // Failures of a workspace session's send that wait for the workspace or that no retry fixes.
 var (
 	errWorkspaceNotReady    = errors.New("the workspace has no kagent session yet")
 	errWorkspaceSessionGone = errors.New("the workspace's kagent session no longer exists")
-	// errWorkspacePreparing waits for kagent to confirm the workspace's preparation.
-	errWorkspacePreparing = errors.New("the workspace is not prepared yet")
-	// errWorkspacePreparationFailed is final: the session must be replaced.
-	errWorkspacePreparationFailed = errors.New("workspace preparation failed; replace the session")
 	// errTaskSessionGone is final: a task's kagent Session no longer exists, and with it the task's
 	// native context. The task is retried rather than given a new, empty Session.
 	errTaskSessionGone = errors.New("the task's kagent session no longer exists, so its context is lost; retry the task")
@@ -620,7 +595,7 @@ func (t *turn) send(ctx context.Context) (reconcile.Outcome, error) {
 		if errors.Is(err, reconcile.ErrLeaseLost) {
 			return reconcile.Retry(), err
 		}
-		if errors.Is(err, errWorkspaceNotReady) || errors.Is(err, errWorkspacePreparing) {
+		if errors.Is(err, errWorkspaceNotReady) {
 			// The workspace is still being made, so the delivery waits. A workspace that never gets its
 			// Session would hold the turn open for ever, so the wait has an end.
 			age := time.Since(t.d.CreatedAt)
@@ -643,7 +618,7 @@ func (t *turn) send(ctx context.Context) (reconcile.Outcome, error) {
 		}
 		var cfg *kagent.ConfigError
 		if errors.As(err, &cfg) || errors.Is(err, errWorkspaceSessionGone) || errors.Is(err, errTaskSessionGone) ||
-			errors.Is(err, errWorkspacePreparationFailed) || errors.Is(err, errSessionUnrecoverable) {
+			errors.Is(err, errSessionUnrecoverable) {
 			return t.settle(ctx, dbstate.DeliveryFailed,
 				NotSentPrefix+"could not prepare the kagent session: "+err.Error(), nil, false)
 		}

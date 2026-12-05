@@ -45,7 +45,6 @@ func (s *Service) Loop() reconcile.Loop {
 func (s *Service) Register(r *reconcile.Runner) {
 	r.Add(s.Loop())
 	r.Add(s.pushEnrollmentLoop())
-	r.Add(s.preparationLoop())
 	r.AddSweep(reconcile.Sweep{Name: "workspace-push-release", Every: time.Minute, Run: s.releaseEndedPush})
 	for _, sw := range s.sweeps() {
 		r.AddSweep(sw)
@@ -360,21 +359,13 @@ func notFoundErr(err error) bool {
 }
 
 // createRequest is the one request every attempt sends: the agent was resolved and stored when the
-// workspace was created, so later config changes cannot make a replay a different request.
+// workspace was created, so later config changes cannot make a replay a different request. It names
+// no repository: the agent clones it and checks out its branch on its first turn, as its brief says.
 func (w wsRow) createRequest() *kagentapi.CreateSessionRequest {
-	req := &kagentapi.CreateSessionRequest{
+	return &kagentapi.CreateSessionRequest{
 		Agent:     &kagentapi.ResourceReference{Namespace: w.AgentNamespace, Name: w.AgentName},
 		RequestId: w.RequestID,
-		Workspace: &kagentapi.Workspace{
-			Repo: w.RepoURL, Ref: w.Ref, Branch: w.Branch, Depth: w.Depth, ServiceCommand: w.ServiceCommand,
-		},
 	}
-	if e := w.environment(); e != nil {
-		req.DevelopmentEnvironment = &kagentapi.DevelopmentEnvironment{
-			Image: e.Image, Platform: e.Platform, PolicyIdentity: e.PolicyIdentity,
-		}
-	}
-	return req
 }
 
 func (s *Service) doCreate(ctx context.Context, w wsRow) result {

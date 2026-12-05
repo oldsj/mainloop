@@ -834,7 +834,7 @@ func (e *env) waitLeases(want int) {
 
 func (e *env) declareService(id string) {
 	e.t.Helper()
-	if _, err := e.pool.Exec(context.Background(), `UPDATE workspaces SET service_command = '{npm,run,dev}' WHERE id = $1`, id); err != nil {
+	if _, err := e.pool.Exec(context.Background(), `UPDATE projects SET workspace_service_command = '{npm,run,dev}' WHERE id = (SELECT project_id FROM workspaces WHERE id = $1)`, id); err != nil {
 		e.t.Fatal(err)
 	}
 }

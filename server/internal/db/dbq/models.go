@@ -1404,7 +1404,6 @@ type Workspace struct {
 	IdleSuspendedAt    *time.Time
 	CreatedAt          time.Time
 	UpdatedAt          time.Time
-	ServiceCommand     []string
 }
 
 type WorkspaceOp struct {
@@ -1422,22 +1421,6 @@ type WorkspaceOp struct {
 	LastError      *string
 	QuietSince     *time.Time
 	CreatedAt      time.Time
-}
-
-type WorkspacePreparation struct {
-	ID             string
-	IdempotencyKey string
-	ActionID       string
-	State          string
-	SetupProfile   string
-	SetupDigest    string
-	Detail         string
-	Attempts       int32
-	NextAttemptAt  time.Time
-	LeaseOwner     *string
-	LeaseUntil     *time.Time
-	CreatedAt      time.Time
-	UpdatedAt      time.Time
 }
 
 type WorkspacePushReservation struct {

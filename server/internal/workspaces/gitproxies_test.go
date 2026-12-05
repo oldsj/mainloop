@@ -6,7 +6,6 @@ import (
 	"testing"
 
 	"github.com/oldsj/mainloop/server/internal/api"
-	"github.com/oldsj/mainloop/server/internal/db/dbstate"
 	"github.com/oldsj/mainloop/server/internal/pushgate"
 	ka "github.com/oldsj/mainloop/server/third_party/kagentproto/kagent/api/v1"
 )
@@ -24,11 +23,23 @@ func proxyReferences(creds []*ka.SessionCredential) (read, push int) {
 	return read, push
 }
 
-// An owner workspace has no task attempt, so nothing may ever write through it, yet kagent prepares
-// it only with a push reference: it gets one that no reservation, grant or Secret backs, and it
-// reaches a confirmed preparation like any other.
-func TestAnEnvironmentWorkspaceWithoutAWritableAttemptIsPreparedWithAnInertPushReference(t *testing.T) {
-	h, _, w := gatedWorkspace(t)
+// An owner workspace has no task attempt, so nothing may ever write through it, yet it is created
+// with a push reference like any environment workspace: one that no reservation, grant or Secret
+// backs.
+func TestAnEnvironmentWorkspaceWithoutAWritableAttemptGetsAnInertPushReference(t *testing.T) {
+	h := newHarness(t, nil)
+	h.svc.Refs = &fakeRefs{sha: testSHA}
+	if _, err := h.create(api.CreateWorkspaceRequest{Branch: ptr("first")}); err != nil {
+		t.Fatal(err)
+	}
+	h.withGitProxies()
+	selectEnvironment(h)
+	w, err := h.create(api.CreateWorkspaceRequest{Branch: ptr("second")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.runBoth(h.ledger())
+	eventually(t, "the Session exists", func() bool { return h.row(w.WorkspaceId).KagentSessionID != nil })
 	var read, push int
 	for _, req := range h.fake.CreateRequests() {
 		if req.GetRequestId() == h.row(w.WorkspaceId).RequestID {
@@ -45,17 +56,15 @@ func TestAnEnvironmentWorkspaceWithoutAWritableAttemptIsPreparedWithAnInertPushR
 	if reservations != 0 || pushCredentials(h, w.WorkspaceId) != 0 {
 		t.Fatalf("the unreserved reference has authority: %d reservations, %d push credentials", reservations, pushCredentials(h, w.WorkspaceId))
 	}
-	h.runPreparation()
-	eventually(t, "the preparation to be confirmed", func() bool { return h.prepState(w.WorkspaceId) == dbstate.PreparationConfirmed })
 }
 
 // A development environment needs both Git transports; a server without them refuses the create
-// instead of making a workspace kagent can never prepare.
+// instead of making a workspace that can never publish.
 func TestAnEnvironmentWorkspaceIsRefusedWhenTheGitTransportsAreNotConfigured(t *testing.T) {
 	for _, kind := range []string{"neither", "read only", "gate without upstream"} {
 		t.Run(kind, func(t *testing.T) {
 			h := newHarness(t, nil)
-			h.svc.Refs = &fakeRefs{sha: prepSHA}
+			h.svc.Refs = &fakeRefs{sha: testSHA}
 			if _, err := h.create(api.CreateWorkspaceRequest{Branch: ptr("first")}); err != nil {
 				t.Fatal(err)
 			}
@@ -94,6 +103,6 @@ func TestAnEnvironmentWorkspaceWhoseGitTransportsWereLostIsRejected(t *testing.T
 		t.Fatalf("create op = %s, %v", op.State, op.LastError)
 	}
 	if len(h.fake.CreateRequests()) != 0 {
-		t.Fatal("a Session was made that kagent can never prepare")
+		t.Fatal("a Session was made that can never publish")
 	}
 }

@@ -14,6 +14,9 @@ notes: |
   Session.workspace_preparation = 21) #107 (workspace service: Workspace.service_command = 5) and #111 (agent dotfiles:
   CreateSessionRequest.dotfiles = 9, Session.dotfiles = 23, message Dotfiles in common.proto) and
   #112 (rpc UpdateSessionDotfiles, its request and response).
+  Mainloop no longer calls PrepareSessionWorkspace, sends Workspace or DevelopmentEnvironment on a
+  create, or reads Session.runtime_association or workspace_preparation outside liveactor (which the
+  live-view phase removes); the generated code still carries them until the next re-vendor.
   The field numbers are the 0.4 line's, which the overlay
   that carried them until #87 used too.
 
