@@ -1,19 +1,13 @@
-package dotfiles
+// Package secretscan finds credential-shaped text in what the owner or an agent writes for later
+// agents to read (owner instructions, owner memory), so a pasted secret is refused rather than
+// rendered into every brief. It reports rule names, never the matched text.
+package secretscan
 
-import (
-	"regexp"
-	"slices"
-)
-
-// Finding is one secret-scan match: the file and the rule. It never carries the matched text.
-type Finding struct {
-	Path string `json:"path"`
-	Rule string `json:"rule"`
-}
+import "regexp"
 
 // secretRules are high-precision patterns: known credential formats, key material, credentials in
-// URLs and literal credential assignments. There is no generic entropy rule, which minified
-// scripts in skills would trip. A match refuses the whole export.
+// URLs and literal credential assignments. There is no generic entropy rule, which code or minified
+// text quoted in instructions would trip.
 var secretRules = []struct {
 	name string
 	re   *regexp.Regexp
@@ -35,30 +29,13 @@ var secretRules = []struct {
 	{"credential_value", regexp.MustCompile(`(?i)["']?\b(?:api[_-]?key|access[_-]?token|auth[_-]?token|client[_-]?secret|secret[_-]?key|password)["']?\s*:\s*["'][^"'\s$]{12,}["']`)},
 }
 
-// Scan returns every rule that matches each file, sorted by path then rule.
-func Scan(files []File) []Finding {
-	var out []Finding
-	for _, f := range files {
-		for _, r := range secretRules {
-			if r.re.Match(f.Data) {
-				out = append(out, Finding{Path: f.Path, Rule: r.name})
-			}
+// Scan returns the name of every rule that matches text, in rule order; none for ordinary text.
+func Scan(text string) []string {
+	var out []string
+	for _, r := range secretRules {
+		if r.re.MatchString(text) {
+			out = append(out, r.name)
 		}
 	}
-	slices.SortFunc(out, func(a, b Finding) int {
-		if a.Path != b.Path {
-			if a.Path < b.Path {
-				return -1
-			}
-			return 1
-		}
-		if a.Rule < b.Rule {
-			return -1
-		}
-		if a.Rule > b.Rule {
-			return 1
-		}
-		return 0
-	})
 	return out
 }

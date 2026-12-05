@@ -172,7 +172,8 @@ export const baseHandlers = [
   // Settings shows the owner's memory; it is empty unless a test serves its own.
   http.get(url('/owner/memory'), () => HttpResponse.json(ownerMemory)),
   ...sessionDefaultsHandlers(),
-  ...dotfilesHandlers(),
+  // Settings shows the owner's instructions; there are none unless a test serves its own.
+  ...ownerInstructionsHandlers(),
   ...testSeen.handlers
 ];
 
@@ -182,94 +183,45 @@ export const baseHandlers = [
  */
 export const testChat = createChatBackend({});
 
-/** A session with no dotfiles recorded, no source and nothing to refresh. */
-export const noSessionDotfiles: Schemas['SessionDotfilesInfo'] = {
-  current: null,
-  source: null,
-  behind: false,
-  refreshable: false,
-  refresh: null
-};
-
 /**
- * `GET` and `PUT /dotfiles` and `/projects/{id}/dotfiles`, kept in memory with the server's
- * compare-and-swap: a stale `expected_version` is `409`, clearing drops ref and path.
+ * `GET` and `PUT /owner/instructions`, kept in memory as the server keeps them: the text is
+ * trimmed, a stale `expected_version` is `409`, text over the bound is `422`, and writing the
+ * current text again changes nothing.
  */
-export function dotfilesHandlers(
-  initial: {
-    owner?: Schemas['DotfilesSource'];
-    projects?: Record<string, Schemas['DotfilesSource']>;
-    /** Per session id; any other session has `noSessionDotfiles`. */
-    sessions?: Record<string, Schemas['SessionDotfilesInfo']>;
-  } = {}
-) {
-  const none: Schemas['DotfilesSource'] = { repository: null, ref: '', path: '', version: 0 };
-  let owner = initial.owner ?? none;
-  const projects = new Map(Object.entries(initial.projects ?? {}));
-  const sessions = new Map(Object.entries(initial.sessions ?? {}));
-  const write = (current: Schemas['DotfilesSource'], body: Schemas['DotfilesSourceUpdate']) => {
-    if (body.expected_version !== current.version) return null;
-    const set = body.repository !== null;
-    return {
-      repository: body.repository,
-      ref: set ? (body.ref ?? '') : '',
-      path: set ? (body.path ?? '').replace(/\/$/, '') : '',
-      version: current.version + 1
-    };
+export function ownerInstructionsHandlers(initial: Partial<Schemas['OwnerInstructions']> = {}) {
+  let current: Schemas['OwnerInstructions'] = {
+    version: 0,
+    text: '',
+    max_bytes: 8192,
+    updated_at: null,
+    ...initial
   };
-  const stale = () =>
-    HttpResponse.json({ detail: { reason: 'stale_dotfiles_source' } }, { status: 409 });
   return [
-    http.get(url('/dotfiles'), () => HttpResponse.json(owner)),
-    http.put(url('/dotfiles'), async ({ request }) => {
-      const next = write(owner, (await request.json()) as Schemas['DotfilesSourceUpdate']);
-      if (!next) return stale();
-      owner = next;
-      return HttpResponse.json(owner);
-    }),
-    http.get(url('/projects/:project_id/dotfiles'), ({ params }) =>
-      HttpResponse.json(projects.get(String(params.project_id)) ?? none)
-    ),
-    http.put(url('/projects/:project_id/dotfiles'), async ({ params, request }) => {
-      const id = String(params.project_id);
-      const next = write(
-        projects.get(id) ?? none,
-        (await request.json()) as Schemas['DotfilesSourceUpdate']
-      );
-      if (!next) return stale();
-      projects.set(id, next);
-      return HttpResponse.json(next);
-    }),
-    http.get(url('/sessions/:session_id/dotfiles'), ({ params }) =>
-      HttpResponse.json(sessions.get(String(params.session_id)) ?? noSessionDotfiles)
-    ),
-    // A refresh applies the source's commit, as the server does once kagent holds it.
-    http.post(url('/sessions/:session_id/dotfiles/refresh'), async ({ params, request }) => {
-      const id = String(params.session_id);
-      const info = sessions.get(id) ?? noSessionDotfiles;
-      const source = info.source;
-      if (!info.refreshable || !source?.commit) {
-        return HttpResponse.json({ detail: 'Nothing to refresh' }, { status: 409 });
+    http.get(url('/owner/instructions'), () => HttpResponse.json(current)),
+    http.put(url('/owner/instructions'), async ({ request }) => {
+      const body = (await request.json()) as Schemas['OwnerInstructionsUpdate'];
+      if (body.expected_version !== current.version) {
+        return HttpResponse.json(
+          { detail: 'Owner instructions changed since they were read' },
+          { status: 409 }
+        );
       }
-      const body = (await request.json()) as Schemas['SessionDotfilesRefreshRequest'];
-      const pin: Schemas['SessionDotfiles'] = {
-        status: 'ready',
-        reason: '',
-        repository: source.repository,
-        ref: source.ref,
-        path: source.path,
-        commit: source.commit,
-        digest: `sha256:${'0'.repeat(64)}`
-      };
-      const refresh: Schemas['SessionDotfilesRefresh'] = {
-        id: body.request_id,
-        state: 'applied',
-        reason: '',
-        dotfiles: pin,
-        created_at: new Date().toISOString()
-      };
-      sessions.set(id, { ...info, current: pin, behind: false, refresh });
-      return HttpResponse.json(refresh);
+      const text = body.text.trim();
+      if (new TextEncoder().encode(text).length > current.max_bytes) {
+        return HttpResponse.json(
+          { detail: `Owner instructions must be at most ${current.max_bytes} bytes` },
+          { status: 422 }
+        );
+      }
+      if (text !== current.text) {
+        current = {
+          ...current,
+          version: current.version + 1,
+          text,
+          updated_at: new Date().toISOString()
+        };
+      }
+      return HttpResponse.json(current);
     })
   ];
 }

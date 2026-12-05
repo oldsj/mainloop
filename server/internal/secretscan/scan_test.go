@@ -1,11 +1,11 @@
-package dotfiles_test
+package secretscan_test
 
 import (
 	"slices"
 	"strings"
 	"testing"
 
-	"github.com/oldsj/mainloop/server/internal/dotfiles"
+	"github.com/oldsj/mainloop/server/internal/secretscan"
 )
 
 // Fake credentials are assembled at run time, so no secret-shaped literal is committed (and no
@@ -40,8 +40,8 @@ func TestScanFindsCredentials(t *testing.T) {
 		"credential_value":      `{"client_secret": "` + fake("", 20, alnum) + `"}`,
 	} {
 		t.Run(rule, func(t *testing.T) {
-			got := dotfiles.Scan([]dotfiles.File{{Path: "skills/s/SKILL.md", Data: []byte(text)}})
-			if !slices.Contains(got, dotfiles.Finding{Path: "skills/s/SKILL.md", Rule: rule}) {
+			got := secretscan.Scan(text)
+			if !slices.Contains(got, rule) {
 				t.Fatalf("findings = %v, want %s", got, rule)
 			}
 		})
@@ -61,23 +61,16 @@ func TestScanLeavesOrdinaryTextAlone(t *testing.T) {
 		"function a(b){return b.map(c=>c*2).filter(Boolean)}" + strings.Repeat("x", 200),
 		"-----BEGIN PUBLIC KEY-----",
 	}, "\n")
-	if got := dotfiles.Scan([]dotfiles.File{{Path: "AGENTS.md", Data: []byte(benign)}}); len(got) != 0 {
+	if got := secretscan.Scan(benign); len(got) != 0 {
 		t.Fatalf("findings = %v, want none", got)
 	}
 }
 
-func TestScanReportsEveryFileAndRuleSorted(t *testing.T) {
+func TestScanReportsEveryRule(t *testing.T) {
 	key := "-----BEGIN " + "RSA PRIVATE KEY-----"
-	got := dotfiles.Scan([]dotfiles.File{
-		{Path: "skills/b/SKILL.md", Data: []byte(key)},
-		{Path: "AGENTS.md", Data: []byte(key + "\nexport DB_PASSWORD=" + fake("", 16, alnum))},
-	})
-	want := []dotfiles.Finding{
-		{Path: "AGENTS.md", Rule: "credential_assignment"},
-		{Path: "AGENTS.md", Rule: "private_key"},
-		{Path: "skills/b/SKILL.md", Rule: "private_key"},
-	}
+	got := secretscan.Scan(key + "\nexport DB_PASSWORD=" + fake("", 16, alnum))
+	want := []string{"private_key", "credential_assignment"}
 	if !slices.Equal(got, want) {
-		t.Fatalf("findings = %v\nwant %v", got, want)
+		t.Fatalf("rules = %v\nwant %v", got, want)
 	}
 }
