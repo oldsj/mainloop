@@ -102,7 +102,7 @@ The Go/React migration is done. The cutover ([#191](https://github.com/oldsj/mai
 The implemented stack keeps the control-plane model:
 
 - **Backend.** A Go service built as one binary. PostgreSQL holds the durable product state. Background work runs as a Postgres reconciler: each side effect is first written as an intent row with an explicit state and an idempotency key, workers claim rows and commit before any network I/O, and an uncertain outcome is resolved by observing the remote side before any retry. No database lock or transaction is held across network I/O.
-- **Kubernetes.** No operator, no custom resources, and no etcd-backed coordination. kagent and GitOps own workload resources. Mainloop's in-cluster writes are limited to the runtime credential Secrets it creates today, which the [re-scope](#re-scope-onto-kagent-2026-12-05) removes.
+- **Kubernetes.** No operator, no custom resources, and no etcd-backed coordination. kagent and GitOps own workload resources. Mainloop's in-cluster writes are limited to the MCP credential Secrets it creates today, which the [re-scope](#re-scope-onto-kagent-2026-12-05) removes, and updates to the one agent Git token Secret.
 - **Contract.** `api/openapi.yaml` is the wire contract. Go and TypeScript types are generated from it, and contract changes come before implementation changes.
 - **Frontend.** A React single-page app that calls the API through the generated client. It replaces the SvelteKit app.
 
@@ -129,7 +129,8 @@ These are numbered separately from the [delivery phases](#delivery-phases) below
 
 - **Phase 0 (this change):** the thesis, safety baseline and decisions in the docs; superseded specs marked.
 - **Privileged executor removed:** the executor, privileged actions, the `command.exec` toolbox image and the device approval key are deleted, with their tables.
-- **Later phases** move each piece above onto kagent and delete the Mainloop code it replaces (the approval-gate proxy, Git transport and push gate, per-binding credential Secrets, receipts and protected-path globs), dropping its tables in the same pull request.
+- **Git transport and push gate removed:** the Git read transport, the push gate, the `serve-git` listener and the per-Session Git credentials are deleted, with their tables. Agent Git uses the refreshed GitHub App token and the default-branch ruleset guard ([Agent Git](docs/specs/agent-git.md)).
+- **Later phases** move each piece above onto kagent and delete the Mainloop code it replaces (the approval-gate proxy, per-binding credential Secrets, receipts and protected-path globs), dropping its tables in the same pull request.
 - **Phase 6 (planned, on hold):** switch the Claude driver to `claude -p`, remove the live view and steering, and lock the permission mode. Not decided to proceed; the live view, steering and the current driver stay until the owner takes it off hold.
 
 ## Context and continuity

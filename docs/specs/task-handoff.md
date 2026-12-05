@@ -69,9 +69,9 @@ the `task-operations` loop. Every step is idempotent on stored state, so a crash
    failed child whose parent has no free slot waits for one within
    `TASK_PROVISION_WINDOW_SECONDS`, then the task fails again.
 4. **Branch head** (code tasks, `checkpoint_required`). Mainloop reads the task branch on origin
-   through the GitHub App. Nothing can move it now: pushgate refuses to release a writer claim
-   while one of its pushes is unresolved, so the fence settled every push of the old attempt, and
-   the successor holds the claim but has no workspace yet. When the branch is there, the
+   through the GitHub App. Mainloop no longer gates pushes ([Agent Git](agent-git.md)), so nothing
+   in Mainloop settles the old attempt's pushes first: the read takes the head GitHub has after the
+   fence. The successor holds the claim but has no workspace yet. When the branch is there, the
    successor starts at its head (`checkpoint_ref` `refs/heads/<branch>`). When it was never pushed,
    the successor starts from the task's base ref, or the default branch (`HEAD`) when it has none,
    resolved to its commit. The commit is recorded as the successor's `initial_ref` and the ref

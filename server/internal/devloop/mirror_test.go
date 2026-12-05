@@ -463,7 +463,7 @@ func TestSyncLeavesEveryContainerEqualToTheCommit(t *testing.T) {
 			pods.LocalBin = bin
 			pods.LocalDirs = map[string]string{}
 			roots := map[string]string{}
-			for _, c := range []string{"backend", "mcp", "git", "frontend"} {
+			for _, c := range []string{"backend", "mcp", "frontend"} {
 				roots[c] = t.TempDir()
 				pods.LocalDirs[c] = roots[c]
 				// What the image holds before any sync: a file git never had, and an excluded path.
@@ -483,7 +483,7 @@ func TestSyncLeavesEveryContainerEqualToTheCommit(t *testing.T) {
 					t.Fatalf("sync %d = %s (%v), want succeeded", i, row.State, row.Detail)
 				}
 			}
-			for _, c := range []string{"backend", "mcp", "git"} {
+			for _, c := range []string{"backend", "mcp"} {
 				wantTree(t, roots[c], "go.mod", "main.go", "pkg/after.go", "internal/db/migrations/00260_y.sql", "bin/mainloop")
 			}
 			wantTree(t, roots["frontend"], "index.html", "src/app.tsx", "node_modules/pkg/index.js")

@@ -358,5 +358,12 @@ Implemented in the Go server with scratch PostgreSQL and fake-runtime tests; no 
   new pull request resolves the item, and that pull request closing later is a new closure and a new
   item. The item also resolves when the task is cancelled, finishes, or its closure stops being the
   owner's. A pull request merged by something other than the task's own session is not raised.
+- A project whose default branch is not guarded by a ruleset (`projects.default_branch_guarded` is
+  false; see [projects](projects.md#default-branch-guard) and [Agent Git](agent-git.md)) opens one
+  `owner_decision` item (`source_kind = git_ruleset`, `attn_ruleset_<project id>`, listed as
+  `ruleset:<project id>`), titled with the repository and linking to `/projects/<id>`, with `needed`
+  "Add a ruleset to <branch> that requires a pull request and status checks. Until then agents
+  have read-only Git." It resolves once the branch is guarded or the project is gone, and reopens
+  unread if the guard is lost again.
 - Both lifecycles write only on a changed need or association. Repeated unchanged sweeps create no
   duplicate rows, change no item timestamps, and publish no extra `inbox:updated` events.

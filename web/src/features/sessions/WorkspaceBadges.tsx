@@ -24,4 +24,3 @@ export function WorkspaceLifecycleBadge({
     </span>
   );
 }
-

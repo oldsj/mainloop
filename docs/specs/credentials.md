@@ -1,6 +1,6 @@
 # Credentials
 
-Superseded (2026-12-05): MCP identity moves to the kagent Actor JWT. It replaces the `ml_` bearer outright (no release accepts both), and the per-binding credential Secrets are deleted with it; the Git capabilities go with the [push gate](push-gate.md). See [re-scope decisions](../../ROADMAP.md#decisions).
+Superseded (2026-12-05): MCP identity moves to the kagent Actor JWT. It replaces the `ml_` bearer outright (no release accepts both), and the per-binding credential Secrets are deleted with it. The Git capabilities are removed (2026-12-05): agents use Git straight against GitHub ([Agent Git](agent-git.md)). See [re-scope decisions](../../ROADMAP.md#decisions).
 
 ## Go server status (G7)
 
@@ -8,9 +8,9 @@ Status: **implemented** in `server/internal/{agentauth,k8ssecrets,mcpserver,topi
 
 History before `e776537` describes the retired Python backend. Where other text on this page differs from the Go status, the Go status is current.
 
-- **One credentials table** holds the MCP, git-read and git-push bearers: `planned` (the intent), `published` (the Secret exists and its UID is recorded), `revoked` (the Secret is owed a delete) and `deleted`. Only the SHA-256 of a bearer is stored. The bearer is `ml_` plus the HMAC-SHA256 of the credential id under `AGENT_TOKEN_KEY`, which is required; there is no fallback to another secret. A binding that is revoked and enrolled again gets a new credential id and so a new bearer.
+- **One credentials table** holds the MCP bearers: `planned` (the intent), `published` (the Secret exists and its UID is recorded), `revoked` (the Secret is owed a delete) and `deleted`. Only the SHA-256 of a bearer is stored. The bearer is `ml_` plus the HMAC-SHA256 of the credential id under `AGENT_TOKEN_KEY`, which is required; there is no fallback to another secret. A binding that is revoked and enrolled again gets a new credential id and so a new bearer.
 - **Publishing** writes the `planned` row in a short transaction, records the create start on the row (only while it is still `planned`, so a row revoked first never gets a Secret), creates the Secret with no transaction open, then records the UID. A retry returns the published credential, or resumes a `planned` one; an existing Secret is accepted only if it is immutable with the same labels and bytes, and is never overwritten. A new credential is refused while the binding's earlier Secret is still owed a delete. If the credential is revoked while its Secret is being created, `Issue` deletes that Secret (with its UID) and returns `ErrRevoked`, because cleanup may already have finished with the row. The API process builds one credential service and passes it to the services that issue; outside a cluster `Issue` fails with "Kubernetes not configured" before writing anything, and inside a cluster a Kubernetes client that cannot be built stops startup. `Issue` refuses a binding whose session is archived or completed, failed or cancelled (`ErrBindingEnded`): it locks the session row `FOR SHARE` while planning, so an archive in flight either waits for the plan and then revokes it, or has committed first and is seen. The Secret create runs under a 30-second deadline.
-- **Secrets** are immutable, in the kagent namespace, named `<MAINLOOP_NAMESPACE>-mcp-<binding>` (and `-git-read-`, `-git-push-`), with the single key `authorization` and the labels `mainloop.dev/actor-egress=true` and `mainloop.dev/purpose`. Mainloop needs only `create` and `delete` on Secrets: it never reads one back, so it cannot read anything else in the namespace either. A name is held by one credential until that credential is deleted (the unique index `credentials_secret_name`), so the only Secret that can be under a credential's name is its own. A create that finds the name taken is therefore that credential's own earlier create whose reply was lost: it is published with the name alone, its UID unknown, and the existing Secret is neither read nor replaced.
+- **Secrets** are immutable, in the kagent namespace, named `<MAINLOOP_NAMESPACE>-mcp-<binding>`, with the single key `authorization` and the labels `mainloop.dev/actor-egress=true` and `mainloop.dev/purpose`. Mainloop needs only `create` and `delete` on Secrets: it never reads one back, so it cannot read anything else in the namespace either. A name is held by one credential until that credential is deleted (the unique index `credentials_secret_name`), so the only Secret that can be under a credential's name is its own. A create that finds the name taken is therefore that credential's own earlier create whose reply was lost: it is published with the name alone, its UID unknown, and the existing Secret is neither read nor replaced.
 - **Revoking** one binding changes only that binding's rows. The `credential-cleanup` reconcile loop deletes each revoked credential's own Secret with a UID precondition, so a newer Secret under the same name survives and an already missing Secret counts as done. A Secret whose UID was never recorded is deleted by name, which is safe because the revoked row still holds the name. If there was nothing to delete, cleanup keeps trying until 45 seconds after the Secret create started (the create deadline plus a margin; `credentials.create_started_at` is written just before the call, and a row whose create never started is not waited on), because a create still in flight may yet land the Secret. A publish that finds its row neither published nor revoked, or cannot read it, leaves the Secret alone. A sweep revokes `planned` rows older than ten minutes, live rows whose binding is gone, and live rows whose session is archived or completed, failed or cancelled (superseded, idle and waiting-on-user sessions keep theirs). Callers that end a binding revoke in the same transaction as the state change (`agentauth.RevokeInTx` with the transaction's queries); the Secret delete follows after commit. The session service does this on cancel and archive, and the workspace service on delete and when it drops a refused create.
 - **Who gets a credential.** The main thread (role `main`, grant `coordination`) and every workspace (role `agent`, grant `workspace`) get an MCP credential, published before the kagent Session is created and sent as one `SessionCredential`: origin `http://mainloop-mcp.<MAINLOOP_NAMESPACE>.svc.cluster.local`, header `authorization`, a reference to the binding's Secret and its `authorization` key. Plain native sessions (grant `none`) get none. Every replay of a create (a workspace delete, and the session service's resolve sweep for the main thread and native sessions) sends the same reference whenever the store is configured and the role/grant pair is valid, even if the credential has since been revoked, and issues nothing: kagent compares credentials on a replay and refuses a mismatch. When a send finds the old Secret still owed a delete (or a revoke lands mid-publish) it waits and retries without using an attempt. Outside a cluster the store is unconfigured: sessions and workspaces are created without a credential, with a warning in the log, so agents there cannot reach MCP. Cleanup runs in the API process and only inside a cluster.
 - **Authentication** takes the bearer, finds the published MCP credential by hash, then checks the binding is fresh (the session is not archived and not completed, failed or cancelled), then checks the role and grant pair. Supervisor and child bindings are refused unless the process supplies a task-principal check (`Authenticator.Depth`). Any failure is a 401 with no reason given.
@@ -112,32 +112,14 @@ child task authority. Credential publication requires a live current attempt and
 Coordination task discovery currently exposes identity only; task-scoped delegation/report tools
 arrive in the next slice. It exposes no repository tools or legacy session-completion report.
 Coding supervisor/child discovery exposes identity and scoped PR tools, with merge still behind
-its existing flag. Push credentials remain separate from MCP credentials.
+its existing flag.
 
-## Git capabilities (source support, default off)
+## Git capabilities (removed)
 
-`GIT_TRANSPORT_ENABLED` freezes MCP and read references, and a push reference (reserved for a writable task attempt, inert for any other environment workspace), before original CreateSession.
-It requires the existing `AGENT_TOKEN_KEY` and exact sanctioned Mainloop service origins.
-Domain-separated HMAC derives independent `gread_` and `push_` values from immutable issuance,
-binding and original create identities. PostgreSQL stores hashes, references, current runtime
-association and cleanup evidence, never capability or PAT bytes. Key recovery mismatch is a hold.
-
-Git values publish after owned non-turn warmup and fresh GetSession proves the frozen contract.
-Default/protected workspaces have read only; delegated creating targets can receive read only;
-push requires active/current admission. Native send confirms required publications before model
-bytes. Lost replies recover the same tuple/value. Revoked unknown creates recover that tuple
-without publishing or restoring authority. Historical/dispatched tuples cannot gain new refs.
-
-Git Secrets are immutable Opaque, named `mainloop-git-read-<issuance-id>` and optional
-`mainloop-git-push-<issuance-id>`, with the full Authorization value in `authorization` and
-purpose/binding/issuance labels. Conflicts are compared, never overwritten. Terminal, archive,
-cancellation and replacement revoke both purposes even with flags off. Git cleanup uses recorded
-UID preconditions and independent durable tombstones, retaining outages and replacement conflicts.
-MCP publication and cleanup keep their own purpose and behavior.
-
-Trusted outbound clients use the same owner's existing PAT. Actors receive only Mainloop
-capabilities. No production listener, actor route, PAT mount or enforcement is installed here;
-see the [push gate specification](push-gate.md) for authority and remaining release gates.
+Removed (2026-12-05): no per-Session Git read or push credentials and no `mainloop-git-read-*` or
+`mainloop-git-push-*` Secrets. `CreateSession` carries only the MCP credential reference. Migration
+01200 drops the Git credential rows; leftover Secrets are deleted by label. See
+[Agent Git](agent-git.md#what-createsession-carries).
 
 ## Backend GitHub App credentials
 
@@ -150,5 +132,6 @@ must be installed on each repository; installation IDs are discovered rather tha
 configured. Tokens stay in backend memory and are narrowed to one repository and
 the endpoint's permissions. Native agents receive none of these App credentials.
 See [Pull requests](pull-requests.md) for registration permissions, expiry, caching,
-and the legacy issue-helper permission limitation. The default-off Git
-transport described above is separate from this REST authentication.
+and the legacy issue-helper permission limitation. The agent Git token is a separate
+installation token that Mainloop writes into one Secret for the gateway to inject; agents never
+see it ([Agent Git](agent-git.md)).

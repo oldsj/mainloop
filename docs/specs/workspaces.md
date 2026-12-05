@@ -3,7 +3,9 @@
 A workspace is a kagent Session with a git checkout. Creating one makes the Session, and kagent
 clones the repository into the Session's harness actor. The workspace belongs to the project
 branch, not to one Session: if kagent replaces the Session, the replacement gets the identical
-checkout request. Workspace lifecycle is separate from the session's task status, native-agent
+checkout request. A code task's brief also tells its agent to clone the repository and check out
+its branch itself when they are not already there, and the agent pushes straight to GitHub
+([Agent Git](agent-git.md)). Workspace lifecycle is separate from the session's task status, native-agent
 activity, message delivery, user attention, and publication state.
 
 Mainloop stores the checkout request (repository, ref, branch, depth), the declared preview
@@ -25,10 +27,8 @@ History before `e776537` describes the retired Python backend. Where other text 
 
 ### Implemented
 
-- MCP credential (G6c): before `CreateSession` the create publishes the workspace's MCP credential (role `agent`, grant `workspace`) and sends its reference with the request; a delete that replays the create sends the same reference and issues nothing. Delete and the drop of a refused create revoke the credential in the same transaction that removes the rows. If the credential cannot be issued because the Secret name is still owed a delete, the create retries; if the binding has ended, the create is rejected. With no Secret store (outside a cluster) the workspace is created without a credential and a warning is logged (a workspace with a development environment is refused instead; see Workspace preparation).
-- Git read: with `GIT_TRANSPORT_ENABLED`, a GitHub App and a cluster, the create also enrolls the workspace for git read (`gittransport.Enroller.Enroll`, idempotent) before `CreateSession` and sends the capability's reference after the MCP one. Only a GitHub repository gets one. The decision, including "no git read", is frozen on the workspace row (`git_read_decided`, `git_read_credential`) before the first `CreateSession`, so a restart that turns git read on or off cannot change the credentials of a retry or of the delete's replay: both send the frozen set, and the replay enrolls and issues nothing. The credential service revokes the capability with the workspace. With any of the three missing, the workspace is created as before (a workspace with a development environment is refused instead; see Workspace preparation).
-- Git push (G11c): with the read transport and push gate configured, creation freezes an optional push reference after read enrollment and before the first `CreateSession`. A writable code-task attempt is found through its attempt-derived request ID and must hold the exact repository/branch writer generation. Every workspace with a development environment also gets the push reference without a reservation, because kagent prepares a Session only with exactly one read and one push reference (see Workspace preparation); that reference has no bearer, Secret or grant and cannot become a writer. Workspaces without an environment get none. The durable reservation is keyed by the attempt, freezes the reference, and cannot transfer to another workspace. Creation retries and deletion replays reuse that reference and never mint another reservation. Already-created Sessions receive no new reference.
-- Push enrollment runs separately after the native Session is freshly observed READY with no operation and exactly one matching reference. The task caller must have attached the workspace and activated the current writer before `pushgate.Service.Enroll` can publish its grant and Secret. Creation refusal, runtime failure/deletion, task abandonment and reservation expiry release push authority. A delete request revokes push authority in the same transaction that records the delete intent, not when the delete completes; a first-attempt refusal releases it in its outcome transaction; other abandoned/expired reservations are reconciled automatically, and the release sweep also revokes any grant or push credential left behind a revoked reservation. A delete later rejected (for example because a turn is open) leaves the surviving workspace without push authority on purpose: the reservation is terminal and the workspace fails closed. A task workspace whose project has no known default branch yet waits to be created, retrying until the `project-metadata` sweep fills it or the create retry window ends (`gave_up`, with the reason recorded), instead of being created read-only for good. No database transaction spans native, metadata or Secret calls. Local tests include a real push from the workspace credential to a bare repository; live kagent and GitHub remain unmeasured.
+- MCP credential (G6c): before `CreateSession` the create publishes the workspace's MCP credential (role `agent`, grant `workspace`) and sends its reference with the request; a delete that replays the create sends the same reference and issues nothing. Delete and the drop of a refused create revoke the credential in the same transaction that removes the rows. If the credential cannot be issued because the Secret name is still owed a delete, the create retries; if the binding has ended, the create is rejected. With no Secret store (outside a cluster) the workspace is created without a credential and a warning is logged.
+- Git: `CreateSession` carries only the MCP credential reference. There is no Git read or push reference, no per-Session Git Secret and no push enrollment; agents use Git straight against GitHub with the gateway-injected agent Git token ([Agent Git](agent-git.md)). Removed 2026-12-05 with the read transport and push gate; migration 01200 drops their tables and the workspaces' frozen reference columns.
 - Caller request id: `CreateWithRequestID` takes a UUID and is idempotent on it. A repeat call, concurrent or later, returns the workspace the first call made (waiting for its create the same way) and makes no second kagent Session; `LookupByRequestID` finds one by that id. The id is also the kagent request id. The HTTP API does not take one yet; the tasks service derives it from the attempt.
 
 - Every lifecycle change is a durable `workspace_ops` row (`create` or `delete`) with a state (`pending`, `retrying`, `succeeded`, `rejected`, `gave_up`, `cancelled`)
@@ -194,7 +194,7 @@ and covered by those tests.
 
 Implemented in the React client:
 
-- Lifecycle and publication badges. The page has no Suspend or Resume buttons; it keeps Refresh,
+- A lifecycle badge. The page has no Suspend or Resume buttons; it keeps Refresh,
   which is always available, and Delete, which asks for confirmation first. A sleeping workspace
   shows the hint "Asleep. It wakes when you send a message or open a preview."
 - A control cannot be submitted twice. After a `409` the page re-reads the workspace before it
@@ -211,7 +211,7 @@ Implemented in the React client:
   could not be read. A failed action's notice and its failed detail both show.
 - An action the server accepted, whose result cannot be read, says the action may have gone through.
   The page then re-reads the workspace, which settles the state.
-- Delete names what is removed: the branch, or the read-only publication. A delete whose reply is
+- Delete asks "Delete this workspace? Its checkout and any uncommitted work are removed." A delete whose reply is
   lost is checked by a re-read; if that finds the workspace gone, the page says so and drops the
   cached copy.
 
@@ -258,20 +258,15 @@ workspace operations.
   no refresh route. A project that already exists for that repository is reused and its metadata
   is refreshed from GitHub when the App can read it, so its URL and display case follow GitHub. A bad `branch` or `ref` is refused before any project is created; the project does
   outlive a workspace that kagent then rejects, so a retry finds it again.
-- With both `GIT_TRANSPORT_ENABLED` and `PUSH_GATE_ENABLED` enabled, enrollment resolves the
-  checkout base through the repository-scoped GitHub App client to a full commit SHA before
-  storing the session, workspace or frozen create plan. An empty owner request ref selects
-  GitHub's current default branch, even if the project has a different stored default; branches,
-  tags and explicit SHAs are verified through the commits endpoint with `contents: read`.
-  An unavailable ref returns a clear `422` refusal before
-  workspace creation. The repo route resolves before inserting or touching the project, and
-  enrollment reuses that verified SHA. The selected workspace branch is unchanged. Create
-  retries and runtime replacements reuse the stored SHA; existing workspace refs are never
-  rewritten. A workspace created with a selected development environment resolves its
-  checkout the same way whenever the GitHub App client is configured, because preparation needs
-  the full SHA. With either
-  flag off and no environment, an empty request uses the stored project default if present, otherwise the remote
-  default at clone time; no GitHub ref resolution is performed during admission.
+- A workspace created with a selected development environment resolves its checkout base through
+  the repository-scoped GitHub App client to a full commit SHA before storing the workspace or its
+  create plan, because preparation needs the full SHA. An empty request ref selects the project's
+  stored default branch, or GitHub's current default branch when none is stored; branches, tags and
+  explicit SHAs are verified with `contents: read`. An unavailable ref, or no GitHub App client,
+  returns `422` `checkout_ref_unavailable` before workspace creation. The selected workspace branch
+  is unchanged. Create retries and runtime replacements reuse the stored SHA; existing workspace
+  refs are never rewritten. Without an environment the ref passes through unchanged: an empty
+  request uses the stored project default if present, otherwise the remote default at clone time.
 - Owner workspace preparation (no task attempt) selects kagent's `agent` profile, preserving
   the selected development environment. Its
   fixed standing context permits direct work with the owner, with no delegation or task/report
@@ -689,7 +684,7 @@ delete those workspaces first. The exit status is non-zero if any delete failed.
   Import starts no workspace or native Session. It makes one best-effort GitHub read, bounded
   by a time limit; if that read fails, the project is still recorded with an empty (unknown)
   default branch and the `project-metadata` sweep fills it later. There is no refresh route. The
-  import creates no task, capability or push grant, selects no environment, and does not
+  import creates no task or capability, selects no environment, and does not
   enable merging. This owner REST endpoint allows project import before explicit environment
   selection and Actor creation; a frontend import control is not implemented by this endpoint.
 - `POST /workspaces` creates a workspace:
@@ -788,9 +783,10 @@ delegated code tasks for them are refused (see [tasks](tasks.md)).
 Selection requires kagent's runtime composition feature and service-token authentication
 to be enabled. Static validation is metadata evidence, not a live composition proof.
 
-## Git publication contract (default off)
+## Workspace preparation
 
-Superseded (2026-12-05): agents clone and push with a gateway-injected GitHub App token under a branch ruleset; the push gate and Git proxies go away. See [re-scope decisions](../../ROADMAP.md#decisions).
+The Git publication contract that used to open this section (frozen read and push references, the
+push gate's publication modes) is removed (2026-12-05); see [Agent Git](agent-git.md).
 
 Runtime readiness and workspace preparation are separate observations. The owner native
 GET exposes bounded optional preparation evidence from the GetSession response it already
@@ -803,28 +799,13 @@ wakes, dispatches, or changes lifecycle/publication state. These fields are impl
 fake-backed coverage (`kagenttest`); they are not live proof of preparation or a diagnosis of
 installed configuration and runtime admission failures.
 
-The [push gate contract](push-gate.md) defines feature-branch publication scope and
-protected branches. Source supports frozen native enrollment, deferred read/push publication
-and PostgreSQL authority for injectable listeners. Both enablement flags default off;
-no production listener or containment is installed. Workspace responses include `publication_mode` and
-`publication_reason`, independently of runtime state. The badge and detail page show
-read-only reasons (default/protected branch, missing metadata, no grant, or disabled). Current
-actor GitHub credentials remain unchanged until the separately verified infrastructure switch.
-The complete MCP/read/optional-push tuple commits before original CreateSession bytes. Durable
-same-session non-turn Suspend/Resume warmup and final fresh GetSession precede usable publication.
-UUID storage alone grants no authority. Unknown outcomes recover the original tuple; history
-without a plan is held rather than retrofitted. Default/protected workspaces receive read only.
-
 A workspace created with a selected development environment is prepared before it takes its
 first message: kagent admits nothing to such a Session until its workspace preparation is
 confirmed, and it words the refusal as a bad reply. This applies to owner workspaces and to
-delegated supervisor and child workspaces alike. kagent prepares a Session only if it holds exactly one read and one push Git proxy
-reference, so every environment workspace carries both: the push reference is frozen even when no
-writable attempt exists (an inert reference, see Git push), and creation is refused with
-`git_transport_required` (422) when the server has no read transport, push gate or Secret store for
-the repository. A create that reaches the operation without them is rejected with the same reason
-instead of retrying. The reason names the way out: enable the git read transport and the push gate, or clear the
-project's development environment selection. Workspaces without an environment have no preparation and keep the
+delegated supervisor and child workspaces alike. Gap: the oldsj/kagent fork prepares a Session
+only if it holds exactly one Git read and one Git push reference, which Mainloop no longer sends,
+so until kagent drops that check an environment workspace cannot be prepared
+([Agent Git](agent-git.md#gaps)). Workspaces without an environment have no preparation and keep the
 preparation-free behavior. The checkout must be a full commit SHA, so
 creation refuses with `checkout_ref_unavailable` when a selected environment is set and the ref
 cannot be pinned (GitHub does not have it, or no GitHub App client is configured).
@@ -855,13 +836,9 @@ A row that is not confirmed 30 minutes after creation fails, but only after a la
 receipt, so a late confirmation still counts. A failed row's detail names the cause.
 
 A send waits (bounded by the delivery hold) while the row is not `confirmed` and settles as
-failed, with that detail, once it is `failed`. Disabling either flag does not change this gate.
+failed, with that detail, once it is `failed`.
 The workspace lifecycle view does not report preparation; the owner sees a failed preparation in
 the delivery detail ("workspace preparation failed; replace the session") and the logs.
-
-Push enrollment also needs an awake Actor: kagent attests the runtime only while one runs, and
-puts an idle Actor to sleep. Enrollment no longer wakes one. It waits until the preparation or the
-first message has woken the Actor, instead of treating an unattested runtime as final.
 
 ## Task-backed workspaces
 
@@ -885,7 +862,7 @@ current attempt, writer generation, binding and parent authority. Provider capab
 qualify the configured role; unknown evidence cannot enable task creation. Test fixtures explicitly
 opt into fake qualification and are not live provider evidence.
 
-Cancellation records durable intent, drains the attempt, revokes MCP/push authority, confirms
+Cancellation records durable intent, drains the attempt, revokes MCP authority, confirms
 exact-identity native deletion (or proven no-start rejection), then fences and releases its pinned writer generation. A lost delete response
 keeps capacity and branch ownership. A create retry refused after an unknown reply (including a
 missing template or changed control authorization) does not prove runtime absence; its attempt
@@ -913,23 +890,10 @@ role/depth and ancestry. A sibling's or parent's branch confers no authority. Co
 have no checkout, writer claim or repository authority. A native turn finishing does not complete
 its task or release its writer. Task tools and publication completion are separate slices.
 
-Push enrollment runs again after activation commits the delegated attempt proof. The create
-operation remains pending at `target_ready` until this idempotent step reconciles; restart
-recovery revalidates current authority without recording or replaying another first brief. `PUSH_GATE_ENABLED`
-remains false by default. The delegated-role push resolver is integrated with the same live parent authority checks;
-Git planning remains independently default off. Read publication follows exact current runtime
-observation; push follows active admission. Native send confirms required publications before
-turn bytes, resolving the original create identity's enrollment even when revoked. The final
-send guard rechecks the current binding and owner session after readiness; committed cancellation
-or revocation prevents a prepared turn from starting. Resume and preview admission reuse the
-guard's connection for stored-contract and permission reads. The complete credential envelope
-is retried unchanged after unknown outcomes. This
-source slice claims no live push prevention.
-
-UNKNOWN/DISPATCHING publication retains the branch claim across cancellation, confirmed runtime
-deletion, restart and successor requests. Settlement and destructive cleanup retain their durable
-operation/source identity while unresolved. Both Git purposes revoke with flags off; independent
-UID-conditional cleanup survives binding deletion and outages.
+The final send guard rechecks the current binding and owner session after readiness; committed
+cancellation or revocation prevents a prepared turn from starting. Resume and preview admission
+reuse the guard's connection for stored-contract and permission reads. The credential envelope is
+retried unchanged after unknown outcomes.
 
 The guard denies new preview admissions after draining; it does not terminate already-open router
 connections. Write-enabled handoff remains unqualified until retained-source isolation and preview

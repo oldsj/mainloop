@@ -56,27 +56,23 @@ components, over 255 bytes) or starts with `refs/`, or when the depth is outside
 
 A code task also needs its project to resolve to a validated development environment (an explicit
 version, or the accepted default of a followed environment). Without one the create is refused with
-409 `project_environment_required` and nothing is recorded: the push gate attests only a workspace
-pinned to an environment, so such a task could commit but never push. The owner's action is to select
+409 `project_environment_required` and nothing is recorded. The owner's action is to select
 an environment for the project (`PUT /projects/{id}/environment`) and delegate again. The refusal also
 opens one Needs-you item, "Pick an environment for owner/repo", for the owner ([environments](environments.md#needs-you)), so it does not wait on the agent that hit it.
 
 An omitted checkout `depth` is 0, which clones full history; a positive
 value requests that shallow depth. Existing tasks keep the depth stored in their snapshot.
 
-An omitted or empty checkout `ref` selects the repository's remote default branch. With both
-`GIT_TRANSPORT_ENABLED` and `PUSH_GATE_ENABLED` enabled, Mainloop resolves that default or an
+An omitted or empty checkout `ref` selects the repository's remote default branch. Mainloop resolves that default or an
 explicit branch, tag or commit through its repository-scoped GitHub App client before task
 admission. The task and workspace store the full commit SHA; an unavailable ref returns `422`
 with `checkout_ref_unavailable` and leaves no task, attempt, workspace or create plan. Retries
 with the same request ID reuse the stored SHA even if the remote ref moves. Successors continue
-using their checkpoint's verified `remote_sha`. With either flag off, refs pass through unchanged.
-With the push gate enabled and the project's cached default branch empty, provisioning reads it
-from GitHub before freezing the attempt's Git plan, for explicit SHAs as well as named refs; if
-that read fails the attempt stays `creating` with evidence `git-hold:default_branch_unavailable`
-and retries (see `push-gate.md`).
+using their checkpoint's verified `remote_sha`.
 Existing task checkouts are not rewritten. The required checkout `branch` remains the feature
-branch used for the writer claim and push target, independently of `ref`.
+branch used for the writer claim and push target, independently of `ref`. The agent clones and
+creates or fetches that branch itself (the brief's `## Repository` section, below); Mainloop
+neither clones nor pushes for it ([Agent Git](agent-git.md)).
 
 Public status is `queued`, `running`, `waiting`, `blocked`, `completed`, `failed` or
 `cancelled`. Reasons distinguish awaiting child, approval, CI, publication, handoff and
@@ -156,8 +152,7 @@ Completion moves only the task; the settle sweep then ends its attempt as descri
 
 Task GET authorizes the task before reading its cached publication projection. Reads stay
 DB-only: CI becomes unknown when its head differs, its timestamp is missing,
-future or older than five minutes. The response includes the existing publication mode and
-current merge proposal/result; reading never starts a native turn or dispatches a merge.
+future or older than five minutes. The response includes the current merge proposal/result; reading never starts a native turn or dispatches a merge.
 
 Owner and scoped native task reads also return optional `projection.pr_description`,
 collected by the existing authenticated PR refresh. It carries the validated repository,
@@ -912,7 +907,7 @@ shows the supervisor wording until its next read.
 
 ## Operator smoke observations
 
-`GET /projects/{project_id}/smoke-observations?branch={branch}` is an owner-only,
+`GET /projects/{project_id}/smoke-observations` is an owner-only,
 read-only ledger snapshot. Missing and foreign projects return 404 before any
 ledger reads. It does not sync native sessions, dispatch work, reconcile state,
 or expose grants, credentials, messages or raw session data.
@@ -928,14 +923,9 @@ The response contains:
   is a hold until separately reconciled; this route does not change owner rules.
 - `deliveries`: at most 100 objects with `message_id` and `state`, ordered by ID.
   `deliveries_truncated` indicates omitted rows. Busy remains true if truncated.
-- `pushes`: at most 100 objects with `request_id`, `state` and `branch`, for the
-  exact supplied branch and owner/project, ordered by newest update then ID.
-  `pushes_truncated` indicates omitted rows. Without a branch this list is empty.
-- `push_confirmed`: an independent existence check for a confirmed publication
-  on that branch; omitted detail rows cannot hide confirmed evidence.
 
 Detail reads fetch at most 101 rows to detect truncation. This snapshot confers
-no execution authority; task admission and publication policy remain authoritative.
+no execution authority; task admission and merge policy remain authoritative.
 
 ## React status (F6)
 
@@ -977,7 +967,7 @@ Labels: **implemented** means built in `server/` and covered by tests on a scrat
 - **Implemented:** provisioning (`task-operations` loop). A `requested` create operation locks the task, re-checks it is open, and inserts the attempt (`creating`, capacity held, writer claim for a code task) in one transaction. A coordination task then gets its session and binding from the sessions service. A code attempt also stores an immutable `workspace_request_id`, derived from its attempt ID, before calling the workspace service's idempotent `CreateWithRequestID`. A replay looks up only that request ID before retrying, so an owner's workspace on the same project and branch is never adopted, briefed or deleted by the attempt. The attempt waits for its workspace's kagent Session, then goes `creating → active`, the task `running`, and the brief reaches the agent as one ledger message with a derived id, written before the attempt notes it, so a replay finds it. An interrupted create never makes a second workspace, session or brief.
 - **Implemented:** workspace cleanup for an attempt that never received its brief. Cancel and abort delete only the workspace with the attempt's request ID. Each workspace service call has a durable reservation (`workspace_creates_inflight`), committed under the task lock before the call and released when it returns, without a transaction across the call. A drain prevents new reservations; a stale operation claim cannot reserve a call. The settle sweep also checks final attempts until `workspace_cleanup_confirmed`: the workspace is absent and every reserved call has returned. Ending the create operation alone is not proof of absence. A workspace that commits after cancel completed is deleted on return when attachment is refused, or by the sweep if the return was lost or deletion was unconfirmed. An interrupted process that never records its call's return leaves cleanup unresolved; the sweep continues checking its request ID without assuming that a timeout proves absence. Attempts that received a brief retain their workspace for inspection.
 - **Implemented:** unresolved final workspace cleanup uses a separate batch of at most 50 attempts per settle sweep, so it cannot consume the runtime stop resolver's batch. Each unresolved look, including an observation or deletion error, durably advances `workspace_cleanup_after` with exponential backoff from 5 seconds to a 5-minute cap. Unchecked cleanup precedes deferred cleanup; due retries are ordered by their retry time. A returning create clears the retry time for a prompt fresh look. Retry time never releases an uncertain reservation or confirms absence. Owner cancel of an already-final task records a completed no-op and preserves its outcome; the settle sweep still finishes runtime disposal and pending workspace cleanup independently.
-- **Implemented:** delegate brief prefix. The agent's first message opens with its role and tool guidance (`whoami`, `task_get`, for code the checks, dev sync and pull request tools, `report`) and then `## Assigned work` with the brief as written. Code tasks add the workspace-environment notes. The stored brief is unchanged.
+- **Implemented:** delegate brief prefix. The agent's first message opens with its role and tool guidance (`whoami`, `task_get`, for code the checks, dev sync and pull request tools, `report`) and then `## Assigned work` with the brief as written. Code tasks add the workspace-environment notes. A code task's brief also carries a `## Repository` section ([Agent Git](agent-git.md#the-brief)): on its first turn the agent clones `<html_url>.git` into `/data/workspace` unless it is already checked out there, then checks out the task branch, fetching it if it exists on GitHub (a retried task) or else creating it from the task's checkout ref (the project's default branch when none is set). It commits and pushes only to that branch, configures no credentials or remotes, and reports a push refused for permission as a blocker, since that means the project's Git is read-only until its default branch has a ruleset. The stored brief is unchanged.
 - **Implemented:** writer claims. A code task claims `(owner, repository, branch)`. The generation rises by exactly one when a released claim is taken again. A branch that another attempt holds leaves the create `requested` with no attempt until the holder is fenced or the provision window passes.
 - **Implemented:** capacity. `TASK_MAX_CHILDREN_PER_PARENT` (3) and `TASK_MAX_CHILDREN_GLOBAL` (6) count child tasks that hold a slot: an attempt with `capacity_held`, or a task with no attempt yet. A refusal is 409 `child_capacity` or `global_capacity`, decided under an owner-wide lock. `TASK_MAX_CHILDREN_OVERFLOW` (0) adds an overflow tier above the global limit; an overflow task waits for runtime capacity for up to `TASK_OVERFLOW_WAIT_SECONDS` (900) and then fails, and `/metrics` on `MAINLOOP_METRICS_ADDR` reports slots and refusals (see [Capacity](#capacity) and [Metrics](#metrics)). A slot is freed only when the attempt is fenced with the runtime stop confirmed. The stop is a durable state on the attempt, `stop_state`: `none` while it runs, `requested` from the moment it moves to `draining` (written in the same transaction, before any kagent call, so a crash leaves the request), `confirmed` once the stop observer has proven the session stopped, and `unresolved` after the bound. The database refuses `creating`/`active` with anything but `none`, `draining` with `none`, and `fenced` without `confirmed`, so a claim and slot cannot be released on a guess. Only the observer confirms: the result of cancelling the session in the sessions ledger only closes Mainloop's own open deliveries, and `evidence_refs` is a diagnostic record that nothing reads for safety. The observer takes every kagent context the session has used (the binding's, and each delivery's own), lists all the tasks in each, and cancels any that is not final; a read error, a task it cannot read, or a task it had to cancel means "not stopped yet". A message that was sent but that no kagent task carries yet counts as possibly running until the sessions ledger's hold (`SESSION_UNCERTAIN_HOLD_SECONDS`, 1800) has passed since its row last changed, so an owner cancel that races an in-flight send keeps the claim and slot until the landed turn is stopped; a message that was never sent cannot be running. A resolver (in the settle sweep, or in the cancel operation that is waiting) asks the observer with backoff. A runtime that never answers a cancel (crashed, asleep, or wedged inside a turn) is not left waiting for the owner: once the stop has been requested for a set time without a confirmation (time, not number of looks, from `task_attempts.stop_requested_at`, set with the move to `draining`) the observer also acts on the native session. Both graces are configurable (`TASK_FORCE_SUSPEND_AFTER_SECONDS`, default 120; `TASK_FORCE_DELETE_AFTER_SECONDS`, default 300; the delete grace is at least the first grace). At `ForceSuspendAfter` nothing is pressed any more, because kagent has no suspend call; a runtime that kagent has put to sleep (no current Actor) counts as stopped. A turn that is still unconfirmed at `ForceDeleteAfter` is deleted: the observer deletes the kagent session directly with force (`DeleteSession(force=true)`, idempotent), which terminates a running turn instead of being refused, to release the capacity, and the session's workspace and any unpushed work in it are lost. The delete records `native_deleted_at` on the attempt and `kagent_deleted_at` on the binding when kagent accepts it. An attempt that was already draining when `stop_requested_at` was added has it backfilled from `updated_at`. It does not go through the workspace service's own delete, which purges the session row and would erase the audit trail. A session kagent has lost, settled as failed or deleted, or put to sleep (no current Actor) is stopped (a stopped attempt takes no more sends: it is cancelled and its credentials are revoked); one already deleting is waited for; the next look confirms. A failed delete, including kagent refusing a delete with `Aborted` while another lifecycle operation runs, confirms nothing and is retried on the next look. After 8 looks without a confirmation the attempt becomes `unresolved` and its task is blocked (`blocked` / `reconciliation`) if still open, and the resolver keeps looking at the slowest pace; a later confirmation still ends the task `cancelled` and releases the claim and slot. A task that already ended (a child cancelled with its parent, or cancelled by the owner) is not blocked and gets no attention card: it keeps its claim and slot until the stop is confirmed, which is internal cleanup the resolver finishes. The unresolved stop is logged as an error on every look past the bound, and every unresolved stop, whatever its task's state, is listed in the orchestration-health view (`stops`: attempt, task and its status, when the stop was requested, how many looks, whether the session was already deleted) until it is confirmed.
 - **Implemented:** abort. A refused workspace, a workspace session that does not start within `TASK_PROVISION_WINDOW_SECONDS` (900), or a branch that stays held takes the attempt `creating → draining → fenced → failed`, fails the task, and blocks the create operation (`provisioning_unavailable`). A cancel that arrives mid-provision removes a workspace the agent never used and ends the task `cancelled`, not `failed`; an abort that finds the attempt already taken by a cancel blocks its create operation and leaves the task to the cancel. A workspace request that can never succeed (invalid, or a project that does not exist) aborts at once instead of retrying; any other create failure (database, transport) is retried with backoff only within the provision window, then aborts.

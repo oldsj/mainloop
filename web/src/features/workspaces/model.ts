@@ -59,12 +59,7 @@ const WorkspaceShape = z.looseObject({
 }) satisfies z.ZodType<
   Pick<
     WorkspaceLifecycle,
-    | 'workspace_id'
-    | 'session_id'
-    | 'observed_state'
-    | 'detail'
-    | 'last_activity_at'
-    | 'updated_at'
+    'workspace_id' | 'session_id' | 'observed_state' | 'detail' | 'last_activity_at' | 'updated_at'
   > & {
     manifest: Pick<Schemas['WorkspaceManifest'], 'repo_url' | 'ref' | 'branch' | 'agent_kind'> & {
       dev: Pick<Schemas['WorkspaceDevOutput'], 'idle_timeout_minutes'> & { ports: unknown[] };

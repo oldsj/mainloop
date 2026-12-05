@@ -92,7 +92,7 @@ pnpm install --frozen-lockfile --filter web...
 pnpm --dir web dev
 ```
 
-See [`server/README.md`](server/README.md) for the other subcommands (`serve-mcp`, `serve-git`, `migrate`) and the full environment list.
+See [`server/README.md`](server/README.md) for the other subcommands (`serve-mcp`, `migrate`) and the full environment list.
 
 ## Verification
 

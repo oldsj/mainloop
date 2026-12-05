@@ -162,7 +162,9 @@ is being removed: do not extend this path, and do not add another workspace runt
   the current kagent API (`kagent.api.v1`, Substrate 1.0) are tested with fakes only, and no
   sleep or wake latency has been measured. [Workspaces](specs/workspaces.md) lists what is
   verified live and what is not.
-- The Agent Harness's git origins are a kagent installation setting.
+- The oldsj/kagent fork still refuses to prepare a workspace Session without one Git read and one
+  Git push reference, which Mainloop no longer sends; until kagent drops that check, a workspace
+  with a development environment cannot be prepared ([Agent Git](specs/agent-git.md#gaps)).
 
 ## Glossary
 
@@ -176,22 +178,25 @@ is being removed: do not extend this path, and do not add another workspace runt
 
 ## Agent tools and network isolation
 
-Superseded (2026-12-05): this section describes the code today. The Git proxies, push gate and per-binding `ml_` bearers are being replaced by a gateway-injected GitHub App token, branch rulesets and the kagent Actor JWT for MCP identity; Mainloop holds no credential custody under the [safety baseline](../ROADMAP.md#safety-baseline). See [re-scope decisions](../ROADMAP.md#decisions).
+Partly superseded (2026-12-05): the per-binding MCP `ml_` bearers below are being replaced by the
+kagent Actor JWT; Mainloop holds no credential custody under the
+[safety baseline](../ROADMAP.md#safety-baseline). See [re-scope decisions](../ROADMAP.md#decisions).
+The Git proxies and push gate are removed.
 
-A workspace agent holds no GitHub credential and no Kubernetes credential. It reaches Mainloop
-through three listeners and nothing else of ours. Substrate is not part of this path: kagent runs
-the Session, and Mainloop's tools are ordinary HTTP services the actor calls.
+A workspace agent sees no GitHub credential and holds no Kubernetes credential. It reaches Mainloop
+through two listeners and nothing else of ours, and reaches GitHub directly. Substrate is not part
+of this path: kagent runs the Session, and Mainloop's tools are ordinary HTTP services the actor
+calls.
 
-| Listener           | Container, port   | Service (port 80)                        | What it serves                                                       |
-| ------------------ | ----------------- | ---------------------------------------- | -------------------------------------------------------------------- |
-| REST API           | `backend`, 8000   | `mainloop-backend`                       | The owner's API. Agents hold no credential for it.                   |
-| MCP                | `mcp`, 8002       | `mainloop-mcp`                           | Stateless Streamable HTTP tools at `/mcp` and `/mcp/merge-approval`. |
-| Git read, Git push | `git`, 8003, 8004 | `mainloop-git-read`, `mainloop-git-push` | Smart-HTTP fetch, and a push gate.                                   |
+| Listener | Container, port | Service (port 80)  | What it serves                                                       |
+| -------- | --------------- | ------------------ | -------------------------------------------------------------------- |
+| REST API | `backend`, 8000 | `mainloop-backend` | The owner's API. Agents hold no credential for it.                   |
+| MCP      | `mcp`, 8002     | `mainloop-mcp`     | Stateless Streamable HTTP tools at `/mcp` and `/mcp/merge-approval`. |
 
-All three are one image and one pod (`mainloop-backend`) rendered by the Helm chart. Implemented.
+Both are one image and one pod (`mainloop-backend`) rendered by the Helm chart. Implemented.
 
-**Credentials.** Each binding gets its own `ml_` bearers (MCP, Git read, Git push). Mainloop keeps
-only their SHA-256, publishes each as an immutable Secret in the `kagent` namespace before it
+**Credentials.** Each binding gets its own MCP `ml_` bearer. Mainloop keeps
+only its SHA-256, publishes it as an immutable Secret in the `kagent` namespace before it
 creates the kagent Session, and passes the Session a reference to the Secret, not the bearer.
 kagent's egress proxy attaches the header when the actor calls the named origin. Revoking a
 binding revokes its credentials in the same transaction, and every request is checked against the
@@ -205,16 +210,14 @@ kagent's and is not measured here.
 `MAINLOOP_MERGE_TOOLS_ENABLED` is `true`; the approval variant is served alone on
 `/mcp/merge-approval`, bound with `requireApproval`, so the owner approves it. Implemented.
 
-**Git.** Reads stream upload-pack to GitHub with a repository-scoped GitHub App installation
-token (`contents: read`) that never leaves the server; a workspace may also read public
-repositories of its own repository's owner, with no credential. Pushes go through a gate that
-accepts one create or fast-forward of the task's own branch with a `contents: write` token, and
-`git-receive-pack` is refused on the read route. Both are off in the chart
-(`GIT_TRANSPORT_ENABLED`, `PUSH_GATE_ENABLED`; disabled listeners refuse traffic) and on in the
-dev and production deployments. Enrollment is a durable intent row: Mainloop freezes the
-references before the Session is created, publishes the Secrets after a fresh `GetSession`, and
-fences unresolved pushes by owner, repository and branch across restarts. Implemented; see
-[git transport](specs/git-transport.md) and [Git authority](specs/push-gate.md).
+**Git.** Agents clone, branch and push straight to GitHub; Mainloop serves and proxies no Git.
+`serve-api` refreshes one GitHub App installation token into one Secret (by default
+`kagent/mainloop-github-token`), and the infrastructure repository's upstream EgressPolicy injects
+it for `https://github.com` and `api.github.com`. The token has `contents: write` only while every
+covered project's default branch has a ruleset requiring a pull request and status checks;
+otherwise it is read-only and each unguarded project gets one attention item. The chart's Role
+`mainloop-git-token-<namespace>` lets the backend update only that Secret. Implemented, not yet
+proven live; see [Agent Git](specs/agent-git.md).
 
 **Switching the main provider.** An idle switch rotates the main thread's credential identity and
 keeps the product session, child ownership and report routing. The old native Session is left to
@@ -226,12 +229,11 @@ resumes from the pinned contract whatever the catalog now admits. One main bindi
 membership separately. Implemented; see [chat](specs/chat.md#selecting-the-main-provider).
 
 **Network.** The cluster needs a CNI that enforces NetworkPolicy; the default Kind CNI does not.
-The chart renders three policies on the backend pod: `mainloop-backend-ingress` (the peers a
+The chart renders two policies on the backend pod: `mainloop-backend-ingress` (the peers a
 deployment lists, which in production is the actor egress proxy on 8002 plus the gateway's peer
-for 8000, added by the deployment), `mainloop-git-ingress` (only `ate-system` pods labelled
-`app=atenet-egress`, on 8003 and 8004) and one for metrics. The hop from the egress proxy to
-Mainloop is cleartext, so the policy is what keeps it private: never expose the MCP or Git
-Services outside the cluster, and prove blocked connections fail on a policy-enforcing cluster.
+for 8000, added by the deployment) and one for metrics. The hop from the egress proxy to
+Mainloop is cleartext, so the policy is what keeps it private: never expose the MCP
+Service outside the cluster, and prove blocked connections fail on a policy-enforcing cluster.
 An earlier joint proof (a native agent calling MCP through the gateway, and blocked connections)
 passed on a Cilium cluster; it was not repeated on Kind.
 
@@ -262,7 +264,7 @@ The sections above describe the implemented code. The migration and its directio
 | Path                                               | Role                                                                                                      |
 | -------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
 | `api/`                                             | Wire contract (`openapi.yaml`) and the MCP tool manifest. Go and TypeScript types are generated from it.  |
-| `server/`                                          | Go server, one binary: `serve-api`, `serve-mcp`, `serve-git`, `migrate` and operator commands.            |
+| `server/`                                          | Go server, one binary: `serve-api`, `serve-mcp`, `migrate` and operator commands.                         |
 | `web/`                                             | React app (Vite) and its static server (`web/serve`).                                                     |
 | `backend/`, `models/`, `frontend/`, `packages/ui/` | Retired Python and SvelteKit code, replaced by `server/` and `web/`. Git history before `e776537` has it. |
 

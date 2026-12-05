@@ -135,11 +135,9 @@ config:
   DEV_MODE: 'true'
   IS_TEST_ENV: 'false'
   NATIVE_CHILD_KINDS: claude,codex
-  # Derives the MCP and Git origins (*.mainloop-dev.svc.cluster.local) and the mainloop-dev- prefix
+  # Derives the MCP origin (mainloop-mcp.mainloop-dev.svc.cluster.local) and the mainloop-dev- prefix
   # of this instance's credential Secrets in the kagent namespace.
   MAINLOOP_NAMESPACE: mainloop-dev
-  # On: dev Git goes through mainloop-dev's own read/push proxies, not production's. kagent's
-  # service policy accepts them once its instance allowlist includes mainloop-dev.
   MAINLOOP_MERGE_TOOLS_ENABLED: 'false'
   MAINLOOP_OWNER_HITL_WRITES_ENABLED: 'true'
   # Dev-only kagent agents; production agents are never used from here.

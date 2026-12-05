@@ -40,10 +40,7 @@ export type ProviderFields = Pick<ProviderProfile, 'id' | 'native_provider' | 'a
 /** The workspace fields the badges and the session row read. */
 export type WorkspaceBadgeFields = Pick<
   WorkspaceLifecycle,
-  | 'workspace_id'
-  | 'session_id'
-  | 'observed_state'
-  | 'detail'
+  'workspace_id' | 'session_id' | 'observed_state' | 'detail'
 > & { manifest: Pick<WorkspaceLifecycle['manifest'], 'agent_kind'> };
 
 /** How often the identity strip re-reads native state, and only while a turn is in flight. */

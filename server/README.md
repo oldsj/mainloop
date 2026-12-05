@@ -4,15 +4,15 @@ Go backend for Mainloop. One binary, `cmd/mainloop`, with a subcommand per proce
 wire contract is [`../api/openapi.yaml`](../api/openapi.yaml); request validation and routing
 come from it. See [`../ROADMAP.md`](../ROADMAP.md) for direction.
 
-| Command             | What it does                                                                                                                                                                                                      |
-| ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `serve-api`         | Owner API on `:8000`: every operation in the contract, plus workspace preview hosts.                                                                                                                              |
-| `serve-mcp`         | Agent MCP tools on `:8002`. The merge tools appear only with `MAINLOOP_MERGE_TOOLS_ENABLED=true`.                                                                                                                 |
-| `migrate`           | `up`, `status` and `reset` the database schema.                                                                                                                                                                   |
-| `sweep-orphans`     | Lists orphaned kagent Sessions; `--delete` removes them.                                                                                                                                                          |
-| `smoke --read-only` | Probes a running instance; no writes, no quota.                                                                                                                                                                   |
-| `smoke --live`      | Drives one task from chat to merge; spends quota.                                                                                                                                                                 |
-| `kagent-probe`      | Read-only check that kagent answers.                                                                                                                                                                              |
+| Command             | What it does                                                                                      |
+| ------------------- | ------------------------------------------------------------------------------------------------- |
+| `serve-api`         | Owner API on `:8000`: every operation in the contract, plus workspace preview hosts.              |
+| `serve-mcp`         | Agent MCP tools on `:8002`. The merge tools appear only with `MAINLOOP_MERGE_TOOLS_ENABLED=true`. |
+| `migrate`           | `up`, `status` and `reset` the database schema.                                                   |
+| `sweep-orphans`     | Lists orphaned kagent Sessions; `--delete` removes them.                                          |
+| `smoke --read-only` | Probes a running instance; no writes, no quota.                                                   |
+| `smoke --live`      | Drives one task from chat to merge; spends quota.                                                 |
+| `kagent-probe`      | Read-only check that kagent answers.                                                              |
 
 ## Layout
 

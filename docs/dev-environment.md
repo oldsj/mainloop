@@ -58,7 +58,7 @@ Without DevSpace, `make kind-up` creates the cluster, builds and loads the image
 
 `KIND_CLUSTER_NAME=<name>` picks another cluster, with kubectl context `kind-<name>`. The commands pass their context explicitly. Creating a cluster does switch your kubectl current context to it.
 
-What works without kagent: the web app, the REST API (migrations run on start), and the MCP and Git listeners, which start with Git transport off. Not available: native Claude Code and Codex sessions, workspaces, and schedules. They need a kagent installation that this stack does not set up, so `/schedules` returns 502. GitHub is not configured, so there are no repository reads or pushes. [charts/mainloop/values-kind.yaml](../charts/mainloop/values-kind.yaml) holds the Kind settings.
+What works without kagent: the web app, the REST API (migrations run on start), and the MCP listener. Not available: native Claude Code and Codex sessions, workspaces, and schedules. They need a kagent installation that this stack does not set up, so `/schedules` returns 502. GitHub is not configured, and the Kind values turn the agent Git token off (`gitToken.enabled: false`). [charts/mainloop/values-kind.yaml](../charts/mainloop/values-kind.yaml) holds the Kind settings.
 
 ## Live dev instance
 
@@ -125,7 +125,7 @@ credentials and has open egress; the gaps are listed under "Not built" in `docs/
 
 What runs and syncs: the Go server and the React app.
 
-- `server/` syncs into `/src` in the backend, MCP and Git containers. Each runs `watchexec` over `go run ./cmd/mainloop serve-api|serve-mcp|serve-git`, so a change rebuilds and restarts only that listener. A change to `go.mod` or `go.sum` runs `go mod download` in the pod. Test files, `testdata`, `.git` and build output do not sync.
+- `server/` syncs into `/src` in the backend and MCP containers. Each runs `watchexec` over `go run ./cmd/mainloop serve-api|serve-mcp`, so a change rebuilds and restarts only that listener. A change to `go.mod` or `go.sum` runs `go mod download` in the pod. Test files, `testdata`, `.git` and build output do not sync.
 - `web/` syncs into `/app/web` in the frontend, where Vite hot-reloads. A change to `web/package.json` or `pnpm-lock.yaml` runs the workspace `pnpm install` in the pod. `node_modules`, `dist` and test output do not sync.
 - The images already hold the source they were built from, so a pod serves before the first sync lands. A `migrate` initContainer runs `mainloop migrate up` on every pod start, but it sees only that baked-in source, never synced files. After syncing a new migration, apply it yourself in the backend container:
 
@@ -155,36 +155,35 @@ The Go server keeps its tables in the `mainloop` schema. A database first used b
 `kubectl --context "$DEV_LIVE_CONTEXT" -n mainloop-dev exec mainloop-pg-1 -c postgres -- psql -d mainloop -c 'DROP SCHEMA public CASCADE; CREATE SCHEMA public;'`.
 `make dev-live-purge` drops all the data, along with the namespace.
 
-Settings (as in `charts/mainloop/ci/live-dev-values.yaml`): `DEV_MODE=true`; merge tools and owner policy writes are off; Git transport and the push gate are on, owner-approved for dev, through mainloop-dev's own read/push proxies; every kagent role uses `claude-workspace-dev` or `codex-workspace-dev`; `MAINLOOP_MCP_HOSTS` lists the `mainloop-mcp` Service names in `mainloop-dev`; the `control-auth` component is on. Dev work targets `oldsj/testrepo` only through the dev agents' instructions: Mainloop has no repository allowlist, and the shared production GitHub App can reach every repository it is installed on, so a dev task can push to any repository the App is installed on. The push gate still refuses pushes to default and protected branches, and merge tools stay off, so nothing here merges on its own.
+Settings (as in `charts/mainloop/ci/live-dev-values.yaml`): `DEV_MODE=true`; merge tools and owner policy writes are off; the agent Git token Secret is `kagent/mainloop-dev-github-token` (`gitToken.secretName`); every kagent role uses `claude-workspace-dev` or `codex-workspace-dev`; `MAINLOOP_MCP_HOSTS` lists the `mainloop-mcp` Service names in `mainloop-dev`; the `control-auth` component is on. Dev work targets `oldsj/testrepo` only through the dev agents' instructions: Mainloop has no repository allowlist, and the shared production GitHub App can reach every repository it is installed on, so a dev task can push to any repository its token covers ([Agent Git](specs/agent-git.md)). Each default branch's ruleset still refuses direct pushes, and merge tools stay off, so nothing here merges on its own.
 
 Secrets are not in this repository. The infrastructure repository supplies them from production's existing items (mainloop-dev shares production's GitHub App and agent token key; its kagent principal is its own ServiceAccount, so kagent's policy must admit it separately). The server needs `agent-token-key` and the kagent control CA Secret to start, because it has no fallback for the token key; the GitHub App keys are optional, so without them the instance runs with GitHub unavailable:
 
 | Secret in `mainloop-dev` | Keys                                      | Without it                                              |
 | ------------------------ | ----------------------------------------- | ------------------------------------------------------- |
-| `mainloop-secrets`       | `agent-token-key`                         | The backend, MCP and Git containers do not start        |
+| `mainloop-secrets`       | `agent-token-key`                         | The backend and MCP containers do not start             |
 | `mainloop-secrets`       | `github-app-id`, `github-app-private-key` | No GitHub access (set both or neither)                  |
 | `kagent-control-ca`      | `ca.crt` (cert-manager)                   | The pods wait on the missing volume; no kagent sessions |
 
-Agent paths are per namespace. `MAINLOOP_NAMESPACE` (default `mainloop`, set to `mainloop-dev` here) sets the origins agents call, `http://mainloop-mcp.<ns>.svc.cluster.local` and `http://mainloop-git-{read,push}.<ns>.svc.cluster.local`, the MCP server's accepted Host, and the prefix of the per-binding credential Secrets Mainloop writes in the shared `kagent` namespace. The prefix is the namespace itself, so production keeps `mainloop-mcp-*` and `mainloop-git-{read,push}-*`, and mainloop-dev writes `mainloop-dev-mcp-*` and `mainloop-dev-git-{read,push}-*`. Secrets are deleted only by exact name. The Git origin settings accept only the configured namespace's two origins.
+Agent paths are per namespace. `MAINLOOP_NAMESPACE` (default `mainloop`, set to `mainloop-dev` here) sets the MCP origin agents call, `http://mainloop-mcp.<ns>.svc.cluster.local`, the MCP server's accepted Host, and the prefix of the per-binding MCP credential Secrets Mainloop writes in the shared `kagent` namespace. The prefix is the namespace itself, so production keeps `mainloop-mcp-*` and mainloop-dev writes `mainloop-dev-mcp-*`. Secrets are deleted only by exact name.
 
-mainloop-dev's backend needs `create` and `delete` on Secrets in `kagent` to publish its credential Secrets; Mainloop never reads them back. The infrastructure repository's `mainloop-dev-agent-tokens` Role grants exactly that, with an admission policy that limits it to `mainloop-dev-*` names. Argo binds it (RoleBinding `mainloop-dev-secret-publisher`). It replaced a hand-applied RoleBinding to production's broader Role, one that can read every Secret in `kagent`; that binding is deleted. Only the API container writes them; the MCP and Git containers verify tokens against the database and need nothing more. kagent's service policy (infrastructure repository) accepts mainloop-dev's MCP credential tuple (`mainloop-dev-mcp-*`, origin `http://mainloop-mcp.mainloop-dev.svc.cluster.local`), so the dev agents can call Mainloop tools.
+mainloop-dev's backend needs `create` and `delete` on Secrets in `kagent` to publish its credential Secrets; Mainloop never reads them back. The infrastructure repository's `mainloop-dev-agent-tokens` Role grants exactly that, with an admission policy that limits it to `mainloop-dev-*` names. Argo binds it (RoleBinding `mainloop-dev-secret-publisher`). It replaced a hand-applied RoleBinding to production's broader Role, one that can read every Secret in `kagent`; that binding is deleted. Only the API container writes them; the MCP container verifies tokens against the database and needs nothing more. kagent's service policy (infrastructure repository) accepts mainloop-dev's MCP credential tuple (`mainloop-dev-mcp-*`, origin `http://mainloop-mcp.mainloop-dev.svc.cluster.local`), so the dev agents can call Mainloop tools.
 
-Git through the dev proxies also needs a matching kagent change, landing separately. kagent's service policy (`controlauth/policy.go` in the `oldsj/kagent` fork) today accepts only production's Git origins, `http://mainloop-git-{read,push}.mainloop.svc.cluster.local`, with the `mainloop-git-{read,push}-*` patterns; adding a Git tuple for mainloop-dev as a fixed entry would make the policy invalid and stop the shared kagent controller. That fork is gaining an allowlist of Mainloop instance namespaces instead, so the policy can accept any allowed instance's Git tuples; infra then enables `[mainloop, mainloop-dev]`. Once that ships, the owner's operator applies the dev Harnesses' `readProxyOrigin`/`pushProxyOrigin` (`http://mainloop-git-{read,push}.mainloop-dev.svc.cluster.local`, named like production's own `http://mainloop-git-{read,push}.mainloop.svc.cluster.local`) so native sessions can reach mainloop-dev's proxies. Until then, mainloop-dev's own Git transport and push gate are on, but a native session's Git calls still have nowhere to go.
+The backend also refreshes the agent Git token into `kagent/mainloop-dev-github-token`, through the chart's Role `mainloop-git-token-mainloop-dev` (`get`, `update`, `patch` on that name only). The infrastructure repository creates that Secret and the EgressPolicy that injects it for GitHub; until it exists the token sweep fails and retries every minute ([Agent Git](specs/agent-git.md)).
 
 Production and mainloop-dev share one kagent principal, so each can list the other's Sessions. `mainloop sweep-orphans` and unbound HITL discovery only consider Sessions on the Agents their own settings name (`KAGENT_*_AGENT` and provider profiles), so keep the two instances' Agents disjoint, as the `*-dev` names do. HITL for an existing local binding retains its pinned Agent identity after configuration changes; creator, ownership, lifecycle and stored identity checks still apply.
 
-Smoke: `mainloop smoke --read-only` probes a running instance: health, the owner reads, the event stream, the MCP and Git listeners' refusals, and with `--kagent` the kagent probe. It sends no writes and spends no quota, so run it after each deploy. Run it in the backend container, where the in-cluster Service names resolve and the pod's read-scoped token authenticates it to the owner API:
+Smoke: `mainloop smoke --read-only` probes a running instance: health, the owner reads, the event stream, the MCP listener's refusals, and with `--kagent` the kagent probe. It sends no writes and spends no quota, so run it after each deploy. Run it in the backend container, where the in-cluster Service names resolve and the pod's read-scoped token authenticates it to the owner API:
 
 ```bash
 kubectl --context "$DEV_LIVE_CONTEXT" -n mainloop-dev exec deploy/mainloop-backend -c backend -- \
   go run ./cmd/mainloop smoke --read-only --kagent
 ```
 
-Git transport and the push gate are on here (owner-approved for dev), so `git-read` and `git-push` report `ok` rather than `skip`. That is Mainloop's own listeners answering through mainloop-dev's own proxies; a native session reaching GitHub for real still needs the kagent side, landing separately: the Harness change naming mainloop-dev's own `readProxyOrigin`/`pushProxyOrigin` (`$MAINLOOP_DEV_CONFIG/kagent/claude.yaml`, `codex.yaml`) and kagent's service policy accepting mainloop-dev's Git tuples. The owner's operator applies the Harness change once that policy ships; until then a dev session's Git calls still go nowhere. The live run (`smoke --live`) drives one task from chat to merge and spends quota, so only run it once that kagent-side change has shipped. Run it from an operator machine, not the pod: the pod has no `gh` login, and the live path reads GitHub through the operator's `gh auth status`. It checks `gh` before anything else and refuses, spending no budget, when `gh` is missing or not logged in. Open two port-forwards first, each in its own terminal:
+A native session reaching GitHub for real needs the infrastructure side of [Agent Git](specs/agent-git.md): the `mainloop-dev-github-token` Secret and the EgressPolicy that injects it, and a kagent fork that no longer requires Git read and push references on a workspace Session ([gaps](specs/agent-git.md#gaps)). The live run (`smoke --live`) drives one task from chat to merge and spends quota, so only run it once those have shipped. Run it from an operator machine, not the pod: the pod has no `gh` login, and the live path reads GitHub through the operator's `gh auth status`. It checks `gh` before anything else and refuses, spending no budget, when `gh` is missing or not logged in. Open a port-forward first, in its own terminal:
 
 ```bash
 kubectl --context "$DEV_LIVE_CONTEXT" -n mainloop-dev port-forward svc/mainloop-backend 8000:8000
-kubectl --context "$DEV_LIVE_CONTEXT" -n mainloop-dev port-forward svc/mainloop-git-push 8004:80
 ```
 
 Then mint an operator token (see [authentication](specs/authentication.md#machine-callers)) and, from `server/`:
@@ -193,15 +192,15 @@ Then mint an operator token (see [authentication](specs/authentication.md#machin
 kubectl --context "$DEV_LIVE_CONTEXT" -n mainloop-dev create token mainloop-operator \
   --audience mainloop-api --duration 1h > /tmp/mainloop-dev-operator-token
 go run ./cmd/mainloop smoke --live --budget 1 --token-file /tmp/mainloop-dev-operator-token \
-  --base-url http://127.0.0.1:8000 --git-push-url http://127.0.0.1:8004 \
+  --base-url http://127.0.0.1:8000 \
   --project-id <project-id> --repo <owner/name> --app-login <app-login> \
   --provider claude --merge-tools <on|off>
 ```
 
 Every target is named on the command line; nothing defaults. `--budget` is a ceiling from 1 to 3,
 but every run's outcome ends it, so one run starts. Set `--merge-tools` to match the instance:
-with `off`, a run stops after CI and proves no merge. Pass `--api-host` and `--git-push-host` only when the target is not
-in dev mode: outside it each listener refuses a Host it does not serve, and a port-forward sends
+with `off`, a run stops after CI and proves no merge. Pass `--api-host` only when the target is not
+in dev mode: outside it the API refuses a Host it does not serve, and a port-forward sends
 `127.0.0.1`. See [live-smoke.md](live-smoke.md). Only a run that reaches completion proves the
 full path.
 

@@ -22,3 +22,11 @@ ALTER TABLE workspaces
 DELETE FROM credentials WHERE kind <> 'mcp';
 ALTER TABLE credentials DROP CONSTRAINT IF EXISTS credentials_kind_check;
 ALTER TABLE credentials ADD CONSTRAINT credentials_kind_check CHECK (kind = 'mcp');
+-- Dev-loop targets stop syncing into, and probing, the git container that no longer exists.
+UPDATE devloop_targets SET
+    sync_paths = COALESCE((SELECT jsonb_agg(e ORDER BY i) FROM jsonb_array_elements(sync_paths) WITH ORDINALITY AS x (e, i)
+        WHERE e->>'container' <> 'git'), '[]'::jsonb),
+    health_cmd = replace(health_cmd, ' && curl -fsS --max-time 3 -o /dev/null http://127.0.0.1:8003/health', ''),
+    smoke_cmd = replace(smoke_cmd, ' --git-url http://127.0.0.1:8003 --git-push-url http://127.0.0.1:8004', '')
+WHERE sync_paths @> '[{"container": "git"}]'::jsonb
+   OR health_cmd LIKE '%127.0.0.1:8003%' OR smoke_cmd LIKE '%--git-url%';
