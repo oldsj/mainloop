@@ -28,7 +28,9 @@ been proven live):
   proxy, and open and merge pull requests through tools that apply the project's merge policy
   ([git transport](docs/specs/git-transport.md), [push gate](docs/specs/push-gate.md),
   [pull requests](docs/specs/pull-requests.md), [merge policy](docs/specs/merge-policy.md),
-  [CI checks](docs/specs/ci.md)).
+  [CI checks](docs/specs/ci.md)). Superseded: agents will push with a gateway-injected GitHub App
+  token under a branch ruleset, with no Git proxy or push gate
+  ([re-scope decisions](ROADMAP.md#decisions)).
 - **Wake-ups.** Loops wake an agent on a task, pull request, quiet or time trigger, and scheduled
   runs start sessions on a cron line ([loops](docs/specs/loops.md),
   [scheduled runs](docs/specs/scheduled-runs.md)).
@@ -41,7 +43,8 @@ been proven live):
   [dev loop](docs/specs/devloop.md)).
 - **Privileged actions.** Off by default. An agent asks for a credentialed action it cannot run
   itself, the owner approves that exact action, and Mainloop runs it once
-  ([privileged actions](docs/specs/privileged-actions.md)).
+  ([privileged actions](docs/specs/privileged-actions.md)). Superseded: ops writes become
+  `requireApproval` tools on the ops-tools MCP server ([re-scope decisions](ROADMAP.md#decisions)).
 - **iPhone app.** The web app in a native shell that holds the device's keys
   ([iOS app](docs/specs/ios-app.md), [devices](docs/specs/devices.md)).
 
@@ -142,6 +145,11 @@ Anything that needs a credential the sandbox does not hold goes through a
 [privileged action](docs/specs/privileged-actions.md): a typed request the owner approves on a
 Needs-you card. A separate process, `serve-executor`, holds those credentials and runs the approved
 action once. Privileged actions are off unless the deployment turns them on.
+
+This is the implementation today. The [re-scope onto kagent](ROADMAP.md#re-scope-onto-kagent-2026-12-05)
+replaces the Git proxy, push gate and executor with the [safety baseline](ROADMAP.md#safety-baseline):
+a gateway-injected GitHub App token, a ruleset on each default branch, and approval cards for tools
+marked `requireApproval`.
 
 ### A turn's life
 
@@ -313,11 +321,12 @@ others worth knowing:
 - [GitHub reads](docs/specs/github-reads.md) and [issue and pull request comments](docs/specs/issue-writes.md) - The GitHub tools beyond pull requests
 - [Web fetch](docs/specs/web-fetch.md), [canary](docs/specs/canary.md) and [orchestration health](docs/specs/orchestration-health.md)
 - [Ops agent](docs/specs/ops-agent.md), [home tools](docs/specs/home-tools.md) and [personal tools](docs/specs/personal-tools.md) - Tool servers a deployment can bind to the main thread; they are deployment configuration, and the last two are proposed
-- [Approval gates](docs/specs/approval-gates.md) - Proposed: tools behind an approval card are reached only through Mainloop, which forwards exactly approved calls with a bearer no Session holds
+- [Approval gates](docs/specs/approval-gates.md) - Superseded: approval cards come from kagent's `requireApproval` ([safety baseline](ROADMAP.md#safety-baseline))
 
 **Guides**:
 
-- [Roadmap](ROADMAP.md) - Proposed product and architecture direction
+- [Roadmap](ROADMAP.md) - Product thesis, safety baseline and architecture direction
+- [Glossary](CONTEXT.md) - Workspace, provider profile, Harness, safety baseline, approval card, merge policy
 - [Architecture](docs/architecture.md) - Workspaces, delivery, previews, and agent tools
 - [Agents and permissions](docs/architecture/agents-and-permissions.md) - kagent Agents, sandboxes, approvals, delegation and delivery to prod
 - [Development environment](docs/dev-environment.md) - Make targets and the shared live dev instance

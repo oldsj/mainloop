@@ -7,6 +7,7 @@ Mainloop manages attention, project continuity, and native AI coding-agent sessi
 ## Read before changing code
 
 - `ROADMAP.md` is the whole-project product and architecture direction.
+- `CONTEXT.md` is the glossary: workspace, provider profile, Harness, safety baseline, approval card, merge policy.
 - `docs/specs/` describes current user-visible behavior.
 - `docs/architecture.md` and `README.md` describe the existing implementation and may lag the roadmap until the relevant slice updates them.
 - `CONTRIBUTING.md` contains public contribution and code-style guidance.
@@ -16,6 +17,9 @@ When documents differ, do not silently blend future design with current behavior
 
 ## Architectural direction
 
+Mainloop runs and coordinates native coding agents on Kubernetes. kagent and Substrate own isolation, sleep and snapshots, and gateway-injected secrets; Mainloop owns coordination (task tree, delegation, loops), attention (inbox, push, iOS, Board), continuity (memory, transcripts, work items) and the pull-request loop. See the [thesis and safety baseline](ROADMAP.md#thesis) and the [re-scope decisions](ROADMAP.md#re-scope-onto-kagent-2026-12-05); [CONTEXT.md](CONTEXT.md) is the glossary.
+
+- Mainloop holds no credential custody and adds no enforcement that kagent provides. New work coordinates; it leaves isolation, secrets and sleep to kagent. Do not extend the privileged executor, approval-gate proxy, Git transport, push gate, per-binding credential Secrets, merge receipts or protected-path globs; later phases remove them.
 - The Go server in `server/` owns the API, MCP tools, Git transport, migrations and background work. The React app in `web/` calls the API through the generated client only.
 - `api/openapi.yaml` is the wire contract. Go and TypeScript types are generated from it, so change the contract first, then regenerate.
 - Durable side effects follow the reconciler rule, not a workflow engine: write a durable intent row with an explicit state and an idempotency key, check the remote state before any retry, and never hold a DB lock or transaction across network I/O.

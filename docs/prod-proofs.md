@@ -1,5 +1,7 @@
 # Production proofs
 
+Superseded (2026-12-05): rows that prove [privileged actions](specs/privileged-actions.md) (`command.exec` and the executor) will not be run; ops writes become `requireApproval` tools on the ops-tools MCP server. See [re-scope decisions](../ROADMAP.md#decisions).
+
 Status: **procedures written; none run yet.** This page gives the procedure for each capability that
 is built but not yet proven on production. Each procedure lists the expected evidence, the pass/fail
 rule, the cleanup, and how its row changes once it passes. A spec says "proven on prod on <date>"

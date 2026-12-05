@@ -1,5 +1,7 @@
 # Credentials
 
+Superseded (2026-12-05): MCP identity moves to the kagent Actor JWT. The `ml_` bearer is accepted alongside it for one release, then the per-binding credential Secrets are deleted; the Git capabilities go with the [push gate](push-gate.md). See [re-scope decisions](../../ROADMAP.md#decisions).
+
 ## Go server status (G7)
 
 Status: **implemented** in `server/internal/{agentauth,k8ssecrets,mcpserver,topics}` and wired into the session and workspace services; tests use a scratch PostgreSQL and a fake Kubernetes clientset. **Not measured** against a live cluster or a real kagent, so whether kagent accepts a replayed `CreateSession` that carries credentials is unconfirmed.

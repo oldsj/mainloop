@@ -1,5 +1,7 @@
 # Merge policy and HITL storage contracts
 
+Superseded (2026-12-05): merge policy stays per project, `auto` (the exact head SHA is green; the default) or `approval` (a kagent approval card through `requireApproval`). Decision receipts and protected-path globs go away; the exact-head CI check stays. See [re-scope decisions](../../ROADMAP.md#decisions).
+
 Implemented foundation: project policy API, immutable protected-path rules, typed HITL
 payloads, observed-session/checkpoint storage, verified alias storage, and durable owner
 decision receipts, plus background inventory discovery and task-bound owner continuation
