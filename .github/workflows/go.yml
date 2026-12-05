@@ -30,6 +30,23 @@ defaults:
     working-directory: server
 
 jobs:
+  migration-order:
+    name: New migrations sort above main's
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+      - name: Fetch the base branch as it is now
+        run: git fetch --no-tags origin "+refs/heads/${{ github.base_ref }}:refs/remotes/origin/${{ github.base_ref }}"
+      - run: scripts/check-migration-order.sh "origin/${{ github.base_ref }}"
+
   lint:
     name: golangci-lint
     runs-on: ubuntu-latest
