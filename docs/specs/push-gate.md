@@ -58,10 +58,10 @@ with case.
 
 Every grant freezes the branch, owner, native Session, writer generation, optional task attempt,
 policy version and a digest of the confirmed native runtime. Fresh GetSession must match the
-stored checkout, Agent and accepted development environment and show READY with no operation,
-a prepared revision, composition and current active generation/atespace/Actor name/UID. Runtime
-replacement refuses the old grant. Enrollment resumes a Session whose Actor kagent has parked,
-because the runtime association exists only while an Actor runs. A copied Session ID or client header supplies no authority.
+stored Agent and show READY with no operation, a prepared revision and composition. It no longer
+compares the checkout, development environment or runtime association (kagent's Session carries
+none of them), and enrollment does not wait for an active Actor. A changed prepared revision or
+composition refuses the old grant. A copied Session ID or client header supplies no authority.
 
 Owner workspace writers require a held binding claim. Delegated writers additionally require the
 active current G8b task attempt, the same binding/session/workspace, the exact held branch claim

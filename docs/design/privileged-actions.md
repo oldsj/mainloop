@@ -5,7 +5,7 @@ Status: **superseded** (2026-12-05), with its [spec](../specs/privileged-actions
 Earlier status: **design; the spec is current.** This is the design and its rationale; the behaviour that exists
 is in [privileged actions](../specs/privileged-actions.md), which is current wherever the two
 differ. Parts below that the spec does not describe were not built. The owner's answers are in
-[Decisions](#decisions). It builds on implemented pieces: merge proposals and receipts
+[Decisions](#decisions). It builds on pieces implemented at the time: merge proposals and receipts, since removed
 ([merge policy](../specs/merge-policy.md), [pull requests](../specs/pull-requests.md)), Needs-you
 attention and queue cards ([inbox](../specs/inbox.md)), ntfy push
 ([push notifications](../specs/push-notifications.md)), the `watch_checks` wake ([CI](../specs/ci.md)),
@@ -203,7 +203,7 @@ digest = SHA-256(canonical JSON {
   action_id, expires_at, catalog version })
 ```
 
-The same canonical JSON rules as merge proposals apply (UTF-8, sorted keys, compact, no NaN).
+Canonical JSON is UTF-8, sorted keys, compact, no NaN (the rules merge proposals used before they were removed).
 
 ### What the owner sees
 
@@ -254,8 +254,8 @@ outcome and the result. `get_privileged_action(action_id)` gives a snapshot;
 
 - A deferred tool call keeps the turn's delivery open, and later messages queue behind it. For main
   that means the owner cannot talk to main while an approval is pending.
-- Binding consent to a native tool call is the costly part of merge policy (template/provider
-  mapping, alias verification, receipt lookup).
+- Binding consent to a native tool call was the costly part of merge policy at the time (template/provider
+  mapping, alias verification, receipt lookup; since removed, see [merge policy](../specs/merge-policy.md)).
 - Every requesting Agent would need the protected tool server in its template.
 - The card needs server-resolved facts (diff, head SHA, preflight output), so Mainloop builds a
   proposal either way.

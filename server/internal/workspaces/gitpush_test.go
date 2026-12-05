@@ -111,7 +111,7 @@ func queuedPushWorkspaceWithDefault(t *testing.T, h *harness, branch string, tas
 	}
 	r = h.row(r.ID)
 	ref := pushgate.Reference(a.Creds, h.cfg.Git.PushOrigin, r.ID)
-	// The shared kagent fake omits credentials and runtime attestation in its Session output.
+	// The shared kagent fake omits credentials and the prepared runtime in its Session output.
 	// Supply those output-only facts after checking the real CreateSession request below.
 	baseTamper := h.fake.TamperSession
 	h.fake.TamperSession = func(proc string, n *ka.Session) {
@@ -121,7 +121,6 @@ func queuedPushWorkspaceWithDefault(t *testing.T, h *harness, branch string, tas
 			n.Credentials = []*ka.SessionCredential{proto.CloneOf(ref)}
 			n.PreparedRevision = "revision"
 			n.RuntimeComposition = &ka.RuntimeComposition{PayloadImage: "example.test/harness@sha256:def", Provider: "claude", Schema: 1}
-			n.RuntimeAssociation = &ka.RuntimeAssociation{GenerationId: "generation", ActorUid: "actor-uid", ActorName: "actor", Atespace: "space", Phase: "active", CurrentActive: true}
 			if v := h.getState.Load(); v != 0 {
 				n.State = ka.RuntimeState(v)
 			}
@@ -251,7 +250,7 @@ func TestWorkspacePushReplayReusesReference(t *testing.T) {
 }
 
 func TestWorkspacePushFailureAndExpiryRelease(t *testing.T) {
-	for _, kind := range []string{"refused", "expired", "failed runtime", "abandoned task", "no environment"} {
+	for _, kind := range []string{"refused", "expired", "failed runtime", "abandoned task"} {
 		t.Run(kind, func(t *testing.T) {
 			h := newHarness(t, nil)
 			w, _, _ := queuedPushWorkspace(t, h, "feature/test", true)
@@ -266,10 +265,6 @@ func TestWorkspacePushFailureAndExpiryRelease(t *testing.T) {
 				h.getState.Store(int32(ka.RuntimeState_RUNTIME_STATE_FAILED))
 			case "abandoned task":
 				h.exec(`UPDATE task_attempts SET state='draining',stop_state='requested' WHERE id='attempt'`)
-			case "no environment":
-				// The task is live and the session ready: only the missing environment ends the wait.
-				activatePushAttempt(h, w.ID)
-				h.exec(`UPDATE workspaces SET environment=NULL WHERE id=$1`, w.ID)
 			}
 			if kind != "refused" {
 				if err := reconcilePush(t, h, w.ID); err != nil {
@@ -289,8 +284,8 @@ func TestWorkspacePushFailureAndExpiryRelease(t *testing.T) {
 	}
 }
 
-// A workspace with an environment that cannot push still holds the push reference kagent needs to
-// prepare it, but no reservation, grant or Secret ever backs that reference.
+// A workspace with an environment that cannot push still holds a push reference,
+// but no reservation, grant or Secret ever backs that reference.
 func TestWorkspacePushReadOnlyAndExistingSessionGetNoAuthority(t *testing.T) {
 	for _, kind := range []string{"standalone", "default branch", "protected branch", "lost writer", "existing session"} {
 		t.Run(kind, func(t *testing.T) {
@@ -562,38 +557,5 @@ func TestWorkspacePushReservationBeforeRPCAndNoTransactionAcrossIO(t *testing.T)
 	}
 	if pushCredentials(h, w.ID) != 1 {
 		t.Fatal("enrollment retained a connection across native, metadata or Secret I/O")
-	}
-}
-
-// kagent parks an idle Actor and attests the runtime only while one runs, so enrollment wakes the
-// Session and waits for the Actor instead of looping on an unattested runtime.
-// kagent has no resume call: enrollment waits for the workspace's preparation or first message to
-// wake the Actor.
-func TestWorkspacePushEnrollmentWaitsForAnAwakeActor(t *testing.T) {
-	h := newHarness(t, nil)
-	w, _, u := queuedPushWorkspace(t, h, "feature/test", true)
-	createPushSession(t, h)
-	activatePushAttempt(h, w.ID)
-	tamper := h.fake.TamperSession
-	awake := false
-	h.fake.TamperSession = func(proc string, n *ka.Session) {
-		tamper(proc, n)
-		if proc == kagent.ProcGetSession && !awake {
-			n.RuntimeAssociation = nil
-		}
-	}
-	if err := reconcilePush(t, h, w.ID); err != nil {
-		t.Fatal(err)
-	}
-	if u.metadata != 0 || pushCredentials(h, w.ID) != 0 {
-		t.Fatalf("idle Actor: metadata=%d credentials=%d", u.metadata, pushCredentials(h, w.ID))
-	}
-	awake = true
-	if err := reconcilePush(t, h, w.ID); err != nil {
-		t.Fatal(err)
-	}
-	r, err := h.dq.GetWorkspacePushReservation(bg, w.ID)
-	if err != nil || r.State != string(dbstate.GitGrantPublished) || pushCredentials(h, w.ID) != 1 {
-		t.Fatalf("awake Actor was not enrolled: %v %s", err, r.State)
 	}
 }

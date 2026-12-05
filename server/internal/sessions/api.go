@@ -370,8 +370,8 @@ func (a *SessionsAPI) native(ctx context.Context, q *dbq.Queries, row nativeBind
 		return nil, err
 	}
 	n.Restartable = &restartable
-	state, observation, note := a.sessionState(ctx, row)
-	n.SessionState, n.PreparationObservation = state, observation
+	state, note := a.sessionState(ctx, row)
+	n.SessionState = state
 	if unknown {
 		note = "delivery unknown: the last message was not replayed; new messages wait until this is settled, then check the reply and send again if needed"
 	} else if lastAttempted(deliveries) == string(dbstate.DeliveryUncertain) {
@@ -398,24 +398,19 @@ func lastAttempted(ds []api.NativeDeliveryInfo) string {
 }
 
 // sessionState reads the kagent session once, best effort: kagent being down must not take the
-// main thread view down with it. The state and the preparation observation both come from that one
-// GetSession reply; a reply whose runtime fields cannot be projected counts as unavailable.
-func (a *SessionsAPI) sessionState(ctx context.Context, row nativeBinding) (state *string, observation *api.NativePreparationObservation, note string) {
+// main thread view down with it.
+func (a *SessionsAPI) sessionState(ctx context.Context, row nativeBinding) (state *string, note string) {
 	if a.Svc.Kagent == nil || row.KagentSessionID == nil || *row.KagentSessionID == "" {
-		return nil, nil, ""
+		return nil, ""
 	}
 	ctx, cancel := context.WithTimeout(ctx, sessionStateTimeout)
 	defer cancel()
 	sess, err := a.Svc.Kagent.ObserveSession(ctx, *row.KagentSessionID)
 	if err != nil {
-		return nil, nil, "kagent session unavailable: " + safeDetail(err.Error())
-	}
-	observation, err = projectPreparation(sess)
-	if err != nil {
-		return nil, nil, "kagent session unavailable: " + err.Error()
+		return nil, "kagent session unavailable: " + safeDetail(err.Error())
 	}
 	s := strings.ToLower(strings.TrimPrefix(sess.GetState().String(), "RUNTIME_STATE_"))
-	return &s, observation, ""
+	return &s, ""
 }
 
 // toSession is the wire shape of a session row. needsOwner is the session's needs_owner: whether it

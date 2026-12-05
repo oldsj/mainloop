@@ -1,19 +1,12 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { ApiError, fetchClient, keys } from '@/api';
-import type {
-  HITLMergeDetailSection,
-  HITLMergeDetails,
-  HITLResponse,
-  HITLView
-} from '@/lib/contract';
+import type { HITLResponse, HITLView } from '@/lib/contract';
 import { createHITLChannel, type HITLDraft, type HITLState } from '@/lib/hitl';
 import { visiblePolling } from '@/lib/visiblePolling';
 
 /** The owner write has no read deadline of its own; 90 s is how long we wait before locking. */
 export const RESPOND_TIMEOUT_MS = 90_000;
-/** Merge detail pages are capped by the server at 50 entries. */
-export const MERGE_DETAIL_PAGE = 50;
 
 export async function readHITL(requestId: string, signal?: AbortSignal): Promise<HITLView> {
   const { data } = await fetchClient.GET('/hitl/{request_id}', {
@@ -131,22 +124,6 @@ export function respondHITL(
     });
   }
   return hitlClient.respond(requestId, draft).finally(stop);
-}
-
-export async function loadMergeDetails(
-  requestId: string,
-  proposalId: string,
-  section: HITLMergeDetailSection,
-  cursor: number
-): Promise<HITLMergeDetails> {
-  const { data } = await fetchClient.GET('/hitl/{request_id}/merge/{proposal_id}/details', {
-    params: {
-      path: { request_id: requestId, proposal_id: proposalId },
-      query: { section, cursor, limit: MERGE_DETAIL_PAGE }
-    }
-  });
-  if (!data) throw new Error('The server sent an empty response.');
-  return data;
 }
 
 const INITIAL: HITLState = { view: null, busy: false, error: null, uncertain: false, stale: true };

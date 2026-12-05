@@ -238,7 +238,6 @@ func (s *Server) forkSession(
 	id := fmt.Sprintf("session-%d", s.sessSeq)
 	forked := &api.Session{
 		Id: id, ContextId: id, Creator: src.GetCreator(), Agent: proto.CloneOf(src.GetAgent()),
-		Workspace: proto.CloneOf(src.GetWorkspace()), DevelopmentEnvironment: proto.CloneOf(src.GetDevelopmentEnvironment()),
 		State: api.RuntimeState_RUNTIME_STATE_READY, CreatedAt: timestamppb.Now(), UpdatedAt: timestamppb.Now(),
 	}
 	s.sessions[id] = forked

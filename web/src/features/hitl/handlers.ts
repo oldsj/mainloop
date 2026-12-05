@@ -4,7 +4,7 @@
  */
 import { delay, http, HttpResponse, type HttpHandler } from 'msw';
 import { API_URL } from '@/api/config';
-import type { HITLMergeDetails, HITLResponse, HITLView } from '@/lib/contract';
+import type { HITLResponse, HITLView } from '@/lib/contract';
 import { decisionReceipt } from '@/test/fixtures/hitl';
 
 const url = (path: string) => `${API_URL}${path}`;
@@ -28,8 +28,6 @@ export function createFakeHITL(initial: Record<string, HITLView> = {}) {
   const views = new Map(Object.entries(initial));
   const calls: RespondCall[] = [];
   const reads: string[] = [];
-  const pages: HITLMergeDetails[] = [];
-  const detailCalls: { section: string; cursor: string | null; limit: string | null }[] = [];
   let respondMode: RespondMode = 'record';
   let inFlight = 0;
   let maxInFlight = 0;
@@ -80,18 +78,6 @@ export function createFakeHITL(initial: Record<string, HITLView> = {}) {
       } finally {
         inFlight--;
       }
-    }),
-    http.get(url('/hitl/:id/merge/:proposal/details'), ({ request }) => {
-      const query = new URL(request.url).searchParams;
-      detailCalls.push({
-        section: query.get('section') ?? '',
-        cursor: query.get('cursor'),
-        limit: query.get('limit')
-      });
-      const page = pages.shift();
-      return page
-        ? HttpResponse.json(page)
-        : HttpResponse.json({ detail: 'No details.' }, { status: 404 });
     })
   ];
 
@@ -99,8 +85,6 @@ export function createFakeHITL(initial: Record<string, HITLView> = {}) {
     handlers,
     calls,
     reads,
-    pages,
-    detailCalls,
     views,
     setRespondMode(mode: RespondMode) {
       respondMode = mode;

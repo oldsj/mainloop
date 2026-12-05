@@ -51,7 +51,7 @@ func TestStateConstantsMatchChecks(t *testing.T) {
 			string(dbstate.RoleMain), string(dbstate.RoleChild), string(dbstate.RoleAgent), string(dbstate.RoleSupervisor))},
 		{"agent_bindings", "mcp_grant_kind", strs(
 			string(dbstate.GrantNone), string(dbstate.GrantCoordination), string(dbstate.GrantWorkspace))},
-		// "mcp" is no longer issued; 01193 revoked the live ones, and the column keeps the value until
+		// "mcp" is no longer issued; 01231 revoked the live ones, and the column keeps the value until
 		// the cleanup loop has deleted their Secrets.
 		{"credentials", "kind", strs(
 			"mcp", string(dbstate.CredentialGitRead), string(dbstate.CredentialGitPush))},
@@ -157,8 +157,6 @@ func TestStateConstantsMatchChecks(t *testing.T) {
 			string(dbstate.GitGrantPlanned), string(dbstate.GitGrantPublished), string(dbstate.GitGrantRevoked))},
 		{"workspace_push_reservations", "state", strs(
 			string(dbstate.GitGrantPlanned), string(dbstate.GitGrantPublished), string(dbstate.GitGrantRevoked))},
-		{"workspace_preparations", "state", strs(
-			dbstate.PreparationPlanned, dbstate.PreparationRequested, dbstate.PreparationConfirmed, dbstate.PreparationFailed)},
 		{"health_collection", "state", strs(
 			string(dbstate.HealthPending), string(dbstate.HealthCollected), string(dbstate.HealthUnavailable))},
 		{"git_publications", "state", strs(
@@ -172,16 +170,6 @@ func TestStateConstantsMatchChecks(t *testing.T) {
 			string(dbstate.IssueWritePending), string(dbstate.IssueWriteDispatching), string(dbstate.IssueWriteUncertain),
 			string(dbstate.IssueWriteCreated), string(dbstate.IssueWriteRefused))},
 		{"issue_writes", "kind", strs(string(dbstate.IssueWriteIssue), string(dbstate.IssueWriteComment), string(dbstate.IssueWritePRComment), string(dbstate.IssueWritePRReview))},
-		{"merge_candidates", "route", strs(string(dbstate.RouteAuto), string(dbstate.RouteApproval))},
-		{"merge_candidates", "state", strs(
-			string(dbstate.MergePrepared), string(dbstate.MergeEvaluating), string(dbstate.MergeMerging),
-			string(dbstate.MergeUncertain), string(dbstate.MergeBlocked), string(dbstate.MergeExpired),
-			string(dbstate.MergeSuperseded), string(dbstate.MergeMerged))},
-		{"merge_request_keys", "tool", strs(
-			string(dbstate.ToolPrepare), string(dbstate.ToolMerge), string(dbstate.ToolApprovedMerge))},
-		{"merge_results", "state", strs(
-			string(dbstate.MergeBlocked), string(dbstate.MergeExpired), string(dbstate.MergeSuperseded),
-			string(dbstate.MergeMerged))},
 		{"devloop_operations", "kind", strs(
 			string(dbstate.DevloopSync), string(dbstate.DevloopStatus))},
 		{"devloop_operations", "state", strs(
@@ -219,7 +207,7 @@ func TestStateConstantsMatchChecks(t *testing.T) {
 		// No state machine, so no dbstate type: the contract enum is the constant the CHECK must match.
 		{"attention_items", "reason_code", strs(
 			string(api.AttentionItemReasonCodeReconciliation), string(api.AttentionItemReasonCodeRuntimeStopUnresolved),
-			string(api.AttentionItemReasonCodeMergeApproval), string(api.AttentionItemReasonCodeSessionLost),
+			string(api.AttentionItemReasonCodeSessionLost),
 			string(api.AttentionItemReasonCodeStalled), string(api.AttentionItemReasonCodeRuntimeLimit))},
 		{"environment_versions", "architecture", strs(
 			string(api.EnvironmentVersionArchitectureAmd64), string(api.EnvironmentVersionArchitectureArm64))},

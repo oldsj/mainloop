@@ -40,7 +40,6 @@ export function requestProps(overrides: Partial<HITLRequestProps> = {}): HITLReq
     snapshot: snapshotOf(),
     onRespond: () => {},
     onRefresh: () => {},
-    onLoadMergeDetails: () => Promise.reject(new Error('unexpected details request')),
     ...overrides
   };
 }

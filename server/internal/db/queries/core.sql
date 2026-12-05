@@ -9,6 +9,12 @@ RETURNING *;
 -- name: GetProject :one
 SELECT * FROM projects WHERE id = $1;
 
+-- name: GetProjectAuthority :one
+-- The project a tool call names, for the invoking session's owner. The GitHub repository id is
+-- not stored on the project; callers take it from GitHub.
+SELECT id, user_id, owner, name, full_name, default_branch, merge_policy, merge_policy_version
+FROM projects WHERE id = $1 AND user_id = $2;
+
 -- name: GetProjectByFullName :one
 SELECT * FROM projects WHERE user_id = $1 AND lower(full_name) = lower($2);
 

@@ -54,7 +54,7 @@ func serveMCP(ctx context.Context, cfg *config.Config, log *slog.Logger) error {
 	if err != nil {
 		return err
 	}
-	prSvc, mergeSvc := newPullRequestServices(cfg, pool, gh, kc, log)
+	prSvc, mergeSvc := newPullRequestServices(pool, gh, log)
 	issuesSvc := newIssuesService(pool, gh, log)
 	q := dbq.New(pool)
 	deny, err := webfetch.ParseDeny(cfg.WebFetchDenyCIDRs)

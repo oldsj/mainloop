@@ -35,7 +35,6 @@ type Kagent interface {
 	GetSession(ctx context.Context, id string) (*kagentapi.Session, error)
 	DeleteSession(ctx context.Context, id string) (*kagentapi.Session, error)
 	ListSessions(ctx context.Context) ([]*kagentapi.Session, error)
-	PrepareSessionWorkspace(ctx context.Context, req *kagentapi.PrepareSessionWorkspaceRequest) (*kagentapi.WorkspacePreparationReceipt, error)
 }
 
 // Deliveries is the message delivery ledger as the lifecycle needs it. The delivery slice supplies

@@ -18,16 +18,11 @@ describe('what a task that waits on publication needs', () => {
     expect(ask?.text).toMatch(/^PR #12 is open and CI passed\./);
   });
 
-  it('asks nothing while CI runs or has failed, or a merge is under way', () => {
-    // Given the states where the agent or the merge service still has the next move.
+  it('asks nothing while CI runs or has failed', () => {
+    // Given the states where the agent still has the next move.
     expect(publicationAsk(waiting({ pr_state: 'open', ci_state: 'pending' }))).toBeNull();
     expect(publicationAsk(waiting({ pr_state: 'open', ci_state: 'failure' }))).toBeNull();
     expect(publicationAsk(waiting({ pr_state: 'open', ci_state: 'unknown' }))).toBeNull();
-    expect(
-      publicationAsk(
-        waiting({ pr_state: 'open', ci_state: 'success', merge_proposal_id: 'proposal-1' })
-      )
-    ).toBeNull();
   });
 
   it('explains a merged and a missing pull request without calling them the owner’s turn, and a closed one as theirs', () => {

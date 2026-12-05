@@ -52,14 +52,7 @@ export type HITLView = Schemas['HITLView'];
 export type DecisionReceipt = Schemas['DecisionReceipt'];
 /** What the owner submits. A receipt holds the output form, which always carries `reviewed_context`. */
 export type HITLResponse = Schemas['ToolApprovalResponse'] | Schemas['AskUserResponse'];
-
-/** Merge evidence for an approval: the proposal summary, verified per tool call by the server. */
-export type MergeSummary = Schemas['MergeSummary'];
-export type VerifiedMergeContext = Schemas['VerifiedMergeContext'];
 export type MergePolicyView = Schemas['MergePolicyView'];
-export type HITLMergeDetails = Schemas['HITLMergeDetails'];
-export type HITLMergeDetailSection = HITLMergeDetails['section'];
-export type MergeDetailItem = Schemas['MergeDetailItem'];
 
 /** The orchestration health filters. The operation's query parameters are the source. */
 export type HealthFilters = NonNullable<

@@ -133,7 +133,7 @@ export function publicationAsk(view: TaskView): PublicationAsk | null {
     };
   }
   if (p.pr_state === 'open') {
-    if (p.ci_state !== 'success' || p.merge_proposal_id) return null;
+    if (p.ci_state !== 'success') return null;
     return {
       ...base,
       kind: 'ready',

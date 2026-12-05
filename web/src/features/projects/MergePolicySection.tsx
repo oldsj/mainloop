@@ -187,19 +187,6 @@ function PolicyForm({
           {busy ? 'Saving…' : 'Save policy'}
         </Button>
       </form>
-
-      <details className="text-body">
-        <summary className="py-sm min-h-control cursor-pointer">
-          Protected paths (read-only)
-        </summary>
-        <ul className="gap-xs pt-sm flex flex-col">
-          {view.protected_globs.map((glob) => (
-            <li key={glob}>
-              <code className="text-caption font-mono break-all">{glob}</code>
-            </li>
-          ))}
-        </ul>
-      </details>
     </div>
   );
 }

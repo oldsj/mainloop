@@ -9,10 +9,9 @@ import (
 	"github.com/oldsj/mainloop/server/internal/db/dbstate"
 	"github.com/oldsj/mainloop/server/internal/github/githubtest"
 	"github.com/oldsj/mainloop/server/internal/merge"
-	"github.com/oldsj/mainloop/server/internal/reconcile"
 )
 
-func TestRereviewPRPostRaceRequiresFreshMergePreparation(t *testing.T) {
+func TestRereviewPRPostRaceMergesOnlyTheFreshHead(t *testing.T) {
 	e := newEnv(t)
 	e.svc.Settle = 250 * time.Millisecond
 	e.fake.Before("POST", pullsPath, func() {
@@ -33,25 +32,18 @@ func TestRereviewPRPostRaceRequiresFreshMergePreparation(t *testing.T) {
 		t.Fatalf("POST did not race the head as intended: found=%v head=%q", found, remote.HeadSHA)
 	}
 
-	svc := &merge.Service{Pool: e.pool, GitHub: e.svc.GitHub.(merge.GitHub), Log: quiet(), Settle: 5 * time.Second}
-	in := merge.PrepareInput{OwnerID: owner, ProjectID: "p1", SessionID: "s1", PRNumber: 1, ExpectedSHA: tip, RequestID: "old-pin"}
-	_, err = svc.Prepare(ctx, in)
+	// The old SHA no longer names the head: merging it is refused before any PUT. The head the
+	// race left behind merges once named exactly.
+	svc := merge.NewService(e.pool, e.svc.GitHub.(merge.App), quiet())
+	in := merge.Input{OwnerID: owner, ProjectID: "p1", PRNumber: 1, ExpectedSHA: tip}
+	_, err = svc.Merge(ctx, in, false)
 	var refusal *merge.Refusal
-	if !errors.As(err, &refusal) || refusal.Code != "head_moved" || e.fake.Count("PUT", "/repos/o/n/pulls/1/merge") != 0 {
+	if !errors.As(err, &refusal) || refusal.Code != merge.CodeStaleHead || e.fake.Count("PUT", "/repos/o/n/pulls/1/merge") != 0 {
 		t.Fatalf("old SHA must not grant a merge: error=%v", err)
 	}
-
-	runner := reconcile.NewRunner(e.pool, quiet(), nil)
-	loop := svc.Loop()
-	loop.Interval = 10 * time.Millisecond
-	runner.Add(loop)
-	runCtx, cancel := context.WithCancel(ctx)
-	done := make(chan struct{})
-	go func() { defer close(done); _ = runner.Run(runCtx) }()
-	t.Cleanup(func() { cancel(); <-done })
-	in.ExpectedSHA, in.RequestID = other, "fresh-pin"
-	merged, err := svc.Merge(ctx, in)
-	if err != nil || merged.State != dbstate.MergeMerged || merged.HeadSHA != other || e.fake.Count("PUT", "/repos/o/n/pulls/1/merge") != 1 {
-		t.Fatalf("fresh preparation: state=%s head=%s error=%v", merged.State, merged.HeadSHA, err)
+	in.ExpectedSHA = other
+	merged, err := svc.Merge(ctx, in, false)
+	if err != nil || merged.State != "merged" || merged.HeadSHA != other || e.fake.Count("PUT", "/repos/o/n/pulls/1/merge") != 1 {
+		t.Fatalf("fresh head: state=%s head=%s error=%v", merged.State, merged.HeadSHA, err)
 	}
 }

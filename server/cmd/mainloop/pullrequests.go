@@ -11,16 +11,14 @@ import (
 	"github.com/oldsj/mainloop/server/internal/prs"
 )
 
-// newPullRequestServices builds the pull-request and merge services over the GitHub App. Both the
-// API process (which runs their loops) and the MCP process (whose tools write the intent rows and
-// wait for the loops to settle them) build them the same way. With no App they are nil, and the
-// tools answer that they are unavailable. rt is the trusted kagent read that gives a merge tool its
-// authority.
-func newPullRequestServices(cfg *config.Config, pool *pgxpool.Pool, gh *github.App, rt merge.Runtime, log *slog.Logger) (*prs.Service, *merge.Service) {
+// newPullRequestServices builds the pull-request and merge services over the GitHub App. The API
+// process runs the pull-request loop; the MCP process's tools write its intent rows and merge
+// directly. With no App they are nil, and the tools answer that they are unavailable.
+func newPullRequestServices(pool *pgxpool.Pool, gh *github.App, log *slog.Logger) (*prs.Service, *merge.Service) {
 	if gh == nil {
 		return nil, nil
 	}
-	return prs.NewService(pool, gh, log), merge.NewService(cfg, pool, gh, rt, log)
+	return prs.NewService(pool, gh, log), merge.NewService(pool, gh, log)
 }
 
 // newGitHubApp builds the GitHub App client, or nil when no App is configured.

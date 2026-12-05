@@ -221,7 +221,7 @@ func TestFollowUpWaitsForTheAttemptToSettle(t *testing.T) {
 	wantReason(t, err, tasks.ReasonTaskSettling)
 }
 
-// A native session kagent no longer has is refused, not replaced by a new, empty one; an asleep one
+// A native session kagent no longer has is refused, not replaced by a new, empty one; one it still has
 // takes the follow-up.
 func TestFollowUpChecksTheNativeSession(t *testing.T) {
 	r := newRig(t)
@@ -237,10 +237,10 @@ func TestFollowUpChecksTheNativeSession(t *testing.T) {
 	}
 
 	r.live.mu.Lock()
-	r.live.live = map[string]kagent.SessionLiveness{"k-gone": {Exists: true, Asleep: true}}
+	r.live.live = map[string]kagent.SessionLiveness{"k-gone": {Exists: true}}
 	r.live.mu.Unlock()
 	if res := followUp(t, r, r.own, id, "a"); !res.Reopened {
-		t.Fatalf("asleep session: %+v", res)
+		t.Fatalf("existing session: %+v", res)
 	}
 }
 
