@@ -34,10 +34,9 @@ var (
 // LiveOptions configures the live run. Nothing defaults: every target is named by the operator, so a
 // run cannot start against a place nobody chose.
 type LiveOptions struct {
-	Endpoints                     // API and GitPush are required
+	Endpoints                     // API is required
 	APIHost      string           // Host header for owner API requests, for port-forwards to a non-dev instance
 	Token        auth.TokenSource // bearer for owner API requests: an owner-scoped operator token
-	GitPushHost  string           // Host header for the git push probe, for the same port-forwards
 	ProjectID    string
 	Repo         string // owner/name of the disposable test repository
 	AppLogin     string // the GitHub App login that must perform the merge
@@ -56,8 +55,8 @@ func (o LiveOptions) Validate() error {
 	switch {
 	case o.Budget < 1 || o.Budget > MaxBudget:
 		return fmt.Errorf("--budget must be from 1 to %d full runs", MaxBudget)
-	case o.API == "" || o.GitPush == "":
-		return errors.New("--base-url and --git-push-url are required with --live")
+	case o.API == "":
+		return errors.New("--base-url is required with --live")
 	case !projectPattern.MatchString(o.ProjectID):
 		return errors.New("--project-id must be letters, digits, '-' or '_'")
 	case !repoPattern.MatchString(o.Repo):
@@ -92,20 +91,11 @@ func Live(ctx context.Context, opts LiveOptions, emit func(Check)) {
 		return
 	}
 	c := newCaller(opts.APIHost, opts.Token, opts.Timeout)
-	push := checkGitPush(ctx, c, opts.GitPush, opts.GitPushHost)
-	emit(push)
-	gitBlock := ""
-	switch push.Status {
-	case Skip:
-		gitBlock = "git push transport off"
-	case Fail:
-		gitBlock = "git push probe failed"
-	}
-	mergeBlock := gitBlock
-	if mergeBlock == "" && !opts.MergeTools {
+	mergeBlock := ""
+	if !opts.MergeTools {
 		mergeBlock = "merge tools off"
 	}
-	run := &liveRun{opts: opts, c: c, emit: emit, n: 1, gitBlock: gitBlock, mergeBlock: mergeBlock}
+	run := &liveRun{opts: opts, c: c, emit: emit, n: 1, mergeBlock: mergeBlock}
 	run.execute(ctx)
 }
 
@@ -115,7 +105,6 @@ type liveRun struct {
 	c          caller
 	emit       func(Check)
 	n          int
-	gitBlock   string // non-empty when the git push transport cannot take a push
 	mergeBlock string // non-empty when the merge step cannot run
 	requestID  string
 	branch     string
@@ -126,8 +115,8 @@ func (r *liveRun) report(c Check) { r.emit(c) }
 
 // runState is what the poll loop has read on its last pass.
 type runState struct {
-	view  *api.TaskView
-	pr    pull
+	view *api.TaskView
+	pr   pull
 }
 
 // step is one milestone the run must reach. A step with skip set cannot run, and it is reported as
@@ -183,13 +172,11 @@ func (r *liveRun) steps() []step {
 		},
 		{
 			name:   "pull-request",
-			skip:   r.gitBlock,
 			done:   func(s *runState) bool { return s.prNumber() != 0 },
 			detail: func(s *runState) string { return fmt.Sprintf("pr #%d", s.prNumber()) },
 		},
 		{
 			name:   "ci",
-			skip:   r.gitBlock,
 			done:   func(s *runState) bool { return s.projection().CiState == api.TaskProjectionCiStateSuccess },
 			detail: func(s *runState) string { return "ci success on " + short(s.pr.Head.SHA) },
 		},

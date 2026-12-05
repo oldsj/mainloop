@@ -70,7 +70,7 @@ func TestContractShapes(t *testing.T) {
 	raw, _ := json.Marshal(created)
 	var m map[string]any
 	_ = json.Unmarshal(raw, &m)
-	for _, k := range []string{"workspace_id", "session_id", "observed_state", "manifest", "publication_mode", "publication_reason", "updated_at"} {
+	for _, k := range []string{"workspace_id", "session_id", "observed_state", "manifest", "updated_at"} {
 		if _, ok := m[k]; !ok {
 			t.Errorf("missing key %q in %s", k, raw)
 		}

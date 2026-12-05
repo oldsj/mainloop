@@ -370,10 +370,6 @@ func TestIssueRefusesAnInvalidPairAndAPendingCleanup(t *testing.T) {
 	if _, err := env.Creds.Issue(ctx, bad.SessionID, dbstate.CredentialMCP); !errors.Is(err, agentauth.ErrInvalidGrant) {
 		t.Errorf("err = %v, want ErrInvalidGrant", err)
 	}
-	// Git credentials do not depend on the MCP grant.
-	if _, err := env.Creds.Issue(ctx, bad.SessionID, dbstate.CredentialGitRead); err != nil {
-		t.Errorf("git-read Issue: %v", err)
-	}
 
 	s := env.Seed(t, authtest.Agent{Role: dbstate.RoleAgent, Grant: dbstate.GrantWorkspace})
 	if _, err := env.Creds.Revoke(ctx, s.SessionID); err != nil {
@@ -412,15 +408,12 @@ func TestRevokeCleansOnlyThatBinding(t *testing.T) {
 	q := dbq.New(d.Pool)
 	a := env.Seed(t, authtest.Agent{Role: dbstate.RoleAgent, Grant: dbstate.GrantWorkspace})
 	b := env.Seed(t, authtest.Agent{Role: dbstate.RoleAgent, Grant: dbstate.GrantWorkspace})
-	if _, err := env.Creds.Issue(ctx, a.SessionID, dbstate.CredentialGitPush); err != nil {
-		t.Fatal(err)
-	}
 	nameA, nameB := "mainloop-mcp-"+a.SessionID, "mainloop-mcp-"+b.SessionID
 	uidB := env.Cluster.UID(authtest.Namespace, nameB)
 
 	n, err := env.Creds.Revoke(ctx, a.SessionID)
-	if err != nil || n != 2 {
-		t.Fatalf("Revoke = %d, %v; want a's two credentials", n, err)
+	if err != nil || n != 1 {
+		t.Fatalf("Revoke = %d, %v; want a's credential", n, err)
 	}
 	if got, _ := q.GetCredential(ctx, b.CredentialID); got.State != dbstate.CredentialPublished {
 		t.Fatalf("b's credential is %s after a's revoke", got.State)
@@ -433,7 +426,7 @@ func TestRevokeCleansOnlyThatBinding(t *testing.T) {
 				return false
 			}
 		}
-		return len(rows) == 2
+		return len(rows) == 1
 	})
 	if env.Cluster.UID(authtest.Namespace, nameA) != "" {
 		t.Error("a's Secret survived")

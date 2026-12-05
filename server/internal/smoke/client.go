@@ -16,10 +16,8 @@ import (
 // Endpoints are the base URLs of the listeners, as Service DNS names in a cluster or as port-forwards
 // from a laptop. They have no trailing slash.
 type Endpoints struct {
-	API     string
-	MCP     string
-	GitRead string
-	GitPush string
+	API string
+	MCP string
 }
 
 const maxBody = 8 << 20
@@ -34,7 +32,7 @@ type caller struct {
 }
 
 // identify adds what an owner API request carries: the bearer, when there is one, and the client
-// header. The MCP and Git probes do not call it; those listeners have their own credentials.
+// header. The MCP probe does not call it; that listener has its own credentials.
 func (c caller) identify(req *http.Request) error {
 	if c.host != "" {
 		req.Host = c.host

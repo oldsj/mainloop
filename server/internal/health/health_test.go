@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -582,7 +581,7 @@ func TestReadsNeverWrite(t *testing.T) {
 	if _, err := e.svc.Events(ctx, "session-1", 24); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.svc.Smoke(ctx, "project-1", ptr("main")); err != nil {
+	if _, err := e.svc.Smoke(ctx, "project-1"); err != nil {
 		t.Fatal(err)
 	}
 	if e.dumpAll(t) != before || e.kc.callCount() != calls {
@@ -600,26 +599,26 @@ func TestReadsNeverWrite(t *testing.T) {
 func TestSmokeObservations(t *testing.T) {
 	e := newEnv(t)
 	ctx := context.Background()
-	if _, err := e.svc.Smoke(ctx, "nope", nil); !errors.Is(err, health.ErrNotFound) {
+	if _, err := e.svc.Smoke(ctx, "nope"); !errors.Is(err, health.ErrNotFound) {
 		t.Fatalf("unknown project: %v", err)
 	}
 	e.exec(t, `INSERT INTO projects (id, user_id, owner, name, full_name, html_url) VALUES ('project-x', 'someone-else', 'o', 'x', 'o/x', 'https://x.example/o/x')`)
-	if _, err := e.svc.Smoke(ctx, "project-x", nil); !errors.Is(err, health.ErrNotFound) {
+	if _, err := e.svc.Smoke(ctx, "project-x"); !errors.Is(err, health.ErrNotFound) {
 		t.Fatalf("foreign project: %v", err)
 	}
 
-	out, err := e.svc.Smoke(ctx, "project-1", nil)
+	out, err := e.svc.Smoke(ctx, "project-1")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if out.DeliveriesBusy || len(out.Deliveries) != 0 || len(out.CapacityHolders) != 0 || !out.GlobalCapacityAvailable ||
-		out.ParentCapacity != 3 || out.PushConfirmed || len(out.Pushes) != 0 {
+		out.ParentCapacity != 3 {
 		t.Fatalf("idle: %+v", out)
 	}
 
 	// Open deliveries show; a session of another project does not.
 	e.exec(t, `UPDATE deliveries SET state = 'sending' WHERE id = 'msg-1'`)
-	out, _ = e.svc.Smoke(ctx, "project-1", nil)
+	out, _ = e.svc.Smoke(ctx, "project-1")
 	if !out.DeliveriesBusy || len(out.Deliveries) != 1 || out.Deliveries[0].MessageId != "msg-1" || out.Deliveries[0].State != "sending" {
 		t.Fatalf("busy: %+v", out)
 	}
@@ -629,59 +628,21 @@ func TestSmokeObservations(t *testing.T) {
 		VALUES ('task-1', $1, 'project-1', 'task-1', 'T', 'b', 'coordination', 'p', 'explicit', 'running')`, owner)
 	e.exec(t, `INSERT INTO task_attempts (id, task_id, number, profile_id, native_provider, configuration_revision,
 		agent_namespace, agent_name, role, depth, state, capacity_held) VALUES ('attempt-1', 'task-1', 1, 'p', 'claude', 'r', 'ns', 'ag', 'supervisor', 1, 'active', true)`)
-	out, _ = e.svc.Smoke(ctx, "project-1", nil)
+	out, _ = e.svc.Smoke(ctx, "project-1")
 	if len(out.CapacityHolders) != 1 || out.CapacityHolders[0] != "task-1" || !out.GlobalCapacityAvailable {
 		t.Fatalf("capacity: %+v", out)
 	}
 	e.svc.MaxChildrenGlobal = 1
-	if out, _ = e.svc.Smoke(ctx, "project-1", nil); out.GlobalCapacityAvailable {
+	if out, _ = e.svc.Smoke(ctx, "project-1"); out.GlobalCapacityAvailable {
 		t.Fatal("global capacity reported free at the limit")
 	}
 
 	// More than 100 deliveries are cut at 100 and flagged.
 	e.exec(t, `INSERT INTO deliveries (id, idempotency_key, session_id, state)
 		SELECT 'bulk-' || g, 'bulk-' || g, 'session-1', 'uncertain' FROM generate_series(1, 120) g`)
-	out, _ = e.svc.Smoke(ctx, "project-1", nil)
+	out, _ = e.svc.Smoke(ctx, "project-1")
 	if !out.DeliveriesTruncated || len(out.Deliveries) != 100 {
 		t.Fatalf("bound: %d truncated=%v", len(out.Deliveries), out.DeliveriesTruncated)
-	}
-}
-
-func TestSmokePushes(t *testing.T) {
-	e := newEnv(t)
-	ctx := context.Background()
-	push := func(id, repo, branch, state string) {
-		e.exec(t, `INSERT INTO git_publications (id, workspace_id, request_id, repository, branch, attempt, state)
-			VALUES ($1, 'ws', $1, $2, $3, '{}', $4)`, id, repo, branch, state)
-	}
-	push("p1", "o/r", "mainloop/x", "pending")
-	push("p2", "o/r", "mainloop/x", "confirmed")
-	push("p3", "o/r", "other", "confirmed")
-	push("p4", "o/elsewhere", "mainloop/x", "confirmed")
-
-	// No branch asked: no push facts.
-	out, err := e.svc.Smoke(ctx, "project-1", nil)
-	if err != nil || len(out.Pushes) != 0 || out.PushConfirmed {
-		t.Fatalf("%+v %v", out, err)
-	}
-	out, err = e.svc.Smoke(ctx, "project-1", ptr("mainloop/x"))
-	if err != nil || len(out.Pushes) != 2 || !out.PushConfirmed || out.PushesTruncated {
-		t.Fatalf("%+v %v", out, err)
-	}
-	for _, p := range out.Pushes {
-		if p.Branch != "mainloop/x" || (p.RequestId != "p1" && p.RequestId != "p2") {
-			t.Fatalf("a push of another branch or repository: %+v", p)
-		}
-	}
-	e.exec(t, `UPDATE git_publications SET state = 'rejected' WHERE id = 'p2'`)
-	if out, _ = e.svc.Smoke(ctx, "project-1", ptr("mainloop/x")); out.PushConfirmed {
-		t.Fatal("push confirmed with no confirmed publication")
-	}
-	for i := range 120 {
-		push(fmt.Sprintf("bulk-%d", i), "o/r", "bulk", "pending")
-	}
-	if out, _ = e.svc.Smoke(ctx, "project-1", ptr("bulk")); !out.PushesTruncated || len(out.Pushes) != 100 {
-		t.Fatalf("bound: %d truncated=%v", len(out.Pushes), out.PushesTruncated)
 	}
 }
 

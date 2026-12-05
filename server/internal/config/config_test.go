@@ -60,7 +60,7 @@ func TestProdShapedEnvironment(t *testing.T) {
 	if got := cfg.DB.Password.Reveal(); got != "p@ss/word:with#odd chars" {
 		t.Errorf("password lost: %q", got)
 	}
-	if !cfg.Git.TransportEnabled || !cfg.Git.PushGateEnabled || !bool(cfg.MergeToolsEnabled) || !bool(cfg.OwnerHITLWritesEnabled) {
+	if !bool(cfg.MergeToolsEnabled) || !bool(cfg.OwnerHITLWritesEnabled) {
 		t.Errorf("flags not read: %+v", cfg)
 	}
 	if cfg.OwnerPolicyWritesEnabled {
@@ -85,8 +85,8 @@ func TestProdShapedEnvironment(t *testing.T) {
 	if got := cfg.MergeConfigurations[1].PublicName(); got != "mainloop-merge-approval.merge_pull_request_with_approval" {
 		t.Errorf("codex public name = %q", got)
 	}
-	if cfg.Git.ReadOrigin != "http://mainloop-git-read.mainloop.svc.cluster.local" {
-		t.Errorf("git read origin = %q", cfg.Git.ReadOrigin)
+	if cfg.GitToken.SecretName != "mainloop-github-token" || cfg.GitToken.Namespace != "kagent" || cfg.GitToken.Key != "token" {
+		t.Errorf("git token = %+v, want the defaults", cfg.GitToken)
 	}
 	if cfg.FrontendOrigin() != "https://mainloop.example.ts.net" {
 		t.Errorf("frontend origin = %q", cfg.FrontendOrigin())
@@ -144,18 +144,6 @@ func TestDefaults(t *testing.T) {
 	}
 }
 
-func TestPushBodyFitsScratchBudget(t *testing.T) {
-	for _, tc := range []struct {
-		bytes int64
-		valid bool
-	}{{1, true}, {PushGateDiskBytes, true}, {PushGateDiskBytes + 1, false}} {
-		_, err := Parse(map[string]string{"AGENT_TOKEN_KEY": "k", "PUSH_GATE_MAX_BODY_BYTES": fmt.Sprint(tc.bytes)})
-		if (err == nil) != tc.valid {
-			t.Fatalf("body bytes %d: %v", tc.bytes, err)
-		}
-	}
-}
-
 func TestAgentTokenKeyIsRequired(t *testing.T) {
 	// There is no fallback to the database password, even in dev.
 	for _, vars := range []map[string]string{
@@ -197,8 +185,9 @@ func TestInvalidValues(t *testing.T) {
 		{"apns topic not a bundle id", map[string]string{"AGENT_TOKEN_KEY": "k", "MAINLOOP_APNS_CREDENTIALS_DIR": "/x", "MAINLOOP_APNS_TOPIC": "mainloop"}, "MAINLOOP_APNS_TOPIC"},
 		{"bad mcp host", base("MAINLOOP_MCP_HOSTS", "ok.example,not a host"), "MAINLOOP_MCP_HOSTS"},
 		{"bad namespace", base("MAINLOOP_NAMESPACE", "Not_A_Label"), "MAINLOOP_NAMESPACE"},
-		{"colliding namespace", base("MAINLOOP_NAMESPACE", "team-git"), "collides"},
-		{"foreign git origin", base("GIT_READ_ORIGIN", "http://evil.example"), "GIT_READ_ORIGIN"},
+		{"colliding namespace", base("MAINLOOP_NAMESPACE", "team-mcp"), "collides"},
+		{"bad git token secret", base("GIT_TOKEN_SECRET_NAME", "Not A Name"), "GIT_TOKEN_SECRET_NAME"},
+		{"bad git token key", base("GIT_TOKEN_KEY", "a/b"), "GIT_TOKEN_KEY"},
 		{"bad scheme", base("FRONTEND_SCHEME", "ftp"), "FRONTEND_SCHEME"},
 		{"bad port", base("PORT", "70000"), "PORT"},
 		{"non-numeric port", base("DB_PORT", "abc"), "DB_PORT"},

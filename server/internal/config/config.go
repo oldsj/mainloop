@@ -715,7 +715,6 @@ func checkControlTokenFile(path string) error {
 	return nil
 }
 
-
 // APITokenFile is MAINLOOP_API_TOKEN_FILE: the file holding the bearer a machine caller (`mainloop
 // canary`, `mainloop smoke`) sends to the owner API. The chart sets it to the pod's projected
 // ServiceAccount token; empty outside such a pod.

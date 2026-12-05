@@ -115,10 +115,10 @@ func project(w wsRow, sess *kagentapi.Session, create *dbq.WorkspaceOp, delivery
 			DevelopmentEnvironment: w.environment(),
 			Ref:                    w.Ref, RepoUrl: w.RepoURL,
 		},
-		ObservedState:     state,
-		SessionId:         w.ID,
-		UpdatedAt:         w.UpdatedAt,
-		WorkspaceId:       w.ID,
+		ObservedState: state,
+		SessionId:     w.ID,
+		UpdatedAt:     w.UpdatedAt,
+		WorkspaceId:   w.ID,
 	}
 }
 

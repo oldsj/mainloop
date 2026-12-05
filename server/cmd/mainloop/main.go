@@ -150,7 +150,6 @@ func serveAPI(ctx context.Context, cfg *config.Config, log *slog.Logger) error {
 	}
 	attn := attention.NewService(cfg, pool, log)
 
-
 	var remote projects.Remote // nil when no GitHub App is configured
 	if gh != nil {
 		remote = gh
@@ -311,4 +310,3 @@ func serveAPI(ctx context.Context, cfg *config.Config, log *slog.Logger) error {
 	}
 	return g.Wait()
 }
-

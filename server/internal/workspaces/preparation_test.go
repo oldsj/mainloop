@@ -27,7 +27,6 @@ const prepSHA = "0123456789abcdef0123456789abcdef01234567"
 func preparedWorkspace(t *testing.T, h *harness) wsRow {
 	t.Helper()
 	h.fake.Actors = true
-	h.withGitProxies()
 	h.cfg.Workspaces.OperationWait = 10e6
 	w, err := h.create(api.CreateWorkspaceRequest{Branch: ptr("feature")})
 	if err != nil {
@@ -146,23 +145,15 @@ func TestPreparationOfASleepingSessionRetriesOnTheNewGeneration(t *testing.T) {
 	}
 }
 
-// kagent prepares a Session only if it holds exactly one read and one push Git proxy reference,
-// each with header and key spelled "authorization"; otherwise it refuses every pass with "Current
-// prepared runtime identity is unavailable" and the preparation can never be confirmed.
-func TestPreparationOfASessionWithBothGitReferencesIsNotRefusedAsAnUnavailableIdentity(t *testing.T) {
+// Agents clone the repository themselves with the token infra injects at egress, so a create carries
+// only the MCP credential: no Git proxy reference.
+func TestCreateCarriesNoGitReference(t *testing.T) {
 	h := newHarness(t, nil)
 	r := preparedWorkspace(t, h)
-	var read, push int
 	for _, c := range h.fake.CreateRequests()[0].GetCredentials() {
-		switch {
-		case strings.HasPrefix(c.GetOrigin(), "http://mainloop-git-read."):
-			read++
-		case strings.HasPrefix(c.GetOrigin(), "http://mainloop-git-push."):
-			push++
+		if strings.Contains(c.GetOrigin(), "git") {
+			t.Fatalf("create carries a Git reference: %v", c)
 		}
-	}
-	if read != 1 || push != 1 {
-		t.Fatalf("git proxy references on the create = %d read, %d push, want 1 each", read, push)
 	}
 	if got := prepareOnce(t, h, r.ID); got != dbstate.PreparationConfirmed {
 		t.Fatalf("state = %s, want confirmed\n%s", got, h.logs.String())
@@ -254,7 +245,6 @@ func TestCreateWithAnEnvironmentPinsTheCheckoutToACommit(t *testing.T) {
 	if _, err := h.create(api.CreateWorkspaceRequest{Branch: ptr("first")}); err != nil {
 		t.Fatal(err)
 	}
-	h.withGitProxies()
 	selectEnvironment(h)
 
 	w, err := h.create(api.CreateWorkspaceRequest{Branch: ptr("second")})
@@ -349,7 +339,6 @@ func TestCreateRetryReusesTheStoredCommitAndAnOutageIsRetryable(t *testing.T) {
 	if _, err := h.create(api.CreateWorkspaceRequest{Branch: ptr("first")}); err != nil {
 		t.Fatal(err)
 	}
-	h.withGitProxies()
 	selectEnvironment(h)
 	id := newID()
 	w, err := h.svc.CreateWithRequestID(bg, id, api.CreateWorkspaceRequest{Repo: ptr("oldsj/mainloop"), Branch: ptr("second")})
@@ -377,7 +366,6 @@ func TestCreateWithAnEnvironmentRefusesAnUnpinnableRef(t *testing.T) {
 	if _, err := h.create(api.CreateWorkspaceRequest{Branch: ptr("first")}); err != nil {
 		t.Fatal(err)
 	}
-	h.withGitProxies()
 	selectEnvironment(h)
 	n := h.workspaceCount()
 	_, err := h.create(api.CreateWorkspaceRequest{Branch: ptr("second")})
@@ -422,7 +410,6 @@ func gatedWorkspace(t *testing.T) (*harness, *sessions.Service, api.WorkspaceLif
 	if _, err := h.create(api.CreateWorkspaceRequest{Branch: ptr("first")}); err != nil {
 		t.Fatal(err)
 	}
-	h.withGitProxies()
 	selectEnvironment(h)
 	w, err := h.create(api.CreateWorkspaceRequest{Branch: ptr("second")})
 	if err != nil {

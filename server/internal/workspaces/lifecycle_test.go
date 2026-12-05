@@ -58,7 +58,7 @@ func TestCreateBindsOneSessionAndPublishes(t *testing.T) {
 	if ss[0].GetAgent().GetRef().GetName() != h.cfg.Kagent.WorkspaceClaudeAgent {
 		t.Fatalf("agent %v", ss[0].GetAgent())
 	}
-	if w.SessionId != w.WorkspaceId || w.PublicationMode != api.ReadOnly || *w.PublicationReason != api.Disabled {
+	if w.SessionId != w.WorkspaceId {
 		t.Fatalf("%+v", w)
 	}
 	if n := h.events(); n != 2 { // accepted, then bound

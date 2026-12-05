@@ -25,16 +25,16 @@ const (
 var branchPattern = regexp.MustCompile(`checkout\.branch (\S+),`)
 
 // fakeLive plays the owner API and GitHub for one live run. Each read of /tasks advances the stage by one,
-// so the run's steps complete in order: task at stage 1, push at 2, pull request at 2, CI at 3, merge at 4.
+// so the run's steps complete in order: task at stage 1, pull request at 2, CI at 3, merge at 4.
 type fakeLive struct {
-	mu        sync.Mutex
-	branch    string
-	posts     int
-	reads     int  // reads of /tasks, which is the stage
-	ciFail    bool // CI fails from stage 3 on
-	busy      bool // deliveries_busy: preflight must refuse
-	chatCode  int  // non-zero makes POST /chat answer with this status
-	neverPush bool // push_confirmed stays false, so the push step has to time out
+	mu       sync.Mutex
+	branch   string
+	posts    int
+	reads    int  // reads of /tasks, which is the stage
+	ciFail   bool // CI fails from stage 3 on
+	busy     bool // deliveries_busy: preflight must refuse
+	chatCode int  // non-zero makes POST /chat answer with this status
+	neverPR  bool // the task never names a pull request, so that step has to time out
 }
 
 func writeJSON(w http.ResponseWriter, v any) {
@@ -67,8 +67,6 @@ func (f *fakeLive) observations(w http.ResponseWriter, _ *http.Request) {
 		"deliveries_busy":           f.busy,
 		"global_capacity_available": true,
 		"parent_capacity":           2,
-		"push_confirmed":            f.reads >= 2 && !f.neverPush,
-		"pushes":                    []any{},
 	})
 }
 
@@ -100,7 +98,7 @@ func (f *fakeLive) tasks(w http.ResponseWriter, _ *http.Request) {
 	}
 	status, ci := "running", "unknown"
 	var prNumber, prSHA, ciSHA, merge any
-	if f.reads >= 2 {
+	if f.reads >= 2 && !f.neverPR {
 		prNumber, prSHA, ci = 7, "abc123", "pending"
 	}
 	if f.reads >= 3 {
@@ -188,11 +186,11 @@ type readyFailGitHub struct{ blockingGitHub }
 
 func (readyFailGitHub) Ready(context.Context) error { return errors.New("gh is not logged in") }
 
-// liveOptions returns options for one run against the fake, with the git transport on and merge tools on.
+// liveOptions returns options for one run against the fake, with merge tools on.
 func liveOptions(t *testing.T, f *fakeLive, budget int) LiveOptions {
 	t.Helper()
 	return LiveOptions{
-		Endpoints:    Endpoints{API: f.serve(t), GitPush: gitStub(t, "git-receive-pack", http.StatusUnauthorized, "authentication_required req-1")},
+		Endpoints:    Endpoints{API: f.serve(t)},
 		ProjectID:    testProject,
 		Repo:         testRepo,
 		AppLogin:     testAppLogin,
@@ -227,7 +225,7 @@ func TestLiveHappyPathReachesCompletion(t *testing.T) {
 	checks := runLive(liveOptions(t, f, 1))
 	got := statusesOf(checks)
 	for _, name := range []string{
-		"git-push", "run1.preflight", "run1.main-turn", "run1.delegation", "run1.push",
+		"run1.preflight", "run1.main-turn", "run1.delegation",
 		"run1.pull-request", "run1.ci", "run1.merge", "run1.completion",
 	} {
 		if c, ok := got[name]; !ok || c.Status != OK {
@@ -313,28 +311,6 @@ func TestLiveSubmissionFailureIsNotRetried(t *testing.T) {
 	}
 }
 
-func TestLiveSkipsPublicationWhenTransportOff(t *testing.T) {
-	f := &fakeLive{}
-	opts := liveOptions(t, f, 2)
-	opts.GitPush = gitStub(t, "git-receive-pack", http.StatusForbidden, "git_transport_disabled req-1")
-	checks := runLive(opts)
-	got := statusesOf(checks)
-	if c := got["git-push"]; c.Status != Skip {
-		t.Errorf("git-push = %v, want skip", c)
-	}
-	if c := got["run1.delegation"]; c.Status != OK {
-		t.Errorf("run1.delegation = %v, want ok: the task is still submitted", c)
-	}
-	for _, name := range []string{"run1.push", "run1.pull-request", "run1.ci", "run1.merge", "run1.completion"} {
-		if c := got[name]; c.Status != Skip || c.Detail != "git push transport off" {
-			t.Errorf("%s = %v, want skip git push transport off", name, c)
-		}
-	}
-	if f.posts != 1 || CompletionProven(checks) {
-		t.Errorf("posts = %d, proven = %v; want one submission and no proof", f.posts, CompletionProven(checks))
-	}
-}
-
 func TestLiveSkipsMergeWhenMergeToolsOff(t *testing.T) {
 	f := &fakeLive{}
 	opts := liveOptions(t, f, 1)
@@ -356,7 +332,7 @@ func TestLiveSkipsMergeWhenMergeToolsOff(t *testing.T) {
 
 func TestLiveValidateRefusesBadOptions(t *testing.T) {
 	good := LiveOptions{
-		Endpoints: Endpoints{API: "http://api", GitPush: "http://push"},
+		Endpoints: Endpoints{API: "http://api"},
 		ProjectID: testProject, Repo: testRepo, AppLogin: testAppLogin, Provider: "codex",
 		Budget: 1, Deadline: time.Minute, StepDeadline: time.Minute, PollInterval: time.Second, Timeout: time.Second,
 		GitHub: fakeGitHub(func(string) (any, error) { return nil, nil }),
@@ -372,7 +348,6 @@ func TestLiveValidateRefusesBadOptions(t *testing.T) {
 		{"no budget", func(o *LiveOptions) { o.Budget = 0 }, "--budget"},
 		{"budget above the owner cap", func(o *LiveOptions) { o.Budget = MaxBudget + 1 }, "--budget"},
 		{"no API", func(o *LiveOptions) { o.API = "" }, "--base-url"},
-		{"no push listener", func(o *LiveOptions) { o.GitPush = "" }, "--git-push-url"},
 		{"project with a slash", func(o *LiveOptions) { o.ProjectID = "p/1" }, "--project-id"},
 		{"repo without an owner", func(o *LiveOptions) { o.Repo = "smoke-repo" }, "--repo"},
 		{"no app login", func(o *LiveOptions) { o.AppLogin = "" }, "--app-login"},
@@ -401,7 +376,6 @@ func TestCompletedBindsTheMergeToOneHead(t *testing.T) {
 				Task:       api.Task{Status: api.TaskStatusCompleted, Checkout: &api.TaskCheckoutOutput{Branch: "smoke/claude-x"}},
 				Projection: api.TaskProjection{MergeState: strPtr("merged"), PrHeadSha: strPtr("abc"), CiHeadSha: strPtr("abc")},
 			},
-			facts: api.SmokeObservations{PushConfirmed: true},
 			pr: pull{
 				Merged:   true,
 				MergedBy: &account{Login: testAppLogin},
@@ -422,7 +396,6 @@ func TestCompletedBindsTheMergeToOneHead(t *testing.T) {
 		{"ledger not merged", func(s *runState) { s.view.Projection.MergeState = strPtr("open") }},
 		{"pull request not merged", func(s *runState) { s.pr.Merged = false }},
 		{"merged by another login", func(s *runState) { s.pr.MergedBy = &account{Login: "someone"} }},
-		{"push not confirmed", func(s *runState) { s.facts.PushConfirmed = false }},
 		{"base in another repo", func(s *runState) { s.pr.Base.Repo.FullName = "fork/smoke-repo" }},
 		{"head from a fork", func(s *runState) { s.pr.Head.Repo.FullName = "fork/smoke-repo" }},
 		{"head on another branch", func(s *runState) { s.pr.Head.Ref = "main" }},
@@ -461,16 +434,16 @@ func TestLiveBudgetOfThreeStillPostsOnce(t *testing.T) {
 }
 
 func TestLiveStepDeadlineFailsAStepThatNeverProgresses(t *testing.T) {
-	f := &fakeLive{neverPush: true}
+	f := &fakeLive{neverPR: true}
 	opts := liveOptions(t, f, 1)
 	opts.StepDeadline = 200 * time.Millisecond
 	start := time.Now()
 	got := statusesOf(runLive(opts))
-	if c := got["run1.push"]; c.Status != Fail || c.Detail != "step deadline" {
-		t.Errorf("run1.push = %v, want fail step deadline", c)
+	if c := got["run1.pull-request"]; c.Status != Fail || c.Detail != "step deadline" {
+		t.Errorf("run1.pull-request = %v, want fail step deadline", c)
 	}
-	if c := got["run1.pull-request"]; c.Status != Skip || c.Detail != "not reached: push failed" {
-		t.Errorf("run1.pull-request = %v, want skip not reached", c)
+	if c := got["run1.ci"]; c.Status != Skip || c.Detail != "not reached: pull-request failed" {
+		t.Errorf("run1.ci = %v, want skip not reached", c)
 	}
 	if elapsed := time.Since(start); elapsed >= opts.Deadline {
 		t.Errorf("run took %s, the whole run deadline: the step deadline did not end the step", elapsed)
@@ -478,13 +451,13 @@ func TestLiveStepDeadlineFailsAStepThatNeverProgresses(t *testing.T) {
 }
 
 func TestLiveRunDeadlineEndsAStalledRun(t *testing.T) {
-	f := &fakeLive{neverPush: true}
+	f := &fakeLive{neverPR: true}
 	opts := liveOptions(t, f, 1)
 	opts.Deadline = 150 * time.Millisecond
 	opts.StepDeadline = 10 * time.Second
 	got := statusesOf(runLive(opts))
-	if c := got["run1.push"]; c.Status != Fail || c.Detail != "overall deadline" {
-		t.Errorf("run1.push = %v, want fail overall deadline", c)
+	if c := got["run1.pull-request"]; c.Status != Fail || c.Detail != "overall deadline" {
+		t.Errorf("run1.pull-request = %v, want fail overall deadline", c)
 	}
 }
 
@@ -498,8 +471,8 @@ func TestLiveGitHubReadStopsAtTheStepDeadline(t *testing.T) {
 	opts.Timeout = 300 * time.Millisecond
 	start := time.Now()
 	got := statusesOf(runLive(opts))
-	if c := got["run1.push"]; c.Status != Fail || c.Detail != "step deadline" {
-		t.Errorf("run1.push = %v, want fail step deadline", c)
+	if c := got["run1.pull-request"]; c.Status != Fail || c.Detail != "step deadline" {
+		t.Errorf("run1.pull-request = %v, want fail step deadline", c)
 	}
 	if elapsed := time.Since(start); elapsed >= opts.Deadline {
 		t.Errorf("run took %s, the whole run deadline: a hung GitHub read held the run", elapsed)
@@ -537,50 +510,5 @@ func TestGHCLIReadyNamesAMissingGH(t *testing.T) {
 	t.Setenv("PATH", t.TempDir())
 	if err := (GHCLI{}).Ready(context.Background()); err == nil || !strings.Contains(err.Error(), "not installed") {
 		t.Errorf("Ready() = %v, want a not-installed error", err)
-	}
-}
-
-func TestLiveGitPushProbeSendsTheConfiguredHost(t *testing.T) {
-	// The push listener refuses any Host but its own; the stub does the same, so the probe passes only
-	// when it sends the configured name instead of the port-forward's address.
-	const pushHost = "mainloop-git-push.ns.svc.cluster.local"
-	var mu sync.Mutex
-	var hosts []string
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		mu.Lock()
-		hosts = append(hosts, r.Host)
-		mu.Unlock()
-		if r.Host != pushHost {
-			statusHandler(http.StatusForbidden, "host_denied req-1")(w, r)
-			return
-		}
-		statusHandler(http.StatusUnauthorized, "authentication_required req-1")(w, r)
-	}))
-	t.Cleanup(srv.Close)
-
-	for _, tc := range []struct {
-		name, host, want string
-		status           Status
-	}{
-		{"configured", pushHost, pushHost, OK},
-		{"empty keeps the URL host", "", strings.TrimPrefix(srv.URL, "http://"), Fail},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			mu.Lock()
-			hosts = nil
-			mu.Unlock()
-			opts := liveOptions(t, &fakeLive{}, 1)
-			opts.GitPush = srv.URL
-			opts.GitPushHost = tc.host
-			c := statusesOf(runLive(opts))["git-push"]
-			if c.Status != tc.status {
-				t.Errorf("git-push = %v, want %s", c, tc.status)
-			}
-			mu.Lock()
-			defer mu.Unlock()
-			if len(hosts) != 1 || hosts[0] != tc.want {
-				t.Errorf("push listener saw Host %q, want exactly [%q]", hosts, tc.want)
-			}
-		})
 	}
 }

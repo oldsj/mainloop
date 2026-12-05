@@ -128,7 +128,7 @@ func TestSessionLifecycle(t *testing.T) {
 	srv.AddAgent("kagent", "claude-workspace")
 	ref := &api.ResourceReference{Namespace: "kagent", Name: "claude-workspace"}
 
-	created, err := c.CreateSession(ctx, &api.CreateSessionRequest{Agent: ref, RequestId: "req-1", Name: "work", Credentials: gitProxyCredentials()})
+	created, err := c.CreateSession(ctx, &api.CreateSessionRequest{Agent: ref, RequestId: "req-1", Name: "work"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -136,7 +136,7 @@ func TestSessionLifecycle(t *testing.T) {
 		t.Fatalf("created %v", created)
 	}
 
-	again, err := c.CreateSession(ctx, &api.CreateSessionRequest{Agent: ref, RequestId: "req-1", Name: "work", Credentials: gitProxyCredentials()})
+	again, err := c.CreateSession(ctx, &api.CreateSessionRequest{Agent: ref, RequestId: "req-1", Name: "work"})
 	if err != nil || again.GetId() != created.GetId() {
 		t.Fatalf("same request id must return the same session: %v, %v", again, err)
 	}

@@ -403,26 +403,6 @@ func TestImportStopsWaitingForSlowGitHub(t *testing.T) {
 	}
 }
 
-// advancer records the policy advances the project service asks for and can refuse them.
-type advancer struct {
-	mu    sync.Mutex
-	calls []string
-	err   error
-	// seen reads the project's stored default branch at the moment of each call.
-	seen func(id string) string
-	was  []string
-}
-
-func (a *advancer) AdvanceDefaultBranch(_ context.Context, id, branch string) error {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	a.calls = append(a.calls, id+"="+branch)
-	if a.seen != nil {
-		a.was = append(a.was, a.seen(id))
-	}
-	return a.err
-}
-
 type clock struct {
 	mu sync.Mutex
 	at time.Time
@@ -528,66 +508,6 @@ func TestSweepGitHubErrorChangesNothingAndRetriesLater(t *testing.T) {
 	}
 }
 
-// The policy advances before the project row; when it cannot, the row is untouched and the next
-// pass tries again.
-func TestSweepPolicyFailureLeavesProjectUnchanged(t *testing.T) {
-	_, remote := newGitHub(t)
-	svc := newService(t, remote, false)
-	ctx := context.Background()
-	p, err := svc.Import(ctx, "oldsj/mainloop")
-	if err != nil || p.DefaultBranch != "trunk" {
-		t.Fatalf("%+v %v", p, err)
-	}
-	// GitHub renamed it after the last read.
-	if _, err := svc.Pool.Exec(ctx, `UPDATE projects SET default_branch = 'main', metadata_updated_at = now() - interval '2 hours' WHERE id = $1`, p.ID); err != nil {
-		t.Fatal(err)
-	}
-	adv := &advancer{err: errors.New("policy_mismatch")}
-	svc.Policy = adv
-	c := &clock{at: time.Now()}
-	svc.Now = c.now
-	sweep := svc.MetadataSweep()
-	if err := sweep.Run(ctx); err != nil {
-		t.Fatal(err)
-	}
-	if b, _ := projectRow(t, svc, p.ID); b != "main" {
-		t.Fatalf("project advanced past a refused policy: %q", b)
-	}
-	adv.mu.Lock()
-	adv.err = nil
-	adv.mu.Unlock()
-	c.add(6 * time.Minute)
-	if err := sweep.Run(ctx); err != nil {
-		t.Fatal(err)
-	}
-	if b, _ := projectRow(t, svc, p.ID); b != "trunk" {
-		t.Fatalf("not retried: %q", b)
-	}
-	if len(adv.calls) != 2 || adv.calls[1] != p.ID+"=trunk" {
-		t.Fatalf("calls %v", adv.calls)
-	}
-}
-
-func TestMetadataAdvancesPolicyBeforeTheProjectRow(t *testing.T) {
-	_, remote := newGitHub(t)
-	svc := newService(t, remote, false)
-	adv := &advancer{}
-	adv.seen = func(id string) string { b, _ := projectRow(t, svc, id); return b }
-	svc.Policy = adv
-	p, err := svc.Import(context.Background(), "oldsj/mainloop")
-	if err != nil || p.DefaultBranch != "trunk" {
-		t.Fatalf("%+v %v", p, err)
-	}
-	if len(adv.calls) != 1 || adv.calls[0] != p.ID+"=trunk" || adv.was[0] != "" {
-		t.Fatalf("calls %v, stored branch at the call %v", adv.calls, adv.was)
-	}
-	// An unchanged default still reaches the policy: it may lag the row, and the advance is a no-op
-	// when it does not.
-	if _, err := svc.Import(context.Background(), "oldsj/mainloop"); err != nil || len(adv.calls) != 2 || adv.calls[1] != p.ID+"=trunk" {
-		t.Fatalf("%v %v", err, adv.calls)
-	}
-}
-
 // replies is a Remote that answers with a fixed Metadata, optionally after a hook has run.
 type replies struct {
 	md   github.Metadata
@@ -610,8 +530,7 @@ func (*replies) RecentCommits(context.Context, github.Repo, string, int) ([]gith
 	return nil, nil
 }
 
-// A reply that lacks the default branch or the URL changes nothing: no project write and no
-// policy call, and the project is asked about again after the pause.
+// A reply that lacks the default branch or the URL changes nothing: no project write, and the project is asked about again after the pause.
 func TestPartialGitHubReplyChangesNothing(t *testing.T) {
 	for name, md := range map[string]github.Metadata{
 		"no default branch": {Repo: github.Repo{Owner: "oldsj", Name: "mainloop"}, HTMLURL: "https://github.com/oldsj/mainloop"},
@@ -620,8 +539,6 @@ func TestPartialGitHubReplyChangesNothing(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			ctx := context.Background()
 			svc := newService(t, &replies{md: md}, false)
-			adv := &advancer{}
-			svc.Policy = adv
 			p, err := svc.Import(ctx, "oldsj/mainloop")
 			if err != nil || p.DefaultBranch != "" || p.MetadataUpdatedAt != nil || p.HTMLURL != "https://github.com/oldsj/mainloop" {
 				t.Fatalf("import changed the row: %+v %v", p, err)
@@ -630,22 +547,20 @@ func TestPartialGitHubReplyChangesNothing(t *testing.T) {
 				t.Fatal(err)
 			}
 			got, err := svc.Get(ctx, p.ID)
-			if err != nil || got.DefaultBranch != "" || got.HTMLURL != p.HTMLURL || got.MetadataUpdatedAt != nil || len(adv.calls) != 0 {
-				t.Fatalf("a partial reply changed state: %+v %v policy calls %v", got, err, adv.calls)
+			if err != nil || got.DefaultBranch != "" || got.HTMLURL != p.HTMLURL || got.MetadataUpdatedAt != nil {
+				t.Fatalf("a partial reply changed state: %+v %v", got, err)
 			}
 		})
 	}
 }
 
 // Another refresh stores newer metadata while this one waits on GitHub: the slow, older answer
-// writes nothing and does not move the policy back.
+// writes nothing.
 func TestInterleavedRefreshDoesNotOverwriteNewerMetadata(t *testing.T) {
 	ctx := context.Background()
 	repo := github.Repo{Owner: "oldsj", Name: "mainloop"}
 	slow := &replies{md: github.Metadata{Repo: repo, HTMLURL: "https://github.com/oldsj/mainloop", DefaultBranch: "main"}}
 	svc := newService(t, slow, false)
-	adv := &advancer{}
-	svc.Policy = adv
 	// A fresh process's view: an empty row the sweep will pick up.
 	p, err := svc.Import(ctx, "oldsj/mainloop")
 	if err != nil {
@@ -654,12 +569,10 @@ func TestInterleavedRefreshDoesNotOverwriteNewerMetadata(t *testing.T) {
 	if _, err := svc.Pool.Exec(ctx, `UPDATE projects SET default_branch = '', metadata_updated_at = NULL WHERE id = $1`, p.ID); err != nil {
 		t.Fatal(err)
 	}
-	adv.calls = nil
 	// While the sweep waits on GitHub (still answering "main"), the owner renames the default
 	// and an import through the API refreshes the row to "trunk".
 	fresh := newService(t, &replies{md: github.Metadata{Repo: repo, HTMLURL: "https://github.com/oldsj/mainloop", DefaultBranch: "trunk"}}, false)
 	fresh.Pool = svc.Pool
-	fresh.Policy = adv
 	slow.hook = func() {
 		slow.hook = nil
 		if _, err := fresh.Import(ctx, "oldsj/mainloop"); err != nil {
@@ -672,9 +585,6 @@ func TestInterleavedRefreshDoesNotOverwriteNewerMetadata(t *testing.T) {
 	got, err := svc.Get(ctx, p.ID)
 	if err != nil || got.DefaultBranch != "trunk" || got.MetadataUpdatedAt == nil {
 		t.Fatalf("the older answer overwrote the newer: %+v %v", got, err)
-	}
-	if len(adv.calls) != 1 || adv.calls[0] != p.ID+"=trunk" {
-		t.Fatalf("the stale answer moved the policy: %v", adv.calls)
 	}
 	// And an import of a project another refresh just stored returns the stored row.
 	slow.hook = func() {

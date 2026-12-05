@@ -145,4 +145,3 @@ func isNoRows(err error) bool { return errors.Is(err, pgx.ErrNoRows) }
 
 // Option sets a genuinely optional collaborator of [New].
 type Option func(*Service)
-
