@@ -34,8 +34,8 @@ top-level coordination task:
 - The profile has no `child`, `agent` or `main` role. The ops agent therefore cannot delegate
   children, cannot run as a code task, and cannot become the main thread. Each of those resolves
   to "provider has no Agent" and is refused.
-- Its Sessions use the Agent SDK driver. The `ops` Agent is listed in `MAINLOOP_LIVE_AGENTS`, so
-  the live view serves them like any other live session.
+- Its Sessions run on Claude's `claude -p` process driver, like other Claude sessions, and show in
+  the chat view.
 
 ## What it can do (slice 1)
 
@@ -63,7 +63,7 @@ the kagent Actor JWT (see [Credentials](credentials.md)).
 
 Permission mode: the ops Harness starts Sessions in Claude's `auto` mode
 (`KAGENT_CLAUDE_PERMISSION_MODE=auto`). An action the classifier holds surfaces as an approval
-request. The live view can still switch the mode for each Session.
+request.
 
 ## Follow-up after the report
 

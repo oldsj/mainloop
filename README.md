@@ -14,8 +14,8 @@ React app in this repository are what runs; the earlier Python and SvelteKit sta
 **Implemented** (the code path exists and is tested, mostly against fakes; each spec says what has
 been proven live):
 
-- **Main thread.** One conversation with a native Claude Code or Codex session: a live view of the
-  running turn, steering, images and file attachments ([chat](docs/specs/chat.md),
+- **Main thread.** One conversation with a native Claude Code or Codex session, shown as a chat, with
+  images and file attachments ([chat](docs/specs/chat.md),
   [sessions](docs/specs/sessions.md)).
 - **Projects and tasks.** Each project has a standing supervisor that takes work from the main
   thread and hands it to workers in isolated workspaces. Tasks, reports and handoffs are durable
@@ -165,21 +165,14 @@ sequenceDiagram
   S-->>K: tool calls, text, status
   K-->>DL: task events
   DL->>DB: reply, delivery completed
-  Note over You,S: The live view streams the same turn over a WebSocket
 
-  You->>API: message while the turn runs (steer: true)
-  API->>DB: delivery_steers row
-  API-->>You: 202 steered
-  DL->>K: A2A message on the running task
-  K->>S: joins the turn at its next tool boundary
-
-  You->>API: message while the turn runs (no steer)
+  You->>API: message while the turn runs
   API->>DB: delivery (queued)
   API-->>You: 202 queued
   Note over DB: promoted to recorded when the open turn ends
 ```
 
-Every message becomes a ledger row before anything is sent, and a session has at most one open turn. A message sent mid-turn either joins it (a steer) or waits as `queued` for its own turn; a steer that the turn never consumed turns into the next queued message.
+Every message becomes a ledger row before anything is sent, and a session has at most one open turn. A message sent mid-turn waits as `queued` and runs as the next turn.
 
 More diagrams (approvals, delegation, delivery to production) and the detail behind these are in [Agents and permissions](docs/architecture/agents-and-permissions.md). Workspaces, previews and sleep are in [Architecture](docs/architecture.md).
 

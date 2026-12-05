@@ -73,21 +73,6 @@ func cardText(by Proposer, spec Spec, f Facts) string {
 	} else {
 		b.WriteString("Checks: unchanged (Automatic for a new project).\n")
 	}
-	if ws := spec.WorkspaceService; ws != nil {
-		cmd := "none"
-		if len(ws.Command) > 0 {
-			cmd = strings.Join(ws.Command, " ")
-		}
-		ports := make([]string, 0, len(ws.Ports))
-		for _, p := range ws.Ports {
-			ports = append(ports, fmt.Sprintf("%s=%d", p.Name, p.Number))
-		}
-		fmt.Fprintf(&b, "Workspace service: %s", cmd)
-		if len(ports) > 0 {
-			fmt.Fprintf(&b, "; ports %s", strings.Join(ports, ", "))
-		}
-		b.WriteString(".\n")
-	}
 	var recorded []string
 	if len(spec.Services) > 0 {
 		recorded = append(recorded, "services "+strings.Join(spec.Services, ", "))

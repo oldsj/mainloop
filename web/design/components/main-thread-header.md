@@ -4,20 +4,17 @@ Source: `docs/specs/chat.md` (Main thread header), `docs/specs/sessions.md`.
 
 ## Purpose
 
-The one row above the main conversation: who it is (Mainloop's mark and **Mainloop** in `text-title font-semibold`, so the main thread never looks like a task's session, whose row has no title), the session's status, how many topics are waiting on the owner, and then its controls: stop while a turn runs, and a **Session info** toggle that opens the identity strip and the topic index. It is drawn by the shared session row (`SessionBar`), which the live view also uses, so there is one row whether the conversation is the chat view or the live view.
+The one row above the main conversation: who it is (Mainloop's mark and **Mainloop** in `text-title font-semibold`, so the main thread never looks like a task's session, whose row has no title), the session's status, how many topics are waiting on the owner, and then its controls: stop while a turn runs, and a **Session info** toggle that opens the identity strip and the topic index. It is drawn by the shared session row (`SessionBar`).
 
 ## Tokens
 
 - Surface `bg-card`, rule `border-border-subtle`, text `text-muted-foreground`; the state word is `text-foreground`.
-- State chip (`SessionState`): on `bg-background`, the status icon (14 px) and the word, capitalised by style (`first-letter:uppercase`, so the word read and tested is the status itself) in `font-medium`. The icon is the sidebar's (`STATUS_ICON`, via `barStatusTone`): an alert for needs you and unconfirmed, a cross for failed, unreachable's struck-through cloud, unavailable's cross; a turning ring in `text-status-working` for working, starting and waking; a moon for asleep, a pause for paused, an empty ring for ready and idle, and a turning ring in the idle colour for connecting and reconnecting. The ring turns slowly, and only with `motion-safe`. The word is in its status colour when it is the owner's turn or a failure, otherwise `text-foreground`.
+- State chip (`SessionState`): on `bg-background`, the status icon (14 px) and the word, capitalised by style (`first-letter:uppercase`, so the word read and tested is the status itself) in `font-medium`. The icon is the sidebar's (`STATUS_ICON`, via `barStatusTone`): an alert for unconfirmed, a cross for failed, unreachable's struck-through cloud; a turning ring in `text-status-working` for working; an empty ring for ready and idle. The ring turns slowly, and only with `motion-safe`. The word is in its status colour when it is the owner's turn or a failure, otherwise `text-foreground`.
 
 ## States
 
-There is one status word. In the chat view, most urgent first: **unreachable** (the backend cannot be reached, so the last state is stale), **working**, **last message failed**, **last message unconfirmed**, **idle** (session suspended), **ready**. The word always shows, so colour is never the only signal. The same words are used by the delivery receipt.
+There is one status word. Most urgent first: **unreachable** (the backend cannot be reached, so the last state is stale), **working**, **last message failed**, **last message unconfirmed**, **idle** (session suspended), **ready**. The word always shows, so colour is never the only signal. The same words are used by the delivery receipt.
 
-Under the live view the row is the same one, and the live channel's state joins the thread's in a single order: **unreachable**; **needs you** (a request or permission prompt is waiting); **working** or **starting**; **last message failed**; **last message unconfirmed**; then what the channel is doing: **asleep**, **paused**, **waking…**, **connecting…**, **reconnecting…**, **unavailable**, or **ready** once attached. A sleeping session reads "asleep", never "ready" or "idle" beside it.
-
-- **Wake now / Resume:** a small outline button in the row while the live view is asleep or paused. There is no banner; the composer's placeholder says a message wakes or resumes the session.
 - **Provider, model and effort** are not in this row. They are the session controls chip by the composer (see `session-controls.md`).
 
 - **Pending:** shown only when topics are waiting on the owner; the sum across topics.
@@ -36,7 +33,7 @@ Inside the session info while the provider is ready or not started yet. It moves
 
 - The state word is a polite `role="status"`.
 - The Session info toggle has the accessible name "Session info" and sets `aria-expanded` and `aria-controls`.
-- There is one `role="status"` word for the session, in the chat view and under the live view.
+- There is one `role="status"` word for the session.
 
 ## Touch
 

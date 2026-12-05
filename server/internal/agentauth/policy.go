@@ -41,7 +41,6 @@ const (
 	ToolTaskRetry                 = "task_retry"
 	ToolTaskReassign              = "task_reassign"
 	ToolTaskHold                  = "task_hold"
-	ToolSteer                     = "steer"
 	ToolFollowUp                  = "follow_up"
 	ToolSupervisorSend            = "supervisor_send"
 	ToolProjectSettings           = "project_settings"
@@ -72,7 +71,7 @@ var AllTools = []string{
 	ToolGetIssue, ToolGetPullRequest, ToolCreateIssue, ToolCommentIssue, ToolCommentPullRequest, ToolListDependabotAlerts, ToolCheckStatus, ToolWatchChecks, ToolGetVerification,
 	ToolProjectContext, ToolRemember, ToolForget, ToolOwnerMemory, ToolProjectPropose,
 	ToolTaskGet, ToolTaskList, ToolTaskHistory, ToolTaskTranscript, ToolTranscriptSearch, ToolDelegate, ToolListModels, ToolTaskCancel, ToolTaskRetry, ToolTaskReassign,
-	ToolTaskHold, ToolSteer, ToolFollowUp, ToolSupervisorSend, ToolProjectSettings, ToolReport, ToolLoopArm, ToolLoopList, ToolLoopStop,
+	ToolTaskHold, ToolFollowUp, ToolSupervisorSend, ToolProjectSettings, ToolReport, ToolLoopArm, ToolLoopList, ToolLoopStop,
 	ToolMergePullRequest, ToolMergePullRequestApproval,
 	ToolGetPullRequestMergeStatus,
 	ToolDevLeaseAcquire, ToolDevLeaseRelease, ToolDevSync, ToolDevStatus,
@@ -147,7 +146,7 @@ var (
 	taskRead = []string{ToolTaskGet, ToolTaskList, ToolTaskHistory, ToolTaskTranscript, ToolTranscriptSearch}
 	// list_models goes with delegate and task_reassign: it lists the exact providers, models and
 	// effort levels they accept.
-	taskManagement = []string{ToolDelegate, ToolListModels, ToolTaskCancel, ToolTaskRetry, ToolTaskReassign, ToolSteer, ToolFollowUp}
+	taskManagement = []string{ToolDelegate, ToolListModels, ToolTaskCancel, ToolTaskRetry, ToolTaskReassign, ToolFollowUp}
 	// loopTools are main's and supervisors' wake-ups: what fires is a message to them.
 	loopTools = []string{ToolLoopArm, ToolLoopList, ToolLoopStop}
 	// scheduleTools are the main thread's cron timers (docs/specs/scheduled-runs.md).

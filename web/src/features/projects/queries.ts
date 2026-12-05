@@ -184,19 +184,19 @@ export function useDecideMemory(projectId: string) {
   });
 }
 
-export function useWorkspaceService(projectId: string) {
-  return $api.useQuery('get', '/projects/{project_id}/workspace-service', {
+export function usePreviewPorts(projectId: string) {
+  return $api.useQuery('get', '/projects/{project_id}/preview-ports', {
     params: { path: { project_id: projectId } }
   });
 }
 
-/** Saves the service command. A save replaces the cached one; a failure re-reads what is stored. */
-export function useUpdateWorkspaceService(projectId: string) {
+/** Saves the preview ports. A save replaces the cached ones; a failure re-reads what is stored. */
+export function useUpdatePreviewPorts(projectId: string) {
   const queryClient = useQueryClient();
-  const key = $api.queryOptions('get', '/projects/{project_id}/workspace-service', {
+  const key = $api.queryOptions('get', '/projects/{project_id}/preview-ports', {
     params: { path: { project_id: projectId } }
   }).queryKey;
-  return $api.useMutation('put', '/projects/{project_id}/workspace-service', {
+  return $api.useMutation('put', '/projects/{project_id}/preview-ports', {
     onSuccess: (data) => queryClient.setQueryData(key, data),
     onError: () => queryClient.invalidateQueries({ queryKey: key })
   });

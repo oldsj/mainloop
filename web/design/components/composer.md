@@ -4,7 +4,7 @@ Source: `docs/specs/chat.md` (Sending messages).
 
 ## Purpose
 
-The text box and send button at the bottom of a conversation. It submits one user message to the main session or to a selected child session. There is one composer look: the chat view's and the live view's are drawn the same way.
+The text box and send button at the bottom of a conversation. It submits one user message to the main session or to a selected child session.
 
 ## Tokens
 
@@ -12,7 +12,7 @@ The text box and send button at the bottom of a conversation. It submits one use
 - Text `text-foreground` at `text-field` (16px on touch, so a phone does not zoom on focus); placeholder `text-muted-foreground`. The text is the sans, like the prose above it; the row under the box is mono.
 - Focus: the box's edge turns `border-ring` while the text has focus.
 - Send button: the `↵` glyph in `text-muted-foreground`, `text-foreground` on hover. It is not a filled button.
-- Below the box, one row in `text-caption text-muted-foreground`: the session controls chip, then the model and effort line (chat view) or the permission mode, working directory and history (live view).
+- Below the box, one row in `text-caption text-muted-foreground`: the session controls chip, then the model and effort line.
 - Radius is `rounded-none` everywhere, so no rounded corners.
 
 ## States

@@ -65,7 +65,7 @@ model settings, and retiring it.
   project's work goes to its supervisor with `supervisor_send`, `delegate` is for work outside any
   project. Main's existing
   sessions get it with their next message.
-- Main uses `follow_up`, `steer`, `task_get` and `task_transcript` on the supervisor's task id as on
+- Main uses `follow_up`, `task_get` and `task_transcript` on the supervisor's task id as on
   any task, and `task_list` shows it with `standing: true`.
 
 ## The owner's project tasks

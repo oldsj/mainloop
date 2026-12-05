@@ -1,5 +1,4 @@
 import type { components } from '@/api/schema.gen';
-import { argOf, type HistoryMessage } from '@/features/live/store';
 import { z } from 'zod';
 
 export type TranscriptEntry = components['schemas']['TranscriptEntry'];
@@ -60,35 +59,28 @@ export function toolInput(text: string): unknown {
   }
 }
 
-/** The one-line argument shown after a tool's name, as the live view shows it. */
+type Obj = Record<string, unknown>;
+const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
+const str = (v: unknown): string => (typeof v === 'string' ? v : '');
+const base = (p: unknown) => str(p).replace(/^\/data\/workspace\//, '');
+
+/** The one-line argument Claude Code shows after a tool's name. */
+function argOf(name: string, input: unknown): string {
+  if (!isObj(input)) return '';
+  if (name === 'Bash') return str(input.command);
+  if (input.file_path) return base(input.file_path);
+  if (input.pattern) return `"${str(input.pattern)}"${input.path ? ' ' + base(input.path) : ''}`;
+  for (const k of ['url', 'query', 'description', 'prompt']) if (input[k]) return str(input[k]);
+  const s = JSON.stringify(input);
+  return s.length > 160 ? s.slice(0, 160) + '…' : s;
+}
+
+/** The one-line argument shown after a tool's name, as Claude Code shows it. */
 export function toolArg(name: string, text: string): string {
   const input = toolInput(text);
   const arg = argOf(name, input);
   if (arg) return arg;
   return text.length > 160 ? `${text.slice(0, 160)}…` : text;
-}
-
-/**
- * The live view's history from a transcript page: the messages and the tool calls, leaving out
- * thinking, status and the rest, which the live view does not show either.
- */
-export function toHistory(entries: readonly TranscriptEntry[]): HistoryMessage[] {
-  const out: HistoryMessage[] = [];
-  for (const item of transcriptItems(entries)) {
-    if (item.t === 'tool') {
-      const name = item.call?.tool_name || item.result?.tool_name || 'tool';
-      out.push({
-        role: 'tool',
-        name,
-        input: item.call ? toolInput(item.call.text) : {},
-        result: item.result ? item.result.text : null,
-        error: item.result?.is_error ?? false
-      });
-    } else if (item.entry.kind === 'user' || item.entry.kind === 'assistant') {
-      out.push({ role: item.entry.kind, content: item.entry.text });
-    }
-  }
-  return out;
 }
 
 /** The session page's URL: which view, and the entry a search hit opens at. */

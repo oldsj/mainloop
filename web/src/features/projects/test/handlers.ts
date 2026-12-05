@@ -96,11 +96,11 @@ export const providersReadWith = (resolve: HttpResponseResolver) =>
   http.get(url('/providers'), resolve);
 
 /** A non-2xx response with the backend's `{ detail }` body, as the client reads it. */
-export const workspaceServiceRead = (resolve: HttpResponseResolver) =>
-  http.get(url('/projects/:project_id/workspace-service'), resolve);
+export const previewPortsRead = (resolve: HttpResponseResolver) =>
+  http.get(url('/projects/:project_id/preview-ports'), resolve);
 
-export const workspaceServiceWrite = (resolve: HttpResponseResolver) =>
-  http.put(url('/projects/:project_id/workspace-service'), resolve);
+export const previewPortsWrite = (resolve: HttpResponseResolver) =>
+  http.put(url('/projects/:project_id/preview-ports'), resolve);
 
 export const projectImport = (resolve: HttpResponseResolver) =>
   http.post(url('/projects'), resolve);
@@ -124,7 +124,7 @@ export function serveProjectPage(
     environments?: EnvironmentFixture[];
     versions?: Record<string, VersionFixture[]>;
     selection?: SelectionFixture | null;
-    service?: { command: string[]; ports: { name: string; number: number }[] };
+    previewPorts?: { ports: { name: string; number: number }[] };
   } = {}
 ) {
   const current = options.project ?? project();
@@ -144,6 +144,6 @@ export function serveProjectPage(
     environmentsRead(options.environments ?? [environment()]),
     versionsRead(options.versions ?? { env: [version()] }),
     savedSelection(options.selection ?? null),
-    workspaceServiceRead(() => HttpResponse.json(options.service ?? { command: [], ports: [] }))
+    previewPortsRead(() => HttpResponse.json(options.previewPorts ?? { ports: [] }))
   ];
 }

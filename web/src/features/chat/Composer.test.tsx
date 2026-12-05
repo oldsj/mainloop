@@ -74,7 +74,7 @@ describe('Composer', () => {
     });
     const row = screen.getByTestId('composer-model-effort').parentElement;
     expect(row).toContainElement(screen.getByRole('button', { name: 'Claude · sonnet-5-5' }));
-    // The row comes after the input in the document, as in the live view.
+    // The row comes after the input in the document.
     expect(
       input().compareDocumentPosition(row as Node) & Node.DOCUMENT_POSITION_FOLLOWING
     ).toBeTruthy();

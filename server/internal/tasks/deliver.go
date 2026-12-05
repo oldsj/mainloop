@@ -346,7 +346,7 @@ func (s *Service) sendReport(ctx context.Context, c reconcile.Claim, d dbq.TaskE
 		}
 		// A report waits while its recipient has an open turn, and for the batch window after it was
 		// made, so the reports that pile up meanwhile go out as one message: one turn, not one each.
-		// It is never steered in; it waits for the turn to end. A loop firing waits the same way,
+		// It waits for the turn to end. A loop firing waits the same way,
 		// and for its minimum interval.
 		ready, err := s.readyAt(ctx, q, d)
 		if err != nil {
