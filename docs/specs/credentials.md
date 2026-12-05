@@ -13,7 +13,7 @@ Status: **implemented** in `server/internal/agentauth` (`actorjwt.go`, `authenti
 - **Failure.** Any failure is a 401 with no reason given. A JWKS that cannot be fetched is a 500.
 - **No per-write re-check.** Freshness is checked once per request, at authentication. A tool call already authenticated can finish its write even if the session ends meanwhile.
 - **Config** (`serve-mcp` only; it refuses to start without issuer and JWKS URL): `MCP_ACTOR_JWT_ISSUER` (required), `MCP_ACTOR_JWT_JWKS_URL` (required), `MCP_ACTOR_JWT_AUDIENCE` (default `mainloop-mcp`), `MCP_ACTOR_JWT_CLAIM` (default `sub`). The accepted algorithms are the asymmetric set above, whichever the key fits; the header is fixed to `Authorization`.
-- **Migration** `01231_mcp_actor_jwt.sql` revokes the live `mcp` credential rows, so the cleanup loop deletes their `mainloop-mcp-<binding>` Secrets, and drops `agent_bindings.credential_identity`.
+- **Migration** `01260_mcp_actor_jwt.sql` revokes the live `mcp` credential rows, so the cleanup loop deletes their `mainloop-mcp-<binding>` Secrets, and drops `agent_bindings.credential_identity`.
 
 ## Git credentials (G7)
 
