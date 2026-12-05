@@ -13,18 +13,17 @@ extension Components {
     public enum Schemas {
         /// - Remark: Generated from `#/components/schemas/AttentionItem`.
         public struct AttentionItem: Codable, Hashable, Sendable {
-            /// Closed reason for reconciliation or merge approval attention; absent for other sources.
+            /// Closed reason for reconciliation and task liveness attention; absent for other sources.
             ///
             /// - Remark: Generated from `#/components/schemas/AttentionItem/reason_code`.
             @frozen public enum ReasonCodePayload: String, Codable, Hashable, Sendable, CaseIterable {
                 case reconciliation = "reconciliation"
                 case runtimeStopUnresolved = "runtime_stop_unresolved"
-                case mergeApproval = "merge_approval"
                 case sessionLost = "session_lost"
                 case stalled = "stalled"
                 case runtimeLimit = "runtime_limit"
             }
-            /// Closed reason for reconciliation or merge approval attention; absent for other sources.
+            /// Closed reason for reconciliation and task liveness attention; absent for other sources.
             ///
             /// - Remark: Generated from `#/components/schemas/AttentionItem/reason_code`.
             public var reasonCode: Components.Schemas.AttentionItem.ReasonCodePayload?
@@ -55,7 +54,7 @@ extension Components {
             /// Creates a new `AttentionItem`.
             ///
             /// - Parameters:
-            ///   - reasonCode: Closed reason for reconciliation or merge approval attention; absent for other sources.
+            ///   - reasonCode: Closed reason for reconciliation and task liveness attention; absent for other sources.
             ///   - id:
             ///   - kind:
             ///   - title:
