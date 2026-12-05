@@ -22,7 +22,7 @@ RUN apt-get update \
 RUN useradd --uid 1000 --create-home --shell /usr/sbin/nologin mainloop
 COPY --from=build /out/mainloop /usr/local/bin/mainloop
 USER 1000:1000
-EXPOSE 8000 8002 8003 8004
+EXPOSE 8000 8002
 ENTRYPOINT ["/usr/local/bin/mainloop"]
 CMD ["serve-api"]
 

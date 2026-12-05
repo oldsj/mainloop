@@ -30,9 +30,8 @@ type checkpointError struct{ why string }
 func (e *checkpointError) Error() string { return e.why }
 
 // checkpoint records where a code successor's workspace starts, before any workspace call. It runs
-// once the source attempt is fenced: the fence released the source's writer claim on the branch,
-// which pushgate refuses while one of its pushes is unresolved, and the successor holds the claim
-// now, so nothing moves the branch between this read and the workspace. The start is the task
+// once the source attempt is fenced: the fence released the source's writer claim on the branch
+// and the successor holds the claim now. The start is the task
 // branch's head on origin; a branch that was never pushed starts from the task's base ref,
 // resolved to its commit. The commit goes on the attempt (initial_ref) and the ref that was read
 // on the operation (checkpoint_ref), in one transaction. A replay reads again and gets the same

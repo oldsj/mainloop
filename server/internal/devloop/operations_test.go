@@ -71,10 +71,8 @@ func seedMainloopTarget(t *testing.T, d *testdb.DB, projectID string) devloop.Ta
 	}
 	migrateCmd := "go run ./cmd/mainloop migrate up"
 	healthCmd := "curl -fsS --max-time 3 -o /dev/null http://127.0.0.1:8000/health" +
-		" && curl -fsS --max-time 3 -o /dev/null http://127.0.0.1:8002/health" +
-		" && curl -fsS --max-time 3 -o /dev/null http://127.0.0.1:8003/health"
-	smokeCmd := "go run ./cmd/mainloop smoke --read-only --base-url http://127.0.0.1:8000 --mcp-url http://127.0.0.1:8002" +
-		" --git-url http://127.0.0.1:8003 --git-push-url http://127.0.0.1:8004"
+		" && curl -fsS --max-time 3 -o /dev/null http://127.0.0.1:8002/health"
+	smokeCmd := "go run ./cmd/mainloop smoke --read-only --base-url http://127.0.0.1:8000 --mcp-url http://127.0.0.1:8002"
 	target, err := (&devloop.TargetService{Pool: d.Pool}).Set(ctx, projectID, devloop.Target{
 		Kind: devloop.TargetNamespace, Namespace: "mainloop-dev",
 		Workload: "app=mainloop-backend", CommandContainer: "backend",
@@ -1015,7 +1013,7 @@ func TestSyncWaitsForTheMCPAndGitListeners(t *testing.T) {
 	if row.State != dbstate.DevloopSucceeded || pods.HealthCalls != 3 {
 		t.Fatalf("sync = %s (%v) after %d probes, want succeeded on the third", row.State, row.Detail, pods.HealthCalls)
 	}
-	for _, port := range []string{":8000/health", ":8002/health", ":8003/health"} {
+	for _, port := range []string{":8000/health", ":8002/health"} {
 		if !strings.Contains(pods.HealthScripts[0], port) {
 			t.Errorf("health probe %q does not ask %s", pods.HealthScripts[0], port)
 		}

@@ -46,8 +46,8 @@ func (s *Server) devLoopTools() []Tool {
 		},
 		{
 			Name: agentauth.ToolDevSync,
-			Description: "Use after pushing and before open_pull_request. Syncs commit_sha (already pushed through " +
-				"the git push transport) into your project's staging target, migrates its database, waits for its " +
+			Description: "Use after pushing and before open_pull_request. Syncs commit_sha (already pushed to GitHub) " +
+				"into your project's staging target, migrates its database, waits for its " +
 				"health, and runs its read-only smoke check. Succeeds only when the target is healthy and the " +
 				"smoke passes; any other result is failed, with the output that explains it. Requires holding the " +
 				"lease. Waits up to 4 minutes, then reports the state so far; retrying with the same commit_sha is safe.",
@@ -176,7 +176,7 @@ func (s *Server) devSync(ctx context.Context, a agentauth.Actor, raw json.RawMes
 }
 
 // syncIdempotencyKey collapses a retried dev_sync call for the same session and commit onto the
-// one durable row, the way pushgate's publication id collapses a retried push.
+// one durable row.
 func syncIdempotencyKey(sessionID, commitSHA string) string {
 	sum := sha256.Sum256([]byte(sessionID + "\x00" + commitSHA))
 	return hex.EncodeToString(sum[:])

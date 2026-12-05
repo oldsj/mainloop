@@ -18,8 +18,8 @@ import (
 // DefaultGitBaseURL is the host git smart HTTP is spoken to.
 const DefaultGitBaseURL = "https://github.com/"
 
-// The two git services the read path may ask GitHub for, and their media types. Only upload-pack
-// exists here: a push goes through the push gate, which owns its own upstream calls.
+// The media types of the one git service Mainloop asks GitHub for, upload-pack, to seed devloop and
+// dotfiles reads. Agents push straight to GitHub; Mainloop never speaks receive-pack.
 const (
 	gitDiscoveryType = "application/x-git-upload-pack-advertisement"
 	gitResultType    = "application/x-git-upload-pack-result"

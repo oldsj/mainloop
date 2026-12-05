@@ -14,9 +14,8 @@ import (
 )
 
 // GitSeeder streams a packfile of the given commits from GitHub, with a contents:read
-// installation token minted and used entirely server-side. [*pushgate.GitHubUpstream] already
-// satisfies this (it is how a new workspace's clone is seeded); devloop introduces no second path
-// to GitHub, only a local unpack of what it returns.
+// installation token minted and used entirely server-side. [*github.App] satisfies this;
+// devloop introduces no second path to GitHub, only a local unpack of what it returns.
 type GitSeeder interface {
 	Seed(ctx context.Context, repo github.Repo, wants []string, out io.Writer) error
 }
@@ -85,8 +84,7 @@ func initBareRepo(ctx context.Context, dir string) error {
 	return err
 }
 
-// gitRun isolates the subprocess the way pushgate's quarantine spool already does for its own
-// git calls: a fixed, minimal environment, no shell, and a bounded wait for the process to exit
+// gitRun isolates the subprocess: a fixed, minimal environment, no shell, and a bounded wait for the process to exit
 // after its context ends. Its stdout is capped at maxOut bytes: past that the subprocess's pipe is
 // closed, it stops, and the call fails with errOutputCapped.
 func gitRun(ctx context.Context, gitDir string, stdin []byte, maxOut int, args ...string) ([]byte, error) {
