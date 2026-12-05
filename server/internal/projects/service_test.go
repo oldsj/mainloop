@@ -385,6 +385,11 @@ func (*stuck) RecentCommits(ctx context.Context, _ github.Repo, _ string, _ int)
 	return nil, ctx.Err()
 }
 
+func (*stuck) BranchRules(ctx context.Context, _ github.Repo, _ string) ([]github.BranchRule, error) {
+	<-ctx.Done()
+	return nil, ctx.Err()
+}
+
 // A slow GitHub costs the import one overall deadline, and the project is still recorded.
 func TestImportStopsWaitingForSlowGitHub(t *testing.T) {
 	remote := &stuck{}
@@ -527,6 +532,10 @@ func (*replies) OpenPullRequests(context.Context, github.Repo, int) ([]github.Pu
 }
 
 func (*replies) RecentCommits(context.Context, github.Repo, string, int) ([]github.Commit, error) {
+	return nil, nil
+}
+
+func (*replies) BranchRules(context.Context, github.Repo, string) ([]github.BranchRule, error) {
 	return nil, nil
 }
 

@@ -770,6 +770,7 @@ type Project struct {
 	SupervisorProfileID     *string
 	SupervisorModel         *string
 	SupervisorEffort        *string
+	DefaultBranchGuarded    *bool
 }
 
 type ProjectDotfilesSource struct {
