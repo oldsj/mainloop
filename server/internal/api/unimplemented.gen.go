@@ -159,11 +159,6 @@ func (Unimplemented) GetDevloopLease(context.Context, GetDevloopLeaseRequestObje
 	return nil, apierr.NotImplemented
 }
 
-// GetDotfilesSource is not implemented yet.
-func (Unimplemented) GetDotfilesSource(context.Context, GetDotfilesSourceRequestObject) (GetDotfilesSourceResponseObject, error) {
-	return nil, apierr.NotImplemented
-}
-
 // GetEnvironment is not implemented yet.
 func (Unimplemented) GetEnvironment(context.Context, GetEnvironmentRequestObject) (GetEnvironmentResponseObject, error) {
 	return nil, apierr.NotImplemented
@@ -209,6 +204,11 @@ func (Unimplemented) GetMergePolicy(context.Context, GetMergePolicyRequestObject
 	return nil, apierr.NotImplemented
 }
 
+// GetOwnerInstructions is not implemented yet.
+func (Unimplemented) GetOwnerInstructions(context.Context, GetOwnerInstructionsRequestObject) (GetOwnerInstructionsResponseObject, error) {
+	return nil, apierr.NotImplemented
+}
+
 // GetOwnerMemory is not implemented yet.
 func (Unimplemented) GetOwnerMemory(context.Context, GetOwnerMemoryRequestObject) (GetOwnerMemoryResponseObject, error) {
 	return nil, apierr.NotImplemented
@@ -231,11 +231,6 @@ func (Unimplemented) GetProjectDetail(context.Context, GetProjectDetailRequestOb
 
 // GetProjectDevloopTarget is not implemented yet.
 func (Unimplemented) GetProjectDevloopTarget(context.Context, GetProjectDevloopTargetRequestObject) (GetProjectDevloopTargetResponseObject, error) {
-	return nil, apierr.NotImplemented
-}
-
-// GetProjectDotfilesSource is not implemented yet.
-func (Unimplemented) GetProjectDotfilesSource(context.Context, GetProjectDotfilesSourceRequestObject) (GetProjectDotfilesSourceResponseObject, error) {
 	return nil, apierr.NotImplemented
 }
 
@@ -296,11 +291,6 @@ func (Unimplemented) GetSession(context.Context, GetSessionRequestObject) (GetSe
 
 // GetSessionConversation is not implemented yet.
 func (Unimplemented) GetSessionConversation(context.Context, GetSessionConversationRequestObject) (GetSessionConversationResponseObject, error) {
-	return nil, apierr.NotImplemented
-}
-
-// GetSessionDotfiles is not implemented yet.
-func (Unimplemented) GetSessionDotfiles(context.Context, GetSessionDotfilesRequestObject) (GetSessionDotfilesResponseObject, error) {
 	return nil, apierr.NotImplemented
 }
 
@@ -494,11 +484,6 @@ func (Unimplemented) RefreshEnvironment(context.Context, RefreshEnvironmentReque
 	return nil, apierr.NotImplemented
 }
 
-// RefreshSessionDotfiles is not implemented yet.
-func (Unimplemented) RefreshSessionDotfiles(context.Context, RefreshSessionDotfilesRequestObject) (RefreshSessionDotfilesResponseObject, error) {
-	return nil, apierr.NotImplemented
-}
-
 // RefreshWorkspace is not implemented yet.
 func (Unimplemented) RefreshWorkspace(context.Context, RefreshWorkspaceRequestObject) (RefreshWorkspaceResponseObject, error) {
 	return nil, apierr.NotImplemented
@@ -589,18 +574,8 @@ func (Unimplemented) SetDevicePush(context.Context, SetDevicePushRequestObject) 
 	return nil, apierr.NotImplemented
 }
 
-// SetDotfilesSource is not implemented yet.
-func (Unimplemented) SetDotfilesSource(context.Context, SetDotfilesSourceRequestObject) (SetDotfilesSourceResponseObject, error) {
-	return nil, apierr.NotImplemented
-}
-
 // SetOwnerMemorySettings is not implemented yet.
 func (Unimplemented) SetOwnerMemorySettings(context.Context, SetOwnerMemorySettingsRequestObject) (SetOwnerMemorySettingsResponseObject, error) {
-	return nil, apierr.NotImplemented
-}
-
-// SetProjectDotfilesSource is not implemented yet.
-func (Unimplemented) SetProjectDotfilesSource(context.Context, SetProjectDotfilesSourceRequestObject) (SetProjectDotfilesSourceResponseObject, error) {
 	return nil, apierr.NotImplemented
 }
 
@@ -641,6 +616,11 @@ func (Unimplemented) UpdateEnvironment(context.Context, UpdateEnvironmentRequest
 
 // UpdateMergePolicy is not implemented yet.
 func (Unimplemented) UpdateMergePolicy(context.Context, UpdateMergePolicyRequestObject) (UpdateMergePolicyResponseObject, error) {
+	return nil, apierr.NotImplemented
+}
+
+// UpdateOwnerInstructions is not implemented yet.
+func (Unimplemented) UpdateOwnerInstructions(context.Context, UpdateOwnerInstructionsRequestObject) (UpdateOwnerInstructionsResponseObject, error) {
 	return nil, apierr.NotImplemented
 }
 

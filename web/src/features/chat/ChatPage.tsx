@@ -1,5 +1,4 @@
 import { useState, type ReactNode } from 'react';
-import { DotfilesRefresh } from '@/features/dotfiles/DotfilesRefresh';
 import { HITLCard } from '@/features/hitl';
 import { useSessionRequests } from '@/features/hitl/session-requests';
 import { WebFetchSection } from '@/features/sessions/WebFetchSection';
@@ -84,7 +83,6 @@ export function ChatPage({
         provider={provider}
         live={bar}
         loops={{ live: liveLoops, list: <MainLoops offline={offline} /> }}
-        dotfiles={sessionId ? <DotfilesRefresh sessionId={sessionId} /> : null}
       />
     ) : null;
 

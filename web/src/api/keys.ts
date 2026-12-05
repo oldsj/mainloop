@@ -73,7 +73,9 @@ export const keys = {
   orchestrationHealth: () => get('/orchestration-health'),
 
   /** The owner's registered phones, revoked ones included. */
-  devices: () => get('/devices')
+  devices: () => get('/devices'),
+  /** The owner's standing instructions for every agent. */
+  ownerInstructions: () => get('/owner/instructions')
 } as const;
 
 /** Matches every query. */

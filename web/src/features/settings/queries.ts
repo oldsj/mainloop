@@ -79,3 +79,21 @@ export function useSetOwnerMemorySettings() {
     onSettled: () => invalidate()
   });
 }
+
+/** The owner's standing instructions for every agent (docs/specs/owner-instructions.md). */
+export function useOwnerInstructions() {
+  return $api.useQuery('get', '/owner/instructions');
+}
+
+/**
+ * Saves the owner's instructions. A saved version replaces the cached one at once; any failure
+ * re-reads the current instructions, so a conflict shows what changed while the draft stays as
+ * typed.
+ */
+export function useUpdateOwnerInstructions() {
+  const queryClient = useQueryClient();
+  return $api.useMutation('put', '/owner/instructions', {
+    onSuccess: (data) => queryClient.setQueryData(keys.ownerInstructions(), data),
+    onError: () => queryClient.invalidateQueries({ queryKey: keys.ownerInstructions() })
+  });
+}

@@ -44,14 +44,14 @@ tags:
     description: Task reads, task operations and task actions.
   - name: schedules
     description: Scheduled agent runs proxied from kagent; schedules, triggers and executions.
-  - name: dotfiles
-    description: The agent dotfiles source, owner-wide and per project.
   - name: devloop
     description: The one live-sync lease on the shared mainloop-dev instance.
   - name: transcripts
     description: Stored session transcripts and their search.
   - name: devices
     description: The owner's registered phones, whose keys sign their API requests (docs/specs/devices.md).
+  - name: owner-instructions
+    description: The owner's standing instructions for every agent, in every brief (docs/specs/owner-instructions.md).
   - name: owner-memory
     description: The owner's own standing preferences, loaded into every session (docs/specs/owner-memory.md).
 paths:
@@ -2139,104 +2139,6 @@ paths:
                 oneOf:
                   - $ref: '#/components/schemas/HTTPValidationError'
                   - $ref: '#/components/schemas/TaskError'
-  /projects/{project_id}/dotfiles:
-    get:
-      tags:
-        - dotfiles
-      summary: Get Project Dotfiles Source
-      description: >-
-        The project's own dotfiles source, which replaces the owner-wide one for this project's
-        sessions while `repository` is set. With none set, `repository` is `null` at version 0
-        and the owner-wide source applies.
-      operationId: getProjectDotfilesSource
-      parameters:
-        - name: project_id
-          in: path
-          required: true
-          schema:
-            type: string
-            title: Project Id
-      responses:
-        '200':
-          description: Successful Response
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/DotfilesSource'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          description: Forbidden
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/HTTPError'
-        '404':
-          description: Not Found
-          content:
-            application/json:
-              schema:
-                oneOf:
-                  - $ref: '#/components/schemas/TaskError'
-                  - $ref: '#/components/schemas/HTTPError'
-    put:
-      tags:
-        - dotfiles
-      summary: Set Project Dotfiles Source
-      description: >-
-        Set or clear (`repository: null`, reverting to the owner-wide source) the project's
-        source, with the same compare-and-swap and field rules as `PUT /dotfiles`.
-      operationId: setProjectDotfilesSource
-      parameters:
-        - name: project_id
-          in: path
-          required: true
-          schema:
-            type: string
-            title: Project Id
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/DotfilesSourceUpdate'
-      responses:
-        '200':
-          description: Successful Response
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/DotfilesSource'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          description: Forbidden
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/HTTPError'
-        '404':
-          description: Not Found
-          content:
-            application/json:
-              schema:
-                oneOf:
-                  - $ref: '#/components/schemas/TaskError'
-                  - $ref: '#/components/schemas/HTTPError'
-        '409':
-          description: Conflict
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/TaskError'
-        '422':
-          description: Validation Error
-          content:
-            application/json:
-              schema:
-                oneOf:
-                  - $ref: '#/components/schemas/HTTPValidationError'
-                  - $ref: '#/components/schemas/HTTPError'
   /projects/{project_id}/detail:
     get:
       tags:
@@ -3338,24 +3240,24 @@ paths:
                 oneOf:
                   - $ref: '#/components/schemas/HTTPValidationError'
                   - $ref: '#/components/schemas/HTTPError'
-  /dotfiles:
+  /owner/instructions:
     get:
       tags:
-        - dotfiles
-      summary: Get Dotfiles Source
+        - owner-instructions
+      summary: Get Owner Instructions
       description: >-
-        The owner-wide agent dotfiles source: a GitHub repository, a ref and a directory in it
-        whose `AGENTS.md`, skills, subagents and commands every agent session receives as native
-        user-level files (see docs/specs/agent-dotfiles.md). A project's own source, when set,
-        replaces it for that project. With none set, `repository` is `null` at version 0.
-      operationId: getDotfilesSource
+        The owner's standing instructions for every agent in every project, and their version.
+        Version 0 with empty text means none were ever set. Every task brief carries the version
+        current when its attempt first got its brief; the main session's context block carries
+        the current one.
+      operationId: getOwnerInstructions
       responses:
         '200':
           description: Successful Response
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/DotfilesSource'
+                $ref: '#/components/schemas/OwnerInstructions'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -3366,27 +3268,26 @@ paths:
                 $ref: '#/components/schemas/HTTPError'
     put:
       tags:
-        - dotfiles
-      summary: Set Dotfiles Source
+        - owner-instructions
+      summary: Update Owner Instructions
       description: >-
-        Set or clear (`repository: null`) the owner-wide source: a compare-and-swap on `version`
-        (`expected_version` 0 when none was ever set), `409` when stale. `ref` empty means the
-        repository's default branch; `path` empty means its root. A new value reaches sessions
-        created after it; a running session keeps the commit it was given.
-      operationId: setDotfilesSource
+        Replace the owner's instructions if expected_version is still current. Each change is
+        kept as a new version; writing the current text again changes nothing. Empty text clears
+        them. The text is at most 8192 bytes of UTF-8 without NUL.
+      operationId: updateOwnerInstructions
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/DotfilesSourceUpdate'
+              $ref: '#/components/schemas/OwnerInstructionsUpdate'
       responses:
         '200':
           description: Successful Response
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/DotfilesSource'
+                $ref: '#/components/schemas/OwnerInstructions'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -3400,7 +3301,13 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/TaskError'
+                $ref: '#/components/schemas/HTTPError'
+        '413':
+          description: Request Entity Too Large
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPError'
         '422':
           description: Validation Error
           content:
@@ -3482,8 +3389,8 @@ paths:
         The owner's decision on one entry. accept activates a proposal (replacing the active entry
         it names); reject declines one; keep confirms an active entry, or makes a lapsed one active
         again; forget ends an active or lapsed entry; moved ends one the owner moved to their
-        dotfiles; move_to_project adds the text to the project's memory as an active entry and
-        ends this one as moved. A decision on an entry already where it would leave it answers it
+        owner instructions; move_to_project adds the text to the project's memory as an active
+        entry and ends this one as moved. A decision on an entry already where it would leave it answers it
         again. Any other state is 409, as is an accept, keep or move past a memory bound.
       operationId: decideOwnerMemoryEntry
       parameters:
@@ -5154,123 +5061,6 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/SessionRestartResponse'
-        '403':
-          description: Forbidden
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/HTTPError'
-        '404':
-          description: Not Found
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/HTTPError'
-        '409':
-          description: Conflict
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/HTTPError'
-        '422':
-          description: Validation Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/HTTPValidationError'
-        '502':
-          description: Bad Gateway
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/HTTPError'
-  /sessions/{session_id}/dotfiles:
-    get:
-      tags:
-        - sessions
-      summary: Get Session Dotfiles
-      description: |-
-        The agent dotfiles the session's native Session holds, the source they come from as it is
-        now, and the session's latest refresh. ``behind`` is true when the source's ref names another
-        commit than the one held (or the source moved to another repository or directory), so a
-        refresh would give the Session other files. The ref is read from GitHub at most once a
-        minute per source. See docs/specs/agent-dotfiles.md.
-      operationId: getSessionDotfiles
-      parameters:
-        - name: session_id
-          in: path
-          required: true
-          schema:
-            type: string
-            title: Session Id
-      responses:
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '200':
-          description: Successful Response
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/SessionDotfilesInfo'
-        '403':
-          description: Forbidden
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/HTTPError'
-        '404':
-          description: Not Found
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/HTTPError'
-  /sessions/{session_id}/dotfiles/refresh:
-    post:
-      tags:
-        - sessions
-      summary: Refresh Session Dotfiles
-      description: |-
-        Give the session's running native Session the agent dotfiles of its source's current commit,
-        keeping the conversation. The new files are laid out before the Session's next turn, never
-        during one; a CLI that outlives turns is restarted between them and resumes the
-        conversation. The main thread and standalone native sessions can be refreshed; a workspace
-        session, an ended or archived one, one without a native Session yet and a main thread
-        switching provider cannot (409).
-
-        ``request_id`` is the idempotency key: repeating it returns the refresh's recorded outcome,
-        or continues one that was interrupted. One refresh per session is pending at a time; a new
-        request while one is pending returns that one. ``state`` is ``applied`` once kagent holds
-        the dotfiles, or ``failed`` with a ``reason``. An attempt kagent did not answer is 502 and
-        stays ``pending``; repeating the request, or a background sweep, continues it.
-      operationId: refreshSessionDotfiles
-      parameters:
-        - name: session_id
-          in: path
-          required: true
-          schema:
-            type: string
-            title: Session Id
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/SessionDotfilesRefreshRequest'
-      responses:
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '413':
-          description: Request Entity Too Large
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/HTTPError'
-        '200':
-          description: Successful Response
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/SessionDotfilesRefresh'
         '403':
           description: Forbidden
           content:
@@ -7987,6 +7777,51 @@ components:
       required:
         - decision
       title: ProjectMemoryDecision
+    OwnerInstructions:
+      properties:
+        version:
+          type: integer
+          minimum: 0
+          title: Version
+          description: 0 when instructions were never set.
+        text:
+          type: string
+          title: Text
+        max_bytes:
+          type: integer
+          title: Max Bytes
+          description: The most UTF-8 bytes the text may hold.
+        updated_at:
+          anyOf:
+            - type: string
+              format: date-time
+            - type: 'null'
+          title: Updated At
+      additionalProperties: false
+      type: object
+      required:
+        - version
+        - text
+        - max_bytes
+        - updated_at
+      title: OwnerInstructions
+    OwnerInstructionsUpdate:
+      properties:
+        text:
+          type: string
+          maxLength: 8192
+          title: Text
+          description: At most 8192 UTF-8 bytes; empty clears the instructions.
+        expected_version:
+          type: integer
+          minimum: 0
+          title: Expected Version
+      additionalProperties: false
+      type: object
+      required:
+        - text
+        - expected_version
+      title: OwnerInstructionsUpdate
     OwnerMemory:
       properties:
         entries:
@@ -8089,14 +7924,6 @@ components:
             - type: 'null'
           title: Lapsed At
           description: When a lapsed entry stopped being loaded.
-        in_dotfiles_commit:
-          anyOf:
-            - type: string
-            - type: 'null'
-          title: In Dotfiles Commit
-          description: >-
-            The dotfiles commit whose AGENTS.md was found to hold this text, whitespace and case
-            aside. Null when not found.
         moved_to_project_id:
           anyOf:
             - type: string
@@ -8122,7 +7949,6 @@ components:
         - decided_at
         - due_at
         - lapsed_at
-        - in_dotfiles_commit
         - moved_to_project_id
         - moved_to_entry_id
       title: OwnerMemoryEntry
@@ -8452,226 +8278,6 @@ components:
         - source
       title: NativeDeliveryInfo
       description: Delivery ledger row for one message sent to a native agent.
-    NativePreparationTimestamp:
-      properties:
-        seconds:
-          type: integer
-          format: int64
-          minimum: -62135596800
-          maximum: 253402300799
-          title: Seconds
-        nanos:
-          type: integer
-          minimum: 0
-          maximum: 999999999
-          title: Nanos
-      type: object
-      required:
-        - seconds
-        - nanos
-      additionalProperties: false
-      title: NativePreparationTimestamp
-      description: Present protobuf Timestamp, retaining epoch zero and nanosecond precision.
-    NativeRuntimeAssociationInfo:
-      properties:
-        generation_id:
-          type: string
-          maxLength: 256
-          minLength: 1
-          pattern: ^[^\x00-\x1f\x7f]+$
-          title: Generation Id
-        actor_uid:
-          type: string
-          maxLength: 256
-          minLength: 1
-          pattern: ^[^\x00-\x1f\x7f]+$
-          title: Actor Uid
-        phase:
-          type: string
-          maxLength: 256
-          minLength: 1
-          pattern: ^[^\x00-\x1f\x7f]+$
-          title: Phase
-        current_active:
-          type: boolean
-          title: Current Active
-      type: object
-      required:
-        - generation_id
-        - actor_uid
-        - phase
-        - current_active
-      additionalProperties: false
-      title: NativeRuntimeAssociationInfo
-      description: Observed active runtime identity; absence does not prove replacement.
-    NativePreparationActionInfo:
-      properties:
-        session_id:
-          type: string
-          maxLength: 256
-          minLength: 1
-          pattern: ^[^\x00-\x1f\x7f]+$
-          title: Session Id
-        action_id:
-          type: string
-          maxLength: 128
-          minLength: 1
-          pattern: ^[A-Za-z0-9:._-]+$
-          title: Action Id
-        create_request_id:
-          type: string
-          maxLength: 128
-          minLength: 1
-          pattern: ^[^\x00-\x1f\x7f]+$
-          title: Create Request Id
-        generation_id:
-          type: string
-          maxLength: 128
-          minLength: 1
-          pattern: ^[^\x00-\x1f\x7f]+$
-          title: Generation Id
-        actor_uid:
-          type: string
-          maxLength: 128
-          minLength: 1
-          pattern: ^[^\x00-\x1f\x7f]+$
-          title: Actor Uid
-        prepared_revision:
-          type: string
-          maxLength: 128
-          minLength: 1
-          pattern: ^[^\x00-\x1f\x7f]+$
-          title: Prepared Revision
-        setup_profile:
-          type: string
-          enum:
-            - supervisor
-            - child
-            - agent
-          title: Setup Profile
-        setup_digest:
-          type: string
-          pattern: ^[a-f0-9]{64}$
-          title: Setup Digest
-      type: object
-      required:
-        - session_id
-      additionalProperties: false
-      title: NativePreparationActionInfo
-      description: Allowlisted original preparation inputs, with no workspace or configuration. An empty value is absent.
-    NativePreparationReceiptInfo:
-      properties:
-        original:
-          $ref: '#/components/schemas/NativePreparationActionInfo'
-        context_id:
-          type: string
-          maxLength: 256
-          minLength: 1
-          pattern: ^[^\x00-\x1f\x7f]+$
-          title: Context Id
-        classification:
-          type: string
-          enum:
-            - pending
-            - uncertain
-            - confirmed
-            - definite-failure
-          title: Classification
-        historical:
-          type: boolean
-          title: Historical
-        challenge_id:
-          type: string
-          maxLength: 128
-          minLength: 1
-          pattern: ^[^\x00-\x1f\x7f]+$
-          title: Challenge Id
-        observation_sequence:
-          type: integer
-          format: uint64
-          minimum: 0
-          maximum: 18446744073709551615
-          title: Observation Sequence
-        effect_observed_at:
-          $ref: '#/components/schemas/NativePreparationTimestamp'
-        observed_at:
-          $ref: '#/components/schemas/NativePreparationTimestamp'
-      type: object
-      required:
-        - original
-        - context_id
-        - historical
-        - observation_sequence
-      additionalProperties: false
-      title: NativePreparationReceiptInfo
-      description: Saved action evidence, never a current dispatch grant.
-    NativePreparationObservation:
-      properties:
-        session_id:
-          type: string
-          maxLength: 256
-          minLength: 1
-          pattern: ^[^\x00-\x1f\x7f]+$
-          title: Session Id
-        context_id:
-          type: string
-          maxLength: 256
-          minLength: 1
-          pattern: ^[^\x00-\x1f\x7f]+$
-          title: Context Id
-        context_confirmed:
-          type: boolean
-          title: Context Confirmed
-        state:
-          type: string
-          enum:
-            - unspecified
-            - creating
-            - ready
-            - suspended
-            - failed
-            - deleting
-            - deleted
-          title: State
-        operation:
-          type: string
-          enum:
-            - unspecified
-            - create
-            - suspend
-            - resume
-            - delete
-            - revert
-            - none
-          title: Operation
-        prepared_revision:
-          type: string
-          maxLength: 128
-          minLength: 1
-          pattern: ^[^\x00-\x1f\x7f]+$
-          title: Prepared Revision
-        runtime_association:
-          $ref: '#/components/schemas/NativeRuntimeAssociationInfo'
-        receipt_status:
-          type: string
-          enum:
-            - missing
-            - observed
-            - unavailable
-          title: Receipt Status
-        receipt:
-          $ref: '#/components/schemas/NativePreparationReceiptInfo'
-      type: object
-      required:
-        - session_id
-        - context_id
-        - context_confirmed
-        - state
-        - operation
-        - receipt_status
-      additionalProperties: false
-      title: NativePreparationObservation
-      description: Bounded projection of one existing GetSession response; no readiness claim. Optional fields are absent when unknown.
     NativeSessionInfo:
       properties:
         session_id:
@@ -8710,8 +8316,6 @@ components:
             - type: string
             - type: 'null'
           title: Session State
-        preparation_observation:
-          $ref: '#/components/schemas/NativePreparationObservation'
         model:
           anyOf:
             - type: string
@@ -8771,11 +8375,6 @@ components:
           title: Always Warm
           description: Whether Mainloop keeps this session's runtime awake itself, so it never suspends and the live view never detaches (the main thread, when MAINLOOP_MAIN_ALWAYS_WARM is set). Other sessions let kagent suspend an idle runtime and wake it on the next message.
           default: false
-        dotfiles:
-          anyOf:
-            - $ref: '#/components/schemas/SessionDotfiles'
-            - type: 'null'
-          description: The agent dotfiles chosen for the session's newest native Session. Absent or null when none were recorded (a Session created before Mainloop recorded them, or a server with no GitHub App).
       type: object
       required:
         - session_id
@@ -9193,66 +8792,6 @@ components:
         - is_mainloop
       title: ProjectPRSummary
       description: Summary of a PR for a project.
-    DotfilesSource:
-      additionalProperties: false
-      description: >-
-        An agent dotfiles source. `repository` is a GitHub `owner/name` the Mainloop GitHub App
-        can read, or `null` when none is set. `ref` is a branch, tag or full commit SHA, empty for
-        the default branch. `path` is a directory in the repository, empty for its root.
-      properties:
-        repository:
-          anyOf:
-            - type: string
-              pattern: ^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9._-]{1,100}$
-            - type: 'null'
-          title: Repository
-        ref:
-          type: string
-          maxLength: 255
-          title: Ref
-        path:
-          type: string
-          maxLength: 255
-          title: Path
-        version:
-          type: integer
-          minimum: 0
-          title: Version
-      required:
-        - repository
-        - ref
-        - path
-        - version
-      title: DotfilesSource
-      type: object
-    DotfilesSourceUpdate:
-      additionalProperties: false
-      properties:
-        repository:
-          anyOf:
-            - type: string
-              pattern: ^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9._-]{1,100}$
-            - type: 'null'
-          title: Repository
-        ref:
-          type: string
-          maxLength: 255
-          default: ''
-          title: Ref
-        path:
-          type: string
-          maxLength: 255
-          default: ''
-          title: Path
-        expected_version:
-          type: integer
-          minimum: 0
-          title: Expected Version
-      required:
-        - repository
-        - expected_version
-      title: DotfilesSourceUpdate
-      type: object
     ProjectProviderUpdate:
       properties:
         profile_id:
@@ -10471,67 +10010,6 @@ components:
       description: >-
         Whether a session's agent holds the open-web web_fetch tool: it does when either flag is
         set (docs/specs/web-fetch.md).
-    SessionDotfiles:
-      properties:
-        status:
-          type: string
-          enum:
-            - ready
-            - none
-            - unavailable
-            - refused
-          title: Status
-          description: |-
-            `ready`: the source's directory at `commit` was exported; `digest` names the bundle.
-            `none`: no source applies to the session. `unavailable`: the source could not be read
-            when the Session was created (see `reason`). `refused`: the commit's directory cannot be
-            exported (see `reason`).
-        reason:
-          type: string
-          maxLength: 64
-          title: Reason
-          description: Why there is no bundle, empty when `status` is `ready` or `none`. One of `app_not_installed`, `ref_not_found`, `repository_unavailable`, `over_limits`, `unsupported_file`, `nothing_to_export`, `secret_found` or `invalid_settings`.
-        repository:
-          type: string
-          maxLength: 140
-          title: Repository
-          description: The source's repository, "owner/name"; empty when `status` is `none`.
-        ref:
-          type: string
-          maxLength: 255
-          title: Ref
-          description: The configured branch, tag or commit; empty means the default branch.
-        path:
-          type: string
-          maxLength: 255
-          title: Path
-          description: The configured directory; empty means the repository root.
-        commit:
-          anyOf:
-            - type: string
-              pattern: ^[0-9a-f]{40}$
-            - type: 'null'
-          title: Commit
-          description: The commit `ref` named when the dotfiles were pinned.
-        digest:
-          anyOf:
-            - type: string
-              pattern: ^sha256:[0-9a-f]{64}$
-            - type: 'null'
-          title: Digest
-          description: The SHA-256 of the exported bundle, when `status` is `ready`.
-      additionalProperties: false
-      type: object
-      required:
-        - status
-        - reason
-        - repository
-        - ref
-        - path
-        - commit
-        - digest
-      title: SessionDotfiles
-      description: The agent dotfiles a native Session holds, pinned when its create was first sent or by its latest applied refresh; a fork has its source's.
     SessionStatus:
       type: string
       enum:
@@ -11097,22 +10575,21 @@ components:
         - development_environment
       title: WorkspaceManifest
       description: |-
-        What kagent clones into the harness (``repo_url``/``ref``/``branch``/``depth``), which
-        agent runs there, and the dev server settings.
+        The repository the agent clones and the branch it checks out on its first turn
+        (``repo_url``/``ref``/``branch``/``depth``), which agent runs there, and the dev server
+        settings.
 
-        The repository fields are the Session's ``workspace``. They are stored once and resent
-        unchanged if the Session is replaced.
+        The repository fields are Mainloop's record, named in the agent's brief; kagent's Session
+        carries no workspace. They are stored once and unchanged if the Session is replaced.
     WorkspaceObservedState:
       type: string
       description: |-
-        `running`: the Session is ready and its runtime is awake. `suspended`: the Session is ready
-        and asleep; kagent parks an idle runtime itself, and the next message, preview or live attach
-        wakes it (there is no suspend or resume request). `resuming`: starting, or kagent is doing its
-        own brief lifecycle work. `suspending` is no longer reported.
+        `running`: the Session is ready; kagent parks an idle runtime itself and the next message,
+        preview or live attach wakes it (there is no suspend or resume request). `resuming`:
+        starting, or kagent is doing its own brief lifecycle work. `suspending` is no longer reported.
       enum:
         - running
         - suspending
-        - suspended
         - resuming
         - failed
         - unknown
@@ -11516,122 +10993,6 @@ components:
             - no_open_turn
       required:
         - status
-      additionalProperties: false
-    SessionDotfilesRefreshRequest:
-      type: object
-      properties:
-        request_id:
-          type: string
-          format: uuid
-          description: Idempotency key chosen by the caller; repeat it to retry the same refresh.
-      required:
-        - request_id
-      additionalProperties: false
-    SessionDotfilesRefresh:
-      type: object
-      description: One refresh of a session's agent dotfiles.
-      properties:
-        id:
-          type: string
-          maxLength: 64
-          description: The refresh's request id.
-        state:
-          type: string
-          enum:
-            - pending
-            - applied
-            - failed
-          description: |-
-            `pending` until kagent holds the dotfiles (`applied`) or the refresh cannot apply
-            (`failed`).
-        reason:
-          type: string
-          enum:
-            - ''
-            - no_bundle
-            - not_deliverable
-            - session_gone
-            - unsupported
-          description: |-
-            Why it failed, empty otherwise. `no_bundle`: the source gave no bundle (see the pin's
-            `status` and `reason`). `not_deliverable`: the Session cannot download a bundle from
-            Mainloop (no MCP credential). `session_gone`: the native Session it targeted no longer
-            runs. `unsupported`: kagent cannot update a Session's dotfiles.
-        dotfiles:
-          anyOf:
-            - $ref: '#/components/schemas/SessionDotfiles'
-            - type: 'null'
-          description: The dotfiles the refresh pinned; null until it has pinned them.
-        created_at:
-          type: string
-          format: date-time
-      required:
-        - id
-        - state
-        - reason
-        - dotfiles
-        - created_at
-      additionalProperties: false
-    DotfilesHead:
-      type: object
-      description: A session's dotfiles source as it is now, and the commit its ref names.
-      properties:
-        repository:
-          type: string
-          maxLength: 140
-        ref:
-          type: string
-          maxLength: 255
-        path:
-          type: string
-          maxLength: 255
-        commit:
-          anyOf:
-            - type: string
-              pattern: ^[0-9a-f]{40}$
-            - type: 'null'
-          description: The commit `ref` names now; null when it could not be resolved (see `reason`).
-        reason:
-          type: string
-          maxLength: 64
-          description: Why `commit` is null; one of `app_not_installed`, `ref_not_found` or `repository_unavailable`.
-      required:
-        - repository
-        - ref
-        - path
-        - commit
-        - reason
-      additionalProperties: false
-    SessionDotfilesInfo:
-      type: object
-      properties:
-        current:
-          anyOf:
-            - $ref: '#/components/schemas/SessionDotfiles'
-            - type: 'null'
-          description: The dotfiles the session's native Session holds; null when none were recorded.
-        source:
-          anyOf:
-            - $ref: '#/components/schemas/DotfilesHead'
-            - type: 'null'
-          description: The source that applies to the session now; null when none does.
-        behind:
-          type: boolean
-          description: Whether a refresh would give the Session other dotfiles than `current`.
-        refreshable:
-          type: boolean
-          description: Whether POST /sessions/{session_id}/dotfiles/refresh applies to the session.
-        refresh:
-          anyOf:
-            - $ref: '#/components/schemas/SessionDotfilesRefresh'
-            - type: 'null'
-          description: The session's latest refresh, if any.
-      required:
-        - current
-        - source
-        - behind
-        - refreshable
-        - refresh
       additionalProperties: false
     SessionRestartRequest:
       type: object

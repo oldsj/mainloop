@@ -46,14 +46,12 @@ either.
 stateDiagram-v2
   [*] --> Running: workspace created
   Running --> Asleep: kagent's quiesce delay passes with no use
-  Asleep --> Running: message, workspace preparation, preview request or live-view attach
+  Asleep --> Running: message, preview request or live-view attach
 ```
 
-A sleeping Session stays `READY`. Mainloop reads asleep or awake from
-`Session.runtime_association.current_active` on `GetSession` and shows a sleeping workspace as
-`suspended`; an absent association (no Actor verified on that read) is not known, not asleep.
-What wakes it is the next A2A
-send, `PrepareSessionWorkspace`, or a connection through the Substrate router (a preview request
+A sleeping Session stays `READY` and shows as `running`: Mainloop does not read the runtime
+association, so it does not tell asleep from awake. What wakes it is the next A2A send, or a
+connection through the Substrate router (a preview request
 or a live-view attach). Opening a workspace page does not wake its actor. Processes do not survive
 sleep, because snapshots are data-only: the checkout is kept, but a dev server must be started
 again after a wake. The workspace's `dev.idle_timeout_minutes` is still stored and returned but is

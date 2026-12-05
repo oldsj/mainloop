@@ -23,10 +23,10 @@ holds this per project, next to the repository, not in it.
   preference said in chat, or a fact an agent verified that is not about the code.
 - **The shared guidance** ([delegation](delegation.md#shared-agent-guidance)) is the same for every
   project: how a Mainloop agent works at all.
-- **Owner-wide** instructions and skills across every project are the proposed
-  [agent dotfiles](agent-dotfiles.md), not this.
-- **Owner-wide memory**, the owner's preferences learned in chat and true across projects, is the
-  proposed [owner memory](owner-memory.md), not project memory.
+- **Owner-wide** instructions across every project are [owner instructions](owner-instructions.md),
+  not this. They come before the project's sections in a brief, so the project's win.
+- **Owner-wide memory**, the owner's preferences learned in chat and true across projects, is
+  [owner memory](owner-memory.md), not project memory.
 
 ## Project instructions
 

@@ -94,6 +94,6 @@ func toWire(e Entry, reviewDays int) api.OwnerMemoryEntry {
 		},
 		ReplacesId: e.ReplacesID, CreatedAt: e.CreatedAt, LastConfirmedAt: e.LastConfirmedAt,
 		DecidedAt: e.DecidedAt, DueAt: e.DueAt(reviewDays), LapsedAt: e.LapsedAt,
-		InDotfilesCommit: e.InDotfilesCommit, MovedToProjectId: e.MovedToProjectID, MovedToEntryId: e.MovedToEntryID,
+		MovedToProjectId: e.MovedToProjectID, MovedToEntryId: e.MovedToEntryID,
 	}
 }

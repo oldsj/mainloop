@@ -20,12 +20,12 @@ import (
 	"github.com/oldsj/mainloop/server/internal/config"
 	"github.com/oldsj/mainloop/server/internal/devices"
 	"github.com/oldsj/mainloop/server/internal/devloop"
-	"github.com/oldsj/mainloop/server/internal/dotfiles"
 	"github.com/oldsj/mainloop/server/internal/environments"
 	"github.com/oldsj/mainloop/server/internal/events"
 	"github.com/oldsj/mainloop/server/internal/health"
 	"github.com/oldsj/mainloop/server/internal/hitl"
 	"github.com/oldsj/mainloop/server/internal/httpx"
+	"github.com/oldsj/mainloop/server/internal/ownerinstructions"
 	"github.com/oldsj/mainloop/server/internal/ownermemory"
 	"github.com/oldsj/mainloop/server/internal/preview"
 	"github.com/oldsj/mainloop/server/internal/projects"
@@ -64,7 +64,7 @@ type Server struct {
 	*health.DataAPI
 	*schedules.SchedulesAPI
 	*devloop.DevloopAPI
-	*dotfiles.DotfilesAPI
+	*ownerinstructions.InstructionsAPI
 	*transcripts.TranscriptsAPI
 	*preview.GrantAPI
 	*devices.DevicesAPI
@@ -203,7 +203,7 @@ func New(d Deps) *Server {
 		DataAPI:         health.NewAPI(d.Health),
 		SchedulesAPI:    schedules.NewAPI(d.Schedules),
 		DevloopAPI:      devloop.NewAPI(d.Devloop),
-		DotfilesAPI:     dotfiles.NewAPI(d.Pool, d.Config.Identity.OwnerID),
+		InstructionsAPI: &ownerinstructions.InstructionsAPI{Pool: d.Pool, OwnerID: d.Config.Identity.OwnerID},
 		TranscriptsAPI:  transcripts.NewAPI(d.Transcripts),
 		GrantAPI:        &preview.GrantAPI{Proxy: d.Preview, AuthOff: d.Auth == nil || d.Auth.Mode == auth.ModeOff},
 		DevicesAPI:      devicesAPI,

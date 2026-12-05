@@ -288,9 +288,6 @@ func (t *turn) ensureKagentSession(ctx context.Context) (string, error) {
 		if t.ksid == "" {
 			return "", errWorkspaceNotReady
 		}
-		if err := t.workspacePrepared(ctx); err != nil {
-			return "", err
-		}
 		if t.s.Waker != nil {
 			if err := t.s.Waker.Wake(ctx, *t.d.WorkspaceID); err != nil {
 				return "", fmt.Errorf("wake the workspace: %w", err)
@@ -354,32 +351,10 @@ func (t *turn) ensureKagentSession(ctx context.Context) (string, error) {
 	}
 }
 
-// workspacePrepared returns nil when the workspace needs no preparation or kagent has confirmed it.
-// kagent admits nothing to a prepared-workspace Session before then, and refuses a send with an
-// error that looks like a bad reply, so callers wait for it instead of sending.
-func (t *turn) workspacePrepared(ctx context.Context) error {
-	p, err := dbq.New(t.s.Pool).GetWorkspacePreparation(ctx, *t.d.WorkspaceID)
-	switch {
-	case errors.Is(err, pgx.ErrNoRows):
-		return nil
-	case err != nil:
-		return err
-	case p.State == dbstate.PreparationFailed:
-		return fmt.Errorf("%w: %s", errWorkspacePreparationFailed, p.Detail)
-	case p.State != dbstate.PreparationConfirmed:
-		return errWorkspacePreparing
-	}
-	return nil
-}
-
 // Failures of a workspace session's send that wait for the workspace or that no retry fixes.
 var (
 	errWorkspaceNotReady    = errors.New("the workspace has no kagent session yet")
 	errWorkspaceSessionGone = errors.New("the workspace's kagent session no longer exists")
-	// errWorkspacePreparing waits for kagent to confirm the workspace's preparation.
-	errWorkspacePreparing = errors.New("the workspace is not prepared yet")
-	// errWorkspacePreparationFailed is final: the session must be replaced.
-	errWorkspacePreparationFailed = errors.New("workspace preparation failed; replace the session")
 	// errTaskSessionGone is final: a task's kagent Session no longer exists, and with it the task's
 	// native context. The task is retried rather than given a new, empty Session.
 	errTaskSessionGone = errors.New("the task's kagent session no longer exists, so its context is lost; retry the task")
@@ -424,15 +399,6 @@ func (t *turn) createKagentSession(ctx context.Context) (*kagentapi.Session, err
 	if err != nil {
 		return nil, err
 	}
-	// The dotfiles are pinned to this request before it is sent, so a retry sends the same ones.
-	var dots *kagentapi.Dotfiles
-	if t.s.Dotfiles != nil {
-		p, err := t.s.Dotfiles.Pin(ctx, t.d.SessionID, reqID, mcpOriginOf(creds, t.s.MCPOrigin))
-		if err != nil {
-			return nil, err
-		}
-		dots = p.Request()
-	}
 	// Record the request before the call: from now on the binding may own a Session whose id is not
 	// stored, which the orphan sweep must not delete.
 	id, owner, attempts := t.fence()
@@ -450,7 +416,6 @@ func (t *turn) createKagentSession(ctx context.Context) (*kagentapi.Session, err
 		RequestId:   reqID,
 		Name:        name,
 		Credentials: creds,
-		Dotfiles:    dots,
 	})
 	if err != nil {
 		// A create kagent refused before reserving anything leaves the first-use pin unproven, so
@@ -630,7 +595,7 @@ func (t *turn) send(ctx context.Context) (reconcile.Outcome, error) {
 		if errors.Is(err, reconcile.ErrLeaseLost) {
 			return reconcile.Retry(), err
 		}
-		if errors.Is(err, errWorkspaceNotReady) || errors.Is(err, errWorkspacePreparing) {
+		if errors.Is(err, errWorkspaceNotReady) {
 			// The workspace is still being made, so the delivery waits. A workspace that never gets its
 			// Session would hold the turn open for ever, so the wait has an end.
 			age := time.Since(t.d.CreatedAt)
@@ -653,7 +618,7 @@ func (t *turn) send(ctx context.Context) (reconcile.Outcome, error) {
 		}
 		var cfg *kagent.ConfigError
 		if errors.As(err, &cfg) || errors.Is(err, errWorkspaceSessionGone) || errors.Is(err, errTaskSessionGone) ||
-			errors.Is(err, errWorkspacePreparationFailed) || errors.Is(err, errSessionUnrecoverable) {
+			errors.Is(err, errSessionUnrecoverable) {
 			return t.settle(ctx, dbstate.DeliveryFailed,
 				NotSentPrefix+"could not prepare the kagent session: "+err.Error(), nil, false)
 		}
@@ -1464,15 +1429,6 @@ func replyText(task *a2a.Task) string {
 // mcpCredentials publishes the MCP credential of the delivery's binding when its role and grant
 // call for one (the main thread; workspace sessions get theirs from the workspace service). A
 // binding with none, or a process with no credential service, creates a Session without MCP.
-// mcpOriginOf is origin when creds carry the MCP credential, which authorizes the runtime's
-// download of the dotfiles bundle, and empty otherwise.
-func mcpOriginOf(creds []*kagentapi.SessionCredential, origin string) string {
-	if len(creds) == 0 {
-		return ""
-	}
-	return origin
-}
-
 func (t *turn) mcpCredentials(ctx context.Context) ([]*kagentapi.SessionCredential, error) {
 	if !agentauth.ValidPair(dbstate.BindingRole(t.d.BindingRole), dbstate.MCPGrantKind(t.d.BindingGrant)) {
 		return nil, nil

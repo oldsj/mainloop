@@ -296,24 +296,6 @@ type DevloopTarget struct {
 	VclusterServer    *string
 }
 
-type DotfilesBundle struct {
-	Digest    string
-	Content   []byte
-	CreatedAt time.Time
-}
-
-type DotfilesExport struct {
-	Repository string
-	Commit     string
-	Path       string
-	Status     string
-	Reason     string
-	Digest     *string
-	Findings   json.RawMessage
-	CreatedAt  time.Time
-	Format     int32
-}
-
 type EnvironmentGrant struct {
 	EnvironmentID string
 	ProjectID     string
@@ -626,13 +608,16 @@ type OwnerDevice struct {
 	RevokedAt            *time.Time
 }
 
-type OwnerDotfilesSource struct {
-	OwnerID    string
-	Repository *string
-	Ref        string
-	Path       string
-	Version    int64
-	UpdatedAt  time.Time
+type OwnerInstructionPin struct {
+	AttemptID string
+	Version   int32
+}
+
+type OwnerInstructionVersion struct {
+	UserID    string
+	Version   int32
+	Text      string
+	CreatedAt time.Time
 }
 
 type OwnerMemoryEntry struct {
@@ -648,7 +633,6 @@ type OwnerMemoryEntry struct {
 	ReplacesID       *string
 	LastConfirmedAt  *time.Time
 	LapsedAt         *time.Time
-	InDotfilesCommit *string
 	MovedToProjectID *string
 	MovedToEntryID   *string
 	CreatedAt        time.Time
@@ -770,15 +754,6 @@ type Project struct {
 	SupervisorProfileID     *string
 	SupervisorModel         *string
 	SupervisorEffort        *string
-}
-
-type ProjectDotfilesSource struct {
-	ProjectID  string
-	Repository *string
-	Ref        string
-	Path       string
-	Version    int64
-	UpdatedAt  time.Time
 }
 
 type ProjectEnvironmentSelection struct {
@@ -997,32 +972,6 @@ type SessionDefault struct {
 	Model     *string
 	Effort    *string
 	UpdatedAt time.Time
-}
-
-type SessionDotfile struct {
-	RequestID  string
-	SessionID  string
-	Repository string
-	Ref        string
-	Path       string
-	Commit     *string
-	Digest     *string
-	Status     string
-	Reason     string
-	CreatedAt  time.Time
-	Url        *string
-}
-
-type SessionDotfilesRefresh struct {
-	ID              string
-	SessionID       string
-	KagentSessionID string
-	State           dbstate.DotfilesRefreshState
-	Reason          string
-	Detail          *string
-	Attempts        int32
-	CreatedAt       time.Time
-	UpdatedAt       time.Time
 }
 
 type SessionMessage struct {
@@ -1395,7 +1344,6 @@ type Workspace struct {
 	IdleSuspendedAt    *time.Time
 	CreatedAt          time.Time
 	UpdatedAt          time.Time
-	ServiceCommand     []string
 }
 
 type WorkspaceOp struct {
@@ -1413,22 +1361,6 @@ type WorkspaceOp struct {
 	LastError      *string
 	QuietSince     *time.Time
 	CreatedAt      time.Time
-}
-
-type WorkspacePreparation struct {
-	ID             string
-	IdempotencyKey string
-	ActionID       string
-	State          string
-	SetupProfile   string
-	SetupDigest    string
-	Detail         string
-	Attempts       int32
-	NextAttemptAt  time.Time
-	LeaseOwner     *string
-	LeaseUntil     *time.Time
-	CreatedAt      time.Time
-	UpdatedAt      time.Time
 }
 
 type WorkspacePushReservation struct {

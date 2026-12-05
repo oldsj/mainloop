@@ -18,7 +18,6 @@ import { StuckBanner } from '@/features/tasks/StuckBanner';
 import { useSessionRequests } from '@/features/hitl/session-requests';
 import { runNotes, runRecorded, useRunDefaults } from '@/features/chat/runDefaults';
 import { LiveSession, liveForced, type LiveNotes } from '@/features/live';
-import { DotfilesRefresh } from '@/features/dotfiles/DotfilesRefresh';
 import { TranscriptView } from '@/features/transcripts';
 import { IdentityStrip } from './IdentityStrip';
 import {
@@ -324,11 +323,6 @@ export function SessionPage({
       </header>
 
       {stuck && task ? <StuckBanner stuck={stuck} taskId={task.view.task.id} /> : null}
-
-      {/* Shown live and not: only a session whose source moved on and that a refresh applies to. */}
-      <PanelBoundary name="Dotfiles">
-        <DotfilesRefresh sessionId={session.id} />
-      </PanelBoundary>
 
       {transcript ? (
         <PanelBoundary name="Transcript">

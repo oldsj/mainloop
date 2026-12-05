@@ -95,17 +95,9 @@ type EffortLevel = components['schemas']['EffortLevel'];
 const failed = (error: unknown, fallback: string) => new Error(errorDetail(error, fallback));
 
 export const liveDeps: LiveDeps = {
-  awake: async (sessionId) => {
-    try {
-      const { data } = await fetchClient.GET('/sessions/{session_id}/native', {
-        params: { path: { session_id: sessionId } }
-      });
-      const active = data?.preparation_observation?.runtime_association?.current_active;
-      return typeof active === 'boolean' ? active : null;
-    } catch {
-      return null;
-    }
-  },
+  // Mainloop does not report whether the actor runs: the attach endpoint refuses a sleeping session
+  // unless the owner asked to wake it.
+  awake: () => Promise.resolve(null),
   alwaysWarm: async (sessionId) => {
     try {
       const { data } = await fetchClient.GET('/sessions/{session_id}/native', {

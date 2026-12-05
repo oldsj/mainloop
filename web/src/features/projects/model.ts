@@ -35,7 +35,6 @@ const SESSION_STATUSES = contractEnum<Schemas['SessionStatus']>()([
 const OBSERVED_STATES = contractEnum<Schemas['WorkspaceObservedState']>()([
   'running',
   'suspending',
-  'suspended',
   'resuming',
   'failed',
   'unknown'
