@@ -9,7 +9,6 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/oldsj/mainloop/server/internal/db/dbq"
-	"github.com/oldsj/mainloop/server/internal/db/dbstate"
 	"github.com/oldsj/mainloop/server/internal/kagent"
 	"github.com/oldsj/mainloop/server/internal/reconcile"
 	kagentapi "github.com/oldsj/mainloop/server/third_party/kagentproto/kagent/api/v1"
@@ -74,8 +73,6 @@ func (s *Service) resolveCreate(ctx context.Context, q *dbq.Queries, r dbq.ListU
 		Agent:     &kagentapi.ResourceReference{Namespace: *r.AgentNamespace, Name: *r.AgentName},
 		RequestId: r.CreateRequestID,
 		Name:      "Mainloop session",
-		// The credentials the original create carried: kagent refuses a replay whose credentials differ.
-		Credentials: s.Credentials.ReplayCredentialsFor(r.SessionID, derefStr(r.CredentialIdentity), s.MCPOrigin, dbstate.BindingRole(r.Role), r.MCPGrantKind),
 	})
 	var se *kagent.SessionError
 	switch {

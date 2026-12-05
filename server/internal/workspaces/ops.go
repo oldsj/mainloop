@@ -269,7 +269,7 @@ func classify(err error) (permanent bool, reason string) {
 	switch {
 	case errors.As(err, &up):
 		return true, up.detail
-	case errors.Is(err, agentauth.ErrBindingEnded), errors.Is(err, agentauth.ErrInvalidGrant):
+	case errors.Is(err, agentauth.ErrBindingEnded):
 		return true, "the workspace's agent credential cannot be issued"
 	case errors.Is(err, agentauth.ErrCleanupPending), errors.Is(err, agentauth.ErrRevoked):
 		return false, "the workspace's previous agent credential is still being cleaned up"
@@ -358,14 +358,9 @@ func (s *Service) doCreate(ctx context.Context, w wsRow) result {
 	if w.KagentSessionID != nil {
 		return result{state: dbstate.OpSucceeded, sess: s.observe(ctx, w.sessionID())}
 	}
-	// The agent's MCP credential is published first, outside any transaction. Issue is idempotent,
-	// so a retried create sends the same reference.
+	// The create carries no credential: the agent reaches MCP with its kagent Actor JWT, and GitHub
+	// through the egress gateway's injected App token (docs/specs/agent-git.md).
 	req := w.createRequest()
-	creds, err := s.Credentials.SessionCredentials(ctx, w.ID, s.Config.MCPOrigin())
-	if err != nil {
-		return result{err: err}
-	}
-	req.Credentials = creds
 	sess, err := s.Kagent.CreateSession(ctx, req)
 	if err != nil {
 		return result{err: err}
@@ -419,14 +414,8 @@ func (s *Service) doDelete(ctx context.Context, w wsRow) result {
 		}
 		// A create may have reached kagent without the reply being recorded. The idempotent
 		// create returns that Session, so the delete removes it rather than leaking it.
-		// The replay carries the credential reference the original create did (kagent refuses a
-		// replay that differs), whether or not the credential is still live; it makes none.
+		// The replay carries no credential, like the original create.
 		req := w.createRequest()
-		b, err := q.GetAgentBinding(ctx, w.ID)
-		if err != nil {
-			return result{err: &transient{err}}
-		}
-		req.Credentials = s.Credentials.ReplayCredentials(w.ID, s.Config.MCPOrigin(), b.Role, b.MCPGrantKind)
 		sess, err := s.Kagent.CreateSession(ctx, req)
 		if replayFoundNoSession(err) {
 			// No Session holds the request id, or the orphan sweep reclaims it if a kagent-side

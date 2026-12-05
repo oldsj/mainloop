@@ -1,3 +1,7 @@
+{{- /* serve-mcp verifies the Substrate Actor JWT agents' requests carry and will not start without these. */}}
+{{- if not (and .Values.config.MCP_ACTOR_JWT_ISSUER .Values.config.MCP_ACTOR_JWT_JWKS_URL) }}
+{{- fail "config.MCP_ACTOR_JWT_ISSUER and config.MCP_ACTOR_JWT_JWKS_URL must be set: serve-mcp verifies the kagent Actor JWT with them (docs/specs/credentials.md)" }}
+{{- end }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -122,11 +126,20 @@ spec:
           "liveness" (dict "tcpSocket" (dict "port" 8000) "initialDelaySeconds" 30 "periodSeconds" 10 "timeoutSeconds" 5 "failureThreshold" 3)
           "readiness" (dict "httpGet" (dict "path" "/health" "port" 8000) "initialDelaySeconds" 5 "periodSeconds" 5 "timeoutSeconds" 3 "failureThreshold" 3)
         ) | nindent 8 }}
+        {{- /* serve-mcp fetches the Actor JWT key set from Substrate's issuer over servicedns TLS. */}}
+        {{- $mcpMounts := list }}
+        {{- $mcpEnv := list }}
+        {{- if .Values.mcpActorJwt.substrateTrustBundle }}
+        {{- $mcpMounts = list (dict "name" "substrate-idp-ca" "mountPath" "/run/substrate-idp-ca" "readOnly" true) }}
+        {{- $mcpEnv = list (dict "name" "MCP_ACTOR_JWT_CA_FILE" "value" "/run/substrate-idp-ca/trust-bundle.pem") }}
+        {{- end }}
         {{- include "mainloop.listener" (dict
           "root" .
           "name" "mcp"
           "subcommand" "serve-mcp"
           "ports" (list (dict "containerPort" 8002))
+          "mounts" $mcpMounts
+          "env" $mcpEnv
           "resources" .Values.server.mcp.resources
           "liveness" (dict "httpGet" (dict "path" "/health" "port" 8002) "initialDelaySeconds" 30 "periodSeconds" 10)
           "readiness" (dict "httpGet" (dict "path" "/health" "port" 8002) "initialDelaySeconds" 5 "periodSeconds" 5)
@@ -170,6 +183,18 @@ spec:
                   credentialBundlePath: credential-bundle.pem
         # The CA that signs the router's serving certificate (atenet-router.ate-system.svc).
         - name: substrate-router-ca
+          projected:
+            sources:
+              - clusterTrustBundle:
+                  signerName: servicedns.podcert.ate.dev/identity
+                  labelSelector:
+                    matchLabels:
+                      podcert.ate.dev/canarying: live
+                  path: trust-bundle.pem
+        {{- end }}
+        {{- if .Values.mcpActorJwt.substrateTrustBundle }}
+        # The CA that signs Substrate's issuer certificate (idp.ate-system.svc), for serve-mcp.
+        - name: substrate-idp-ca
           projected:
             sources:
               - clusterTrustBundle:

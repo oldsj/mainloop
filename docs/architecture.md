@@ -178,10 +178,11 @@ is being removed: do not extend this path, and do not add another workspace runt
 
 ## Agent tools and network isolation
 
-Partly superseded (2026-12-05): the per-binding MCP `ml_` bearers below are being replaced by the
-kagent Actor JWT; Mainloop holds no credential custody under the
+Superseded (2026-12-05): this section describes the code before the re-scope. MCP identity is the
+kagent Actor JWT, and agent Git uses a gateway-injected GitHub App token and branch rulesets
+([Agent Git](specs/agent-git.md)); the Git proxies, push gate and per-binding `ml_` bearers are
+removed. Mainloop holds no credential custody under the
 [safety baseline](../ROADMAP.md#safety-baseline). See [re-scope decisions](../ROADMAP.md#decisions).
-The Git proxies and push gate are removed.
 
 A workspace agent sees no GitHub credential and holds no Kubernetes credential. It reaches Mainloop
 through two listeners and nothing else of ours, and reaches GitHub directly. Substrate is not part
@@ -195,15 +196,15 @@ calls.
 
 Both are one image and one pod (`mainloop-backend`) rendered by the Helm chart. Implemented.
 
-**Credentials.** Each binding gets its own MCP `ml_` bearer. Mainloop keeps
-only its SHA-256, publishes it as an immutable Secret in the `kagent` namespace before it
-creates the kagent Session, and passes the Session a reference to the Secret, not the bearer.
-kagent's egress proxy attaches the header when the actor calls the named origin. Revoking a
-binding revokes its credentials in the same transaction, and every request is checked against the
-current binding, so a cached bearer stops working at once, whether or not the Secret is deleted
-yet. Mainloop needs only `create` and `delete` on these Secrets. Details and the revoke and
-cleanup rules are in [credentials](specs/credentials.md). Implemented. The injection itself is
-kagent's and is not measured here.
+**Credentials.** MCP uses the Substrate Actor JWT: kagent's `RemoteMCPServer` `actorJwt` has
+Substrate's egress gateway inject it for the Mainloop MCP origins, and the MCP listener verifies it
+against Substrate's issuer (`https://idp.ate-system.svc`) and requires its Actor to be the binding's
+current kagent Session, whose session must still be live. Git to GitHub carries the GitHub App
+installation token the gateway injects from one Secret Mainloop refreshes
+([Agent Git](specs/agent-git.md)). Mainloop issues no per-binding credential any more; the
+credential cleanup loop only deletes the Secrets of earlier MCP and Git credentials, which the
+migrations revoked ([credentials](specs/credentials.md)). Implemented; tested with fakes, not
+measured against a live kagent.
 
 **MCP.** An actor sees only the tools its role and grant allow, from one table recorded in
 [`api/mcp-tools.json`](../api/mcp-tools.json). The merge tools are off unless

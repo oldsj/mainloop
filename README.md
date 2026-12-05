@@ -129,7 +129,7 @@ flowchart LR
     repo["/data/workspace<br/>checkout"]
   end
   cli -->|"git clone, push<br/>(token injected by the gateway)"| gh["GitHub<br/>default branch: ruleset"]
-  cli -->|"ml_ bearer"| tools["Mainloop MCP<br/>open PR, merge, report"]
+  cli -->|"kagent Actor JWT"| tools["Mainloop MCP<br/>open PR, merge, report"]
   cli -->|"allowlist"| reg["Package registries"]
   tools -->|"merge policy:<br/>auto or approval"| gh
 ```

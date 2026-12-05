@@ -73,7 +73,7 @@ an unbound Session on an unconfigured Agent remains unavailable.
 Existing session/workspace routing remains in its runtime adapter until S1 integrates attempt routing.
 
 Task qualification requires proved live evidence for native create/identity, delivery
-receipt/completion, cancellation reconciliation and Mainloop MCP credential injection. Code
+receipt/completion, cancellation reconciliation and MCP access with the kagent Actor JWT. Code
 also requires workspace Git origins and environment composition. Unknown/partial/unsupported or
 fixture-only evidence cannot qualify production selection. Pure fake tests may explicitly opt
 into fixture evidence. Snapshot/import capabilities are not a committed-handoff prerequisite.

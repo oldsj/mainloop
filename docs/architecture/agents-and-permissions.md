@@ -104,7 +104,7 @@ flowchart TB
   you["You<br/>approval card"]
 
   cli -->|"git clone, push<br/>App token injected by the gateway"| gh
-  cli -->|"ml_ MCP bearer"| mcp
+  cli -->|"kagent Actor JWT"| mcp
   mcp --> policy
   policy -->|auto| gh
   policy -->|approval| you
@@ -119,8 +119,8 @@ flowchart TB
   covered project's default branch has a ruleset requiring a pull request and status checks (or is
   explicitly exempt), so the ruleset, not Mainloop, keeps pushes off the default branch. See
   [Agent Git](../specs/agent-git.md).
-- The actor holds one `ml_` bearer, for MCP. kagent injects it by origin from a Secret Mainloop
-  publishes; Mainloop stores only its hash. See [credentials](../specs/credentials.md).
+- The actor reaches MCP with the Substrate Actor JWT and holds no `ml_` bearer. See
+  [credentials](../specs/credentials.md).
 - Merges go through `merge_pull_request`, which applies the project's merge policy (`auto` or
   `approval`) and squash-merges only when the CI checks on the exact head SHA are green. Under
   `approval` the agent calls `merge_pull_request_with_approval`, which is served alone on

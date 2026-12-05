@@ -32,11 +32,18 @@ config:
   API_DOMAIN: localhost
   # Lets `make dev-reset` run `mainloop migrate reset` against this throwaway database.
   MAINLOOP_ALLOW_RESET: '1'
+  # kind runs no Substrate, so no Actor JWT verifies; serve-mcp needs the settings only to start.
+  MCP_ACTOR_JWT_ISSUER: https://idp.invalid
+  MCP_ACTOR_JWT_JWKS_URL: https://idp.invalid/openid/v1/jwks
 
 frontend:
   env:
     - name: ORIGIN
       value: http://localhost:5173
 
+# kind has no kagent namespace for the agent Git token Role.
 gitToken:
   enabled: false
+# kind has no Substrate servicedns trust bundle to mount.
+mcpActorJwt:
+  substrateTrustBundle: false

@@ -26,14 +26,6 @@ func TestADeleteReplayAfterCancelCarriesTheCreatesCredential(t *testing.T) {
 	}
 	// The create doCreate sent never reached the fake's log, so send the same one.
 	req := h.row(w.WorkspaceId).createRequest()
-	creds, err := h.svc.Credentials.SessionCredentials(bg, w.WorkspaceId, h.cfg.MCPOrigin())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(creds) != 1 {
-		t.Fatalf("create credentials = %v", creds)
-	}
-	req.Credentials = creds
 	landed, err := h.client.CreateSession(bg, req)
 	if err != nil {
 		t.Fatal(err)
@@ -52,8 +44,8 @@ func TestADeleteReplayAfterCancelCarriesTheCreatesCredential(t *testing.T) {
 	}
 	reqs := h.fake.CreateRequests()
 	last := reqs[len(reqs)-1]
-	if len(last.GetCredentials()) != 1 || last.GetCredentials()[0].GetSecretRef().GetName() != creds[0].GetSecretRef().GetName() {
-		t.Fatalf("delete replay credentials = %v, create's = %v", last.GetCredentials(), creds)
+	if len(last.GetCredentials()) != 0 {
+		t.Fatalf("delete replay credentials = %v, want none, as the create sent", last.GetCredentials())
 	}
 	if _, alive := h.fake.Session(landed.GetId()); alive {
 		t.Error("the Session the lost-reply create made is still alive")

@@ -84,11 +84,11 @@ branch when the task asks for it, and otherwise pushes its branch.
 
 ## What CreateSession carries
 
-Only the MCP credential reference. No Git read or push reference and no per-Session Git Secret
-(`mainloop-git-read-*`, `mainloop-git-push-*`). Migration 01300 drops the push gate's and the read
-transport's tables, the workspaces' frozen reference columns and any Git credential rows; the
-Secrets those rows named are left in `kagent` and are deleted by label:
-`kubectl -n kagent delete secret -l 'mainloop.dev/purpose in (git-read,git-push)'`.
+No credential reference: MCP uses the kagent Actor JWT, and Git the gateway-injected token. No Git
+read or push reference and no per-Session Git Secret (`mainloop-git-read-*`, `mainloop-git-push-*`).
+Migration 01300 drops the push gate's and the read transport's tables and the workspaces' frozen
+reference columns, and revokes the live Git credential rows, so the credential cleanup loop deletes
+their Secrets.
 
 ## Gaps
 

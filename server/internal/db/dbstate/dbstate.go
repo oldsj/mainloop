@@ -45,7 +45,8 @@ type CredentialKind string
 
 // Credential kinds.
 const (
-	CredentialMCP CredentialKind = "mcp"
+	CredentialGitRead CredentialKind = "git_read"
+	CredentialGitPush CredentialKind = "git_push"
 )
 
 // CredentialState is credentials.state: planned, then published, then revoked (Secret delete

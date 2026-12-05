@@ -1,11 +1,10 @@
 -- Credentials: authentication lookups and the revoke/cleanup lifecycle. The row CRUD is in core.sql.
 
 -- name: GetMCPActor :one
--- The published MCP credential behind a token hash with its binding and session. A credential
--- whose binding or session is gone matches nothing, like an unknown token.
+-- The binding whose current kagent Session is the one an Actor JWT names, with its session. A
+-- retired identity of a main thread, or a binding or session that is gone, matches nothing.
 SELECT
-    c.id AS credential_id,
-    c.binding_id,
+    b.session_id AS binding_id,
     b.kind AS agent_kind,
     b.role AS role,
     b.mcp_grant_kind AS mcp_grant_kind,
@@ -23,10 +22,9 @@ SELECT
         SELECT 1 FROM task_attempts AS a JOIN tasks AS t ON t.id = a.task_id
         WHERE a.binding_id = b.session_id AND t.web_fetch
     ))::boolean AS web_fetch
-FROM credentials AS c
-JOIN agent_bindings AS b ON b.session_id = c.binding_id
-JOIN sessions AS s ON s.id = c.binding_id
-WHERE c.token_hash = $1 AND c.kind = 'mcp' AND c.state = 'published';
+FROM agent_bindings AS b
+JOIN sessions AS s ON s.id = b.session_id
+WHERE b.kagent_session_id = sqlc.arg(kagent_session_id)::text;
 
 -- name: GetLiveCredential :one
 SELECT * FROM credentials
@@ -85,15 +83,3 @@ UPDATE credentials
 SET create_started_at = now()
 WHERE id = $1 AND state = 'planned'
 RETURNING id;
-
--- name: LockPublishedCredential :one
--- The caller's MCP credential, locked FOR SHARE and required to be published. A revoke updates the
--- row, so it waits for the write transaction that holds this lock, and a write that starts after
--- the revoke finds no published row.
-SELECT id FROM credentials WHERE id = $1 AND state = 'published' FOR SHARE;
-
--- name: LockAgentBinding :one
--- The binding row, locked FOR SHARE until the credential plan commits. A main-provider switch
--- updates this row (it moves the credential identity on), so it waits for the plan, and a plan
--- that comes after it reads the new identity instead of a stale one.
-SELECT * FROM agent_bindings WHERE session_id = $1 FOR SHARE;

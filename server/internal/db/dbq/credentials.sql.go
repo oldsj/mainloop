@@ -48,8 +48,7 @@ func (q *Queries) GetLiveCredential(ctx context.Context, arg GetLiveCredentialPa
 const getMCPActor = `-- name: GetMCPActor :one
 
 SELECT
-    c.id AS credential_id,
-    c.binding_id,
+    b.session_id AS binding_id,
     b.kind AS agent_kind,
     b.role AS role,
     b.mcp_grant_kind AS mcp_grant_kind,
@@ -67,14 +66,12 @@ SELECT
         SELECT 1 FROM task_attempts AS a JOIN tasks AS t ON t.id = a.task_id
         WHERE a.binding_id = b.session_id AND t.web_fetch
     ))::boolean AS web_fetch
-FROM credentials AS c
-JOIN agent_bindings AS b ON b.session_id = c.binding_id
-JOIN sessions AS s ON s.id = c.binding_id
-WHERE c.token_hash = $1 AND c.kind = 'mcp' AND c.state = 'published'
+FROM agent_bindings AS b
+JOIN sessions AS s ON s.id = b.session_id
+WHERE b.kagent_session_id = $1::text
 `
 
 type GetMCPActorRow struct {
-	CredentialID      string
 	BindingID         string
 	AgentKind         string
 	Role              dbstate.BindingRole
@@ -90,13 +87,12 @@ type GetMCPActorRow struct {
 }
 
 // Credentials: authentication lookups and the revoke/cleanup lifecycle. The row CRUD is in core.sql.
-// The published MCP credential behind a token hash with its binding and session. A credential
-// whose binding or session is gone matches nothing, like an unknown token.
-func (q *Queries) GetMCPActor(ctx context.Context, tokenHash string) (GetMCPActorRow, error) {
-	row := q.db.QueryRow(ctx, getMCPActor, tokenHash)
+// The binding whose current kagent Session is the one an Actor JWT names, with its session. A
+// retired identity of a main thread, or a binding or session that is gone, matches nothing.
+func (q *Queries) GetMCPActor(ctx context.Context, kagentSessionID string) (GetMCPActorRow, error) {
+	row := q.db.QueryRow(ctx, getMCPActor, kagentSessionID)
 	var i GetMCPActorRow
 	err := row.Scan(
-		&i.CredentialID,
 		&i.BindingID,
 		&i.AgentKind,
 		&i.Role,
@@ -111,67 +107,6 @@ func (q *Queries) GetMCPActor(ctx context.Context, tokenHash string) (GetMCPActo
 		&i.WebFetch,
 	)
 	return i, err
-}
-
-const lockAgentBinding = `-- name: LockAgentBinding :one
-SELECT session_id, kind, role, mcp_grant_kind, parent_session_id, topic_id, kagent_session_id, kagent_request_id, model, standing_hash, turns, queue_held, child_start_failure, reported_at, kagent_deleted_at, created_at, updated_at, kagent_agent_namespace, kagent_agent_name, kagent_create_request_id, kagent_create_agent_namespace, kagent_create_agent_name, main_pending, main_error, main_recoverable, credential_identity, main_released_at, guidance_version, guidance_delivery_id, model_override, effort_override, web_fetch FROM agent_bindings WHERE session_id = $1 FOR SHARE
-`
-
-// The binding row, locked FOR SHARE until the credential plan commits. A main-provider switch
-// updates this row (it moves the credential identity on), so it waits for the plan, and a plan
-// that comes after it reads the new identity instead of a stale one.
-func (q *Queries) LockAgentBinding(ctx context.Context, sessionID string) (AgentBinding, error) {
-	row := q.db.QueryRow(ctx, lockAgentBinding, sessionID)
-	var i AgentBinding
-	err := row.Scan(
-		&i.SessionID,
-		&i.Kind,
-		&i.Role,
-		&i.MCPGrantKind,
-		&i.ParentSessionID,
-		&i.TopicID,
-		&i.KagentSessionID,
-		&i.KagentRequestID,
-		&i.Model,
-		&i.StandingHash,
-		&i.Turns,
-		&i.QueueHeld,
-		&i.ChildStartFailure,
-		&i.ReportedAt,
-		&i.KagentDeletedAt,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-		&i.KagentAgentNamespace,
-		&i.KagentAgentName,
-		&i.KagentCreateRequestID,
-		&i.KagentCreateAgentNamespace,
-		&i.KagentCreateAgentName,
-		&i.MainPending,
-		&i.MainError,
-		&i.MainRecoverable,
-		&i.CredentialIdentity,
-		&i.MainReleasedAt,
-		&i.GuidanceVersion,
-		&i.GuidanceDeliveryID,
-		&i.ModelOverride,
-		&i.EffortOverride,
-		&i.WebFetch,
-	)
-	return i, err
-}
-
-const lockPublishedCredential = `-- name: LockPublishedCredential :one
-SELECT id FROM credentials WHERE id = $1 AND state = 'published' FOR SHARE
-`
-
-// The caller's MCP credential, locked FOR SHARE and required to be published. A revoke updates the
-// row, so it waits for the write transaction that holds this lock, and a write that starts after
-// the revoke finds no published row.
-func (q *Queries) LockPublishedCredential(ctx context.Context, id string) (string, error) {
-	row := q.db.QueryRow(ctx, lockPublishedCredential, id)
-	var id_2 string
-	err := row.Scan(&id_2)
-	return id_2, err
 }
 
 const lockSessionForCredential = `-- name: LockSessionForCredential :one
@@ -395,7 +330,7 @@ func (q *Queries) RevokeStalePlannedCredentials(ctx context.Context, olderThanSe
 }
 
 const setBindingGrant = `-- name: SetBindingGrant :one
-UPDATE agent_bindings SET mcp_grant_kind = $2, updated_at = now() WHERE session_id = $1 RETURNING session_id, kind, role, mcp_grant_kind, parent_session_id, topic_id, kagent_session_id, kagent_request_id, model, standing_hash, turns, queue_held, child_start_failure, reported_at, kagent_deleted_at, created_at, updated_at, kagent_agent_namespace, kagent_agent_name, kagent_create_request_id, kagent_create_agent_namespace, kagent_create_agent_name, main_pending, main_error, main_recoverable, credential_identity, main_released_at, guidance_version, guidance_delivery_id, model_override, effort_override, web_fetch
+UPDATE agent_bindings SET mcp_grant_kind = $2, updated_at = now() WHERE session_id = $1 RETURNING session_id, kind, role, mcp_grant_kind, parent_session_id, topic_id, kagent_session_id, kagent_request_id, model, standing_hash, turns, queue_held, child_start_failure, reported_at, kagent_deleted_at, created_at, updated_at, kagent_agent_namespace, kagent_agent_name, kagent_create_request_id, kagent_create_agent_namespace, kagent_create_agent_name, main_pending, main_error, main_recoverable, main_released_at, guidance_version, guidance_delivery_id, model_override, effort_override, web_fetch
 `
 
 type SetBindingGrantParams struct {
@@ -432,7 +367,6 @@ func (q *Queries) SetBindingGrant(ctx context.Context, arg SetBindingGrantParams
 		&i.MainPending,
 		&i.MainError,
 		&i.MainRecoverable,
-		&i.CredentialIdentity,
 		&i.MainReleasedAt,
 		&i.GuidanceVersion,
 		&i.GuidanceDeliveryID,

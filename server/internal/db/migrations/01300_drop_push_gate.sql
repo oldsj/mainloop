@@ -2,9 +2,8 @@
 -- The push gate and the git read transport are gone (ROADMAP.md, re-scope onto kagent): agents
 -- clone and push straight to GitHub with the App installation token infra's egress injects, and
 -- the default branch's ruleset guards main. Their tables, triggers and the workspaces' frozen
--- reference columns go with them. Git credentials have no Secret any more: a live one's rows go
--- too, and the per-Session mainloop-git-* Secrets left in kagent are deleted by label
--- (docs/specs/agent-git.md).
+-- reference columns go with them. Git credentials are no longer issued: live ones are revoked
+-- and the cleanup loop deletes their per-Session mainloop-git-* Secrets (docs/specs/agent-git.md).
 DROP TRIGGER IF EXISTS pushgate_writer_fence ON workspace_writer_claims;
 DROP FUNCTION IF EXISTS pushgate_writer_fence();
 DROP TABLE IF EXISTS workspace_push_reservations;
@@ -19,9 +18,10 @@ DROP TABLE IF EXISTS git_branch_policies;
 ALTER TABLE workspaces
     DROP COLUMN IF EXISTS git_read_decided, DROP COLUMN IF EXISTS git_read_credential,
     DROP COLUMN IF EXISTS git_push_decided, DROP COLUMN IF EXISTS git_push_credential;
-DELETE FROM credentials WHERE kind <> 'mcp';
-ALTER TABLE credentials DROP CONSTRAINT IF EXISTS credentials_kind_check;
-ALTER TABLE credentials ADD CONSTRAINT credentials_kind_check CHECK (kind = 'mcp');
+-- Live Git credentials are revoked, so the credential cleanup loop deletes their Secrets.
+UPDATE credentials
+SET state = 'revoked', revoked_at = now(), updated_at = now(), next_attempt_at = now()
+WHERE kind IN ('git_read', 'git_push') AND state IN ('planned', 'published');
 -- Dev-loop targets stop syncing into, and probing, the git container that no longer exists.
 UPDATE devloop_targets SET
     sync_paths = COALESCE((SELECT jsonb_agg(e ORDER BY i) FROM jsonb_array_elements(sync_paths) WITH ORDINALITY AS x (e, i)

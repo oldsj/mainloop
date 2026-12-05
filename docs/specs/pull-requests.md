@@ -244,7 +244,7 @@ project/workspace authority as PR creation. A session other than the main thread
 imported projects: it names the project by `project_id` or by `repository` (`owner/name`,
 case-insensitive, exactly one of the two), and may omit `expected_sha` to take the current head.
 Merge tools are listed only for actors that hold `open_pull_request`. Standalone observed
-sessions and legacy workspaces gain no MCP credential or merge permission. Enrolling a
+sessions and legacy workspaces gain no MCP grant or merge permission. Enrolling a
 workspace does not enable merge tools or production flags.
 
 A merge answer carries no check names or upstream text; `check_status` is the diagnostic read

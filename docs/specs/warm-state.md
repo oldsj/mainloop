@@ -273,8 +273,9 @@ directory by mistake (a `.netrc`, a token baked into a lockfile mirror config). 
 reconciler should reject an archive containing recognizable credential shapes (clone tokens, the
 `ml_`-prefixed Mainloop bearer format in `credentials.md`, common provider key prefixes) before
 publishing it, as a defense against that mistake, the same spirit as Codespaces/Ona's
-pre-publish scrubbing cited in #288 — but the primary control is that credentials are issued
-fresh per binding at restore time and never flow into the archive path at all.
+pre-publish scrubbing cited in #288 — but the primary control is that credentials (Git
+capabilities issued per binding, and the kagent Actor JWT for MCP) are supplied at run time and
+never flow into the archive path at all.
 
 ## Owner visibility and attention
 
@@ -437,16 +438,15 @@ version `c97e3803`.
   files, into `/data` with `cp -a` ran for about 30 min without finishing.
 - **Not measured:** `/data` small-file write throughput, and the restore time of a larger `/data`
   snapshot.
-- [#311](https://github.com/oldsj/mainloop/issues/311), fixed except for the credential: a fork
+- [#311](https://github.com/oldsj/mainloop/issues/311), fixed except for the MCP grant: a fork
   of a workspace now gets its own workspace row (manifest copied from the source), deleting or
   archiving it deletes the forked kagent Session, and `DELETE /checkpoints/{id}` answers 409
   instead of 200 while a fork still pins the checkpoint. See
   [sessions](sessions.md#forked-sessions-issue-311) and
-  [workspaces](workspaces.md#forked-workspaces-issue-311). Its MCP calls are still rejected (401
-  `AUTH_HEADER_REJECTED`, where the source's succeeded): kagent's `ForkSession` carries no
-  credential reference to attach one to, so this is left as an explicit, documented gap rather
-  than a workaround. A kagent-side change (`oldsj/kagent`, branch `mainloop-substrate-0-4`) adds
-  one; a follow-up Mainloop task vendors it and issues per-fork credentials once it lands.
+  [workspaces](workspaces.md#forked-workspaces-issue-311). Its MCP calls are still rejected (401,
+  where the source's succeeded): the fork's binding keeps grant `none`, which is not a valid
+  role/grant pair, so this is left as an explicit, documented gap. Giving forks a grant is a
+  follow-up task.
 - Related, Open: #309. A session whose stuck turn is stopped can't take another turn (its
   workspace preparation stays stale). Any fork or checkpoint run that needs a stopped turn hits
   it.
