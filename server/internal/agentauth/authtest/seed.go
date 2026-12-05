@@ -50,6 +50,9 @@ type Agent struct {
 	Parent string
 	// AgentNamespace and AgentName pin the binding's kagent Agent.
 	AgentNamespace, AgentName string
+	// GitRead issues the binding's git read credential while its session is live, for tests of the
+	// credential lifecycle.
+	GitRead bool
 }
 
 // Seeded is a seeded agent with its bearer.
@@ -58,6 +61,8 @@ type Seeded struct {
 	UserID    string
 	// KagentSessionID is the binding's kagent Session, the one Token's Actor runs.
 	KagentSessionID string
+	// CredentialID is the git read credential issued with Agent.GitRead.
+	CredentialID string
 	// Token is a valid Actor JWT for the binding's kagent Session.
 	Token string
 }
@@ -99,6 +104,15 @@ func (e *Env) Seed(t testing.TB, a Agent) Seeded {
 		}
 	}
 	out := Seeded{SessionID: id, UserID: a.User, KagentSessionID: ksid, Token: ActorToken(ksid)}
+	// The credential is issued while the session is live, as in production; a session that ends
+	// afterwards keeps its row until something revokes it.
+	if a.GitRead {
+		issued, err := e.Creds.Issue(ctx, id, dbstate.CredentialGitRead)
+		if err != nil {
+			t.Fatalf("seed credential: %v", err)
+		}
+		out.CredentialID = issued.CredentialID
+	}
 	if _, err := e.Pool.Exec(ctx, `UPDATE sessions SET status = $2 WHERE id = $1`, id, string(a.Status)); err != nil {
 		t.Fatalf("seed status: %v", err)
 	}

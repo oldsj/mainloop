@@ -317,6 +317,8 @@ type Service struct {
 	// Waker, when set, admits a send to a workspace session (it refuses a workspace being deleted)
 	// and records the use.
 	Waker Waker
+	// MCPOrigin is the MCP Service's in-cluster URL, the origin of a dotfiles refresh's bundle url.
+	MCPOrigin string
 	// Dotfiles pins the agent dotfiles of each native Session before it is created. Nil pins none.
 	Dotfiles DotfilesPinner
 	// Health, when set, stores a finished turn's health observations in the transaction that ends it.
@@ -929,6 +931,7 @@ func NewService(cfg *config.Config, pool *pgxpool.Pool, k Kagent, reg *providers
 		MainProvider:   cfg.Main.Provider,
 		MainCodexAgent: kagent.AgentRef{Namespace: cfg.Kagent.Namespace, Name: cfg.Kagent.MainCodexAgent},
 		Opts:           OptionsFrom(cfg.Sessions),
+		MCPOrigin:      cfg.MCPOrigin(),
 	}
 	for _, o := range opts {
 		o(s)

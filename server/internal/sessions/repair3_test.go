@@ -9,9 +9,7 @@ import (
 	"connectrpc.com/connect"
 	"github.com/google/uuid"
 	"google.golang.org/protobuf/proto"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
-	"github.com/oldsj/mainloop/server/internal/agentauth/authtest"
 	"github.com/oldsj/mainloop/server/internal/db/dbstate"
 	"github.com/oldsj/mainloop/server/internal/kagent"
 	"github.com/oldsj/mainloop/server/internal/sessions"
@@ -179,43 +177,6 @@ func TestAMessageDuringTheResolveSweepKeepsItsSession(t *testing.T) {
 	}(), dbstate.DeliveryCompleted)
 	if e.bindingKsid(sid) != bound {
 		t.Errorf("the third message moved the binding to %s", e.bindingKsid(sid))
-	}
-}
-
-// Waiting for an old credential's cleanup takes many claims. They are not create failures: one 503
-// afterwards is retried, not final.
-func TestWaitingForCredentialCleanupDoesNotUseTheCreateBudget(t *testing.T) {
-	e := newEnv(t)
-	a := e.withCredentials()
-	k := &flaky{Kagent: e.svc.Kagent}
-	e.svc.Kagent = k
-	ctx := context.Background()
-	m, err := e.svc.EnsureMain(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	old, err := a.Creds.Issue(ctx, m.SessionID, dbstate.CredentialMCP)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := a.Creds.Revoke(ctx, m.SessionID); err != nil {
-		t.Fatal(err)
-	}
-	e.run()
-	id := e.send("hello")
-	e.waitFor("many claims", func() bool { return e.delivery(id).Attempts >= 8 })
-	k.down.Store(true)
-	if err := a.Cluster.CoreV1().Secrets(authtest.Namespace).Delete(ctx, old.SecretName, metav1.DeleteOptions{}); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := e.pool.Exec(ctx, `UPDATE credentials SET state='deleted' WHERE id=$1`, old.CredentialID); err != nil {
-		t.Fatal(err)
-	}
-	e.waitFor("one failed create", func() bool { return k.creates.Load() >= 1 })
-	k.down.Store(false)
-	d := e.waitState(id, dbstate.DeliveryCompleted)
-	if d.CreateFailures != 1 {
-		t.Errorf("create_failures = %d, want 1 (claims: %d)", d.CreateFailures, d.Attempts)
 	}
 }
 

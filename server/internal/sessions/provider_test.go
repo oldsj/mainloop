@@ -700,7 +700,7 @@ func TestAMainThatLostCoordinationAuthorityIsReplacedOnceAndItsCredentialRevoked
 	a := e.withCredentials()
 	ctx := context.Background()
 	old := e.mainID()
-	if _, err := a.Creds.Issue(ctx, old, dbstate.CredentialMCP); err != nil {
+	if _, err := a.Creds.Issue(ctx, old, dbstate.CredentialGitRead); err != nil {
 		t.Fatal(err)
 	}
 	// Reuse while the binding has active coordination authority.

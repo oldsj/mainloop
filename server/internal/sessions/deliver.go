@@ -1446,7 +1446,7 @@ func replyText(task *a2a.Task) string {
 
 // noDotfilesOrigin is the bundle origin a create's dotfiles pin is given: none. The bundle download
 // was authorized by the MCP credential, which agents no longer carry (they reach MCP with the kagent
-// Actor JWT), so a pin records the dotfiles chosen and sends kagent no url.
+// Actor JWT), so a create's pin records the dotfiles chosen and the create sends kagent no url.
 const noDotfilesOrigin = ""
 
 // createRejectedBeforeReservation reports a create that kagent refused before it reserved the

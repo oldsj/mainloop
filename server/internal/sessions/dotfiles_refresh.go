@@ -175,7 +175,7 @@ func (s *Service) continueRefresh(ctx context.Context, r dbq.SessionDotfilesRefr
 	if r.State != dbstate.DotfilesRefreshPending {
 		return s.refreshResult(ctx, r)
 	}
-	pin, err := s.Dotfiles.Pin(ctx, r.SessionID, refreshPinPrefix+r.ID, noDotfilesOrigin)
+	pin, err := s.Dotfiles.Pin(ctx, r.SessionID, refreshPinPrefix+r.ID, s.MCPOrigin)
 	if err != nil {
 		return DotfilesRefresh{}, err
 	}

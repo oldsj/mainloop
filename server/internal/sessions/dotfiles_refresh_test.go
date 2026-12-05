@@ -22,6 +22,9 @@ import (
 )
 
 // Fictional: the source's next commit and its export.
+// mcpOrigin is the origin of a refresh's bundle url.
+const mcpOrigin = "http://mainloop-mcp.test.svc.cluster.local"
+
 var (
 	nextBundle = []byte("fictional dotfiles bundle, next commit")
 	nextCommit = strings.Repeat("e", 40)
@@ -33,6 +36,7 @@ func refreshEnv(t *testing.T, ready bool) (*env, *dotfilestest.Pinner, string, s
 	t.Helper()
 	e := newEnv(t)
 	e.withCredentials()
+	e.svc.MCPOrigin = mcpOrigin
 	pins := &dotfilestest.Pinner{Pool: e.pool, Ready: ready}
 	e.svc.Dotfiles = pins
 	e.run()

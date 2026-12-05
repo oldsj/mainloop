@@ -145,9 +145,9 @@ func TestAForkRecordsItsSourcePin(t *testing.T) {
 	}
 }
 
-// The main thread's create carries its MCP credential, so it sends the pinned bundle at its url on
-// the credential's origin, and the pin records that url.
-func TestTheMainThreadIsCreatedWithItsDotfiles(t *testing.T) {
+// The main thread's create carries no MCP credential to authorize the bundle download, so even a
+// ready pin sends no dotfiles url, and the pin records none.
+func TestTheMainThreadIsCreatedWithoutADotfilesURL(t *testing.T) {
 	e := newEnv(t)
 	e.withCredentials()
 	pins := &dotfilestest.Pinner{Pool: e.pool, Ready: true}
@@ -156,17 +156,17 @@ func TestTheMainThreadIsCreatedWithItsDotfiles(t *testing.T) {
 	e.waitState(e.send("hello"), dbstate.DeliveryCompleted)
 
 	reqs := e.srv.CreateRequests()
-	if len(reqs) != 1 || len(reqs[0].GetCredentials()) != 1 {
+	if len(reqs) != 1 || len(reqs[0].GetCredentials()) != 0 {
 		t.Fatalf("create requests = %v", reqs)
 	}
-	if got := reqs[0].GetDotfiles(); !proto.Equal(got, wantDotfiles(mcpOrigin)) {
-		t.Fatalf("dotfiles = %v, want %v", got, wantDotfiles(mcpOrigin))
+	if got := reqs[0].GetDotfiles(); got != nil {
+		t.Fatalf("dotfiles = %v, want none", got)
 	}
-	if calls := pins.Calls(); len(calls) == 0 || calls[0].MCPOrigin != mcpOrigin {
+	if calls := pins.Calls(); len(calls) == 0 || calls[0].MCPOrigin != "" {
 		t.Fatalf("pins = %+v", calls)
 	}
 	sent, err := dotfiles.Sent(context.Background(), dbq.New(e.pool), reqs[0].GetRequestId())
-	if err != nil || !proto.Equal(sent, reqs[0].GetDotfiles()) {
+	if err != nil || sent != nil {
 		t.Fatalf("recorded = %v, %v", sent, err)
 	}
 }
@@ -176,7 +176,6 @@ func TestACreateReplaySendsTheSameDotfiles(t *testing.T) {
 	e, k := newFlakyEnv(t)
 	e.withCredentials()
 	e.svc.Dotfiles = &dotfilestest.Pinner{Pool: e.pool, Ready: true}
-	// A session that reaches MCP, so its create carries a credential to fetch the bundle with.
 	_, req := e.failedCreateThenCancelAndArchive(k, func(id string) {
 		if _, err := dbq.New(e.pool).SetBindingGrant(context.Background(), dbq.SetBindingGrantParams{SessionID: id, MCPGrantKind: dbstate.GrantWorkspace}); err != nil {
 			t.Fatal(err)
@@ -184,7 +183,7 @@ func TestACreateReplaySendsTheSameDotfiles(t *testing.T) {
 	})
 	k.down.Store(false)
 	first := k.last.Load()
-	if !proto.Equal(first.GetDotfiles(), wantDotfiles(mcpOrigin)) || first.GetRequestId() != req {
+	if first.GetDotfiles() != nil || first.GetRequestId() != req {
 		t.Fatalf("the create sent %v for request %s", first.GetDotfiles(), first.GetRequestId())
 	}
 	// The create reached kagent and only the reply was lost.
@@ -212,8 +211,8 @@ func TestACreateReplaySendsTheSameDotfiles(t *testing.T) {
 }
 
 // A provider switch makes a new native Session for the main thread under a new request: it is
-// pinned anew and sends its dotfiles with its own credential.
-func TestAProviderSwitchSendsTheNewSessionsDotfiles(t *testing.T) {
+// pinned anew, and like every create sends no dotfiles url.
+func TestAProviderSwitchPinsTheNewSessionsDotfiles(t *testing.T) {
 	e := providerEnv(t)
 	e.withCredentials()
 	pins := &dotfilestest.Pinner{Pool: e.pool, Ready: true}
@@ -231,7 +230,7 @@ func TestAProviderSwitchSendsTheNewSessionsDotfiles(t *testing.T) {
 		t.Fatalf("Codex create = %v", last)
 	}
 	for _, r := range reqs {
-		if !proto.Equal(r.GetDotfiles(), wantDotfiles(mcpOrigin)) {
+		if r.GetDotfiles() != nil {
 			t.Fatalf("create %s sent %v", r.GetRequestId(), r.GetDotfiles())
 		}
 	}
