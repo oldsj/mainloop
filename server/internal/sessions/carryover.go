@@ -13,6 +13,7 @@ import (
 	"github.com/oldsj/mainloop/server/internal/agentcontext"
 	"github.com/oldsj/mainloop/server/internal/db/dbq"
 	"github.com/oldsj/mainloop/server/internal/db/dbstate"
+	"github.com/oldsj/mainloop/server/internal/ownerinstructions"
 	"github.com/oldsj/mainloop/server/internal/ownermemory"
 )
 
@@ -82,9 +83,13 @@ func (t *turn) frozenText(ctx context.Context, q *dbq.Queries) (text *string, gi
 	return &rendered, &givenContext{standingHash: ptrStr(standingHash(t.c.ID, rendered)), ownerMemorySeq: &seq}, nil
 }
 
-// ownerSection is the owner's active memory now, as the section the main session's context block
-// carries after the guidance, and the sequence it is at.
+// ownerSection is the owner's current instructions and active memory, as the sections the main
+// session's context block carries after the guidance, and the owner memory sequence it is at.
 func (t *turn) ownerSection(ctx context.Context, q *dbq.Queries) (string, int64, error) {
+	in, err := ownerinstructions.Current(ctx, q, t.d.UserID)
+	if err != nil {
+		return "", 0, err
+	}
 	seq, err := ownermemory.Seq(ctx, q, t.d.UserID)
 	if err != nil {
 		return "", 0, err
@@ -93,7 +98,11 @@ func (t *turn) ownerSection(ctx context.Context, q *dbq.Queries) (string, int64,
 	if err != nil {
 		return "", 0, err
 	}
-	return ownermemory.Section(lines), seq, nil
+	instructions, memory := ownerinstructions.Section(in), ownermemory.Section(lines)
+	if instructions != "" && memory != "" {
+		instructions += "\n"
+	}
+	return instructions + memory, seq, nil
 }
 
 // givenContext is what a delivery that froze context text records on the binding. A nil
@@ -113,7 +122,7 @@ func standingHash(deliveryID, text string) string {
 }
 
 // withContext renders the message with the preamble in front of it: mainContext, then the owner's
-// memory section when there is one, then the earlier conversation when there is any to carry.
+// instructions and memory sections when there are any, then the earlier conversation when there is any to carry.
 func (t *turn) withContext(owner, earlier string) string {
 	if owner != "" {
 		owner = "\n" + owner

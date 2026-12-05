@@ -153,7 +153,7 @@ doubling backoff (15, 30, 60 seconds) leaves the finished Session unclaimed for 
   `DEADLINE_EXCEEDED`), the reply was lost or did not match the request, or kagent answered
   `UNAVAILABLE`, `ABORTED` or `INTERNAL`. kagent may have made the Session or still be making it.
 - **Reconciling an unknown outcome.** The operation stays `retrying` and its row keeps the
-  workspace's stored request id, checkout, Agent, environment, credential references and dotfiles.
+  workspace's stored request id, checkout, Agent, environment and credential references.
   The next look sends that same `CreateSession`, byte for byte the same contract. kagent dedupes on
   the request id, so the replay is the check of remote state: it returns the Session an earlier call
   made, finishes one still pending, or makes the only one. Mainloop never sends a new request id or a

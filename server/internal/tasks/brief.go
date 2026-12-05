@@ -11,13 +11,14 @@ import (
 	"github.com/oldsj/mainloop/server/internal/agentcontext"
 	"github.com/oldsj/mainloop/server/internal/db/dbq"
 	"github.com/oldsj/mainloop/server/internal/db/dbstate"
+	"github.com/oldsj/mainloop/server/internal/ownerinstructions"
 	"github.com/oldsj/mainloop/server/internal/ownermemory"
 	"github.com/oldsj/mainloop/server/internal/projectcontext"
 )
 
 // DelegatedBrief is the first message a task's agent receives: the role and tool guidance, then
-// the brief as the delegator wrote it, then the owner's memory section (owner, "" when there is
-// none), then the project's instructions and memory sections (project, "" when it has none), then
+// the brief as the delegator wrote it, then the owner's instructions and memory sections (owner, ""
+// when there are none), then the project's instructions and memory sections (project, "" when it has none), then
 // the shared guidance for working in Mainloop. It reads from owner-wide to project-specific, so
 // the more specific section comes later. The stored brief is not changed; this is only what
 // reaches the agent.
@@ -84,12 +85,17 @@ const StandingGuidance = "## Standing supervisor\n" +
 	"- A worker's report that holds a plan or asks for dispatch is yours to act on: `delegate` it. Leave `model` and `effort` unset unless the work needs otherwise, so the owner's session defaults apply (planning and workers differ).\n" +
 	"- Project work reaches you as messages. Do not bounce a plan back to main or the owner; ask the owner only for a decision.\n"
 
-// attemptBrief renders the brief an attempt's agent receives. Every task carries the owner's active
-// memory as of the owner memory sequence pinned on the attempt by its first render; a task with a
+// attemptBrief renders the brief an attempt's agent receives. Every task carries the owner's
+// instructions as of the version pinned on the attempt by its first render, and the owner's active
+// memory as of the owner memory sequence pinned the same way; a task with a
 // project also carries the project's instructions and active memory as of the version and memory
 // sequence pinned the same way, so a resend of the brief carries the same text. A retry's or
 // reassign's attempt also gets a continuation note after the brief; see [continuation].
 func attemptBrief(ctx context.Context, q *dbq.Queries, a dbq.TaskAttempt, t dbq.Task) (string, error) {
+	instructions, err := ownerinstructions.ForAttempt(ctx, q, a.ID, t.OwnerID)
+	if err != nil {
+		return "", err
+	}
 	lines, err := ownermemory.ForAttempt(ctx, q, a.ID, t.OwnerID)
 	if err != nil {
 		return "", err
@@ -126,7 +132,16 @@ func attemptBrief(ctx context.Context, q *dbq.Queries, a dbq.TaskAttempt, t dbq.
 	} else if note != "" {
 		brief += "\n\n" + note
 	}
-	return DelegatedBrief(a.Role, t.Mode, brief, ownermemory.Section(lines), project), nil
+	return DelegatedBrief(a.Role, t.Mode, brief, ownerSections(ownerinstructions.Section(instructions), ownermemory.Section(lines)), project), nil
+}
+
+// ownerSections joins the owner's instructions and memory sections, either of which may be "",
+// instructions first: the more specific memory comes later and wins.
+func ownerSections(instructions, memory string) string {
+	if instructions != "" && memory != "" {
+		return instructions + "\n" + memory
+	}
+	return instructions + memory
 }
 
 // CheckoutLine is the brief's instruction that makes the agent set up its own checkout: kagent's

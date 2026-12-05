@@ -14,7 +14,7 @@ const activateOwnerMemoryEntry = `-- name: ActivateOwnerMemoryEntry :one
 UPDATE owner_memory_entries
 SET state = 'active', last_confirmed_at = $1::timestamptz, lapsed_at = NULL, decided_at = $1::timestamptz
 WHERE id = $2 AND state IN ('proposed', 'lapsed')
-RETURNING id, user_id, text, state, author, source_session_id, source_task_id, source_attempt_id, source_delivery_id, replaces_id, last_confirmed_at, lapsed_at, in_dotfiles_commit, moved_to_project_id, moved_to_entry_id, created_at, decided_at
+RETURNING id, user_id, text, state, author, source_session_id, source_task_id, source_attempt_id, source_delivery_id, replaces_id, last_confirmed_at, lapsed_at, moved_to_project_id, moved_to_entry_id, created_at, decided_at
 `
 
 type ActivateOwnerMemoryEntryParams struct {
@@ -39,7 +39,6 @@ func (q *Queries) ActivateOwnerMemoryEntry(ctx context.Context, arg ActivateOwne
 		&i.ReplacesID,
 		&i.LastConfirmedAt,
 		&i.LapsedAt,
-		&i.InDotfilesCommit,
 		&i.MovedToProjectID,
 		&i.MovedToEntryID,
 		&i.CreatedAt,
@@ -63,7 +62,7 @@ func (q *Queries) ActiveOwnerMemoryBytes(ctx context.Context, userID string) (in
 const closeOwnerMemoryProposal = `-- name: CloseOwnerMemoryProposal :one
 UPDATE owner_memory_entries SET state = $1, decided_at = now()
 WHERE id = $2 AND state = 'proposed'
-RETURNING id, user_id, text, state, author, source_session_id, source_task_id, source_attempt_id, source_delivery_id, replaces_id, last_confirmed_at, lapsed_at, in_dotfiles_commit, moved_to_project_id, moved_to_entry_id, created_at, decided_at
+RETURNING id, user_id, text, state, author, source_session_id, source_task_id, source_attempt_id, source_delivery_id, replaces_id, last_confirmed_at, lapsed_at, moved_to_project_id, moved_to_entry_id, created_at, decided_at
 `
 
 type CloseOwnerMemoryProposalParams struct {
@@ -88,7 +87,6 @@ func (q *Queries) CloseOwnerMemoryProposal(ctx context.Context, arg CloseOwnerMe
 		&i.ReplacesID,
 		&i.LastConfirmedAt,
 		&i.LapsedAt,
-		&i.InDotfilesCommit,
 		&i.MovedToProjectID,
 		&i.MovedToEntryID,
 		&i.CreatedAt,
@@ -100,7 +98,7 @@ func (q *Queries) CloseOwnerMemoryProposal(ctx context.Context, arg CloseOwnerMe
 const confirmOwnerMemoryEntry = `-- name: ConfirmOwnerMemoryEntry :one
 UPDATE owner_memory_entries SET last_confirmed_at = $1::timestamptz
 WHERE id = $2 AND state = 'active'
-RETURNING id, user_id, text, state, author, source_session_id, source_task_id, source_attempt_id, source_delivery_id, replaces_id, last_confirmed_at, lapsed_at, in_dotfiles_commit, moved_to_project_id, moved_to_entry_id, created_at, decided_at
+RETURNING id, user_id, text, state, author, source_session_id, source_task_id, source_attempt_id, source_delivery_id, replaces_id, last_confirmed_at, lapsed_at, moved_to_project_id, moved_to_entry_id, created_at, decided_at
 `
 
 type ConfirmOwnerMemoryEntryParams struct {
@@ -124,7 +122,6 @@ func (q *Queries) ConfirmOwnerMemoryEntry(ctx context.Context, arg ConfirmOwnerM
 		&i.ReplacesID,
 		&i.LastConfirmedAt,
 		&i.LapsedAt,
-		&i.InDotfilesCommit,
 		&i.MovedToProjectID,
 		&i.MovedToEntryID,
 		&i.CreatedAt,
@@ -150,7 +147,7 @@ SET state = $1, decided_at = $2::timestamptz,
     lapsed_at = CASE WHEN $1::text = 'lapsed' THEN $2::timestamptz ELSE lapsed_at END,
     moved_to_project_id = $3, moved_to_entry_id = $4
 WHERE id = $5 AND state IN ('active', 'lapsed')
-RETURNING id, user_id, text, state, author, source_session_id, source_task_id, source_attempt_id, source_delivery_id, replaces_id, last_confirmed_at, lapsed_at, in_dotfiles_commit, moved_to_project_id, moved_to_entry_id, created_at, decided_at
+RETURNING id, user_id, text, state, author, source_session_id, source_task_id, source_attempt_id, source_delivery_id, replaces_id, last_confirmed_at, lapsed_at, moved_to_project_id, moved_to_entry_id, created_at, decided_at
 `
 
 type EndOwnerMemoryEntryParams struct {
@@ -184,7 +181,6 @@ func (q *Queries) EndOwnerMemoryEntry(ctx context.Context, arg EndOwnerMemoryEnt
 		&i.ReplacesID,
 		&i.LastConfirmedAt,
 		&i.LapsedAt,
-		&i.InDotfilesCommit,
 		&i.MovedToProjectID,
 		&i.MovedToEntryID,
 		&i.CreatedAt,
@@ -222,7 +218,7 @@ func (q *Queries) EnsureOwnerMemorySettings(ctx context.Context, userID string) 
 }
 
 const findOpenOwnerMemoryByText = `-- name: FindOpenOwnerMemoryByText :one
-SELECT id, user_id, text, state, author, source_session_id, source_task_id, source_attempt_id, source_delivery_id, replaces_id, last_confirmed_at, lapsed_at, in_dotfiles_commit, moved_to_project_id, moved_to_entry_id, created_at, decided_at FROM owner_memory_entries
+SELECT id, user_id, text, state, author, source_session_id, source_task_id, source_attempt_id, source_delivery_id, replaces_id, last_confirmed_at, lapsed_at, moved_to_project_id, moved_to_entry_id, created_at, decided_at FROM owner_memory_entries
 WHERE user_id = $1 AND text = $2 AND state IN ('active', 'lapsed', 'proposed')
 ORDER BY created_at, id
 LIMIT 1
@@ -250,7 +246,6 @@ func (q *Queries) FindOpenOwnerMemoryByText(ctx context.Context, arg FindOpenOwn
 		&i.ReplacesID,
 		&i.LastConfirmedAt,
 		&i.LapsedAt,
-		&i.InDotfilesCommit,
 		&i.MovedToProjectID,
 		&i.MovedToEntryID,
 		&i.CreatedAt,
@@ -260,7 +255,7 @@ func (q *Queries) FindOpenOwnerMemoryByText(ctx context.Context, arg FindOpenOwn
 }
 
 const getOwnerMemoryEntry = `-- name: GetOwnerMemoryEntry :one
-SELECT id, user_id, text, state, author, source_session_id, source_task_id, source_attempt_id, source_delivery_id, replaces_id, last_confirmed_at, lapsed_at, in_dotfiles_commit, moved_to_project_id, moved_to_entry_id, created_at, decided_at FROM owner_memory_entries WHERE id = $1 AND user_id = $2
+SELECT id, user_id, text, state, author, source_session_id, source_task_id, source_attempt_id, source_delivery_id, replaces_id, last_confirmed_at, lapsed_at, moved_to_project_id, moved_to_entry_id, created_at, decided_at FROM owner_memory_entries WHERE id = $1 AND user_id = $2
 `
 
 type GetOwnerMemoryEntryParams struct {
@@ -284,7 +279,6 @@ func (q *Queries) GetOwnerMemoryEntry(ctx context.Context, arg GetOwnerMemoryEnt
 		&i.ReplacesID,
 		&i.LastConfirmedAt,
 		&i.LapsedAt,
-		&i.InDotfilesCommit,
 		&i.MovedToProjectID,
 		&i.MovedToEntryID,
 		&i.CreatedAt,
@@ -320,7 +314,7 @@ INSERT INTO owner_memory_entries (
     $6, $7, $8,
     $9, $10, $11,
     $11
-) RETURNING id, user_id, text, state, author, source_session_id, source_task_id, source_attempt_id, source_delivery_id, replaces_id, last_confirmed_at, lapsed_at, in_dotfiles_commit, moved_to_project_id, moved_to_entry_id, created_at, decided_at
+) RETURNING id, user_id, text, state, author, source_session_id, source_task_id, source_attempt_id, source_delivery_id, replaces_id, last_confirmed_at, lapsed_at, moved_to_project_id, moved_to_entry_id, created_at, decided_at
 `
 
 type InsertOwnerMemoryEntryParams struct {
@@ -365,7 +359,6 @@ func (q *Queries) InsertOwnerMemoryEntry(ctx context.Context, arg InsertOwnerMem
 		&i.ReplacesID,
 		&i.LastConfirmedAt,
 		&i.LapsedAt,
-		&i.InDotfilesCommit,
 		&i.MovedToProjectID,
 		&i.MovedToEntryID,
 		&i.CreatedAt,
@@ -375,7 +368,7 @@ func (q *Queries) InsertOwnerMemoryEntry(ctx context.Context, arg InsertOwnerMem
 }
 
 const listLapsingOwnerMemory = `-- name: ListLapsingOwnerMemory :many
-SELECT e.id, e.user_id, e.text, e.state, e.author, e.source_session_id, e.source_task_id, e.source_attempt_id, e.source_delivery_id, e.replaces_id, e.last_confirmed_at, e.lapsed_at, e.in_dotfiles_commit, e.moved_to_project_id, e.moved_to_entry_id, e.created_at, e.decided_at FROM owner_memory_entries e
+SELECT e.id, e.user_id, e.text, e.state, e.author, e.source_session_id, e.source_task_id, e.source_attempt_id, e.source_delivery_id, e.replaces_id, e.last_confirmed_at, e.lapsed_at, e.moved_to_project_id, e.moved_to_entry_id, e.created_at, e.decided_at FROM owner_memory_entries e
 LEFT JOIN owner_memory_settings s ON s.user_id = e.user_id
 WHERE e.user_id = $1 AND e.state = 'active'
   AND e.last_confirmed_at + make_interval(days => coalesce(s.review_after_days, 14) + $2::integer) <= $3::timestamptz
@@ -411,7 +404,6 @@ func (q *Queries) ListLapsingOwnerMemory(ctx context.Context, arg ListLapsingOwn
 			&i.ReplacesID,
 			&i.LastConfirmedAt,
 			&i.LapsedAt,
-			&i.InDotfilesCommit,
 			&i.MovedToProjectID,
 			&i.MovedToEntryID,
 			&i.CreatedAt,
@@ -428,7 +420,7 @@ func (q *Queries) ListLapsingOwnerMemory(ctx context.Context, arg ListLapsingOwn
 }
 
 const listOpenOwnerMemory = `-- name: ListOpenOwnerMemory :many
-SELECT id, user_id, text, state, author, source_session_id, source_task_id, source_attempt_id, source_delivery_id, replaces_id, last_confirmed_at, lapsed_at, in_dotfiles_commit, moved_to_project_id, moved_to_entry_id, created_at, decided_at FROM owner_memory_entries
+SELECT id, user_id, text, state, author, source_session_id, source_task_id, source_attempt_id, source_delivery_id, replaces_id, last_confirmed_at, lapsed_at, moved_to_project_id, moved_to_entry_id, created_at, decided_at FROM owner_memory_entries
 WHERE user_id = $1 AND state IN ('active', 'lapsed', 'proposed')
 ORDER BY CASE state WHEN 'active' THEN 0 WHEN 'lapsed' THEN 1 ELSE 2 END, created_at, id
 `
@@ -456,7 +448,6 @@ func (q *Queries) ListOpenOwnerMemory(ctx context.Context, userID string) ([]Own
 			&i.ReplacesID,
 			&i.LastConfirmedAt,
 			&i.LapsedAt,
-			&i.InDotfilesCommit,
 			&i.MovedToProjectID,
 			&i.MovedToEntryID,
 			&i.CreatedAt,
@@ -513,48 +504,6 @@ func (q *Queries) ListOwnerMemoryAt(ctx context.Context, arg ListOwnerMemoryAtPa
 	return items, nil
 }
 
-const listOwnerMemoryForDotfiles = `-- name: ListOwnerMemoryForDotfiles :many
-SELECT id, user_id, text, state, author, source_session_id, source_task_id, source_attempt_id, source_delivery_id, replaces_id, last_confirmed_at, lapsed_at, in_dotfiles_commit, moved_to_project_id, moved_to_entry_id, created_at, decided_at FROM owner_memory_entries WHERE user_id = $1 AND state IN ('active', 'lapsed') ORDER BY created_at, id
-`
-
-func (q *Queries) ListOwnerMemoryForDotfiles(ctx context.Context, userID string) ([]OwnerMemoryEntry, error) {
-	rows, err := q.db.Query(ctx, listOwnerMemoryForDotfiles, userID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []OwnerMemoryEntry{}
-	for rows.Next() {
-		var i OwnerMemoryEntry
-		if err := rows.Scan(
-			&i.ID,
-			&i.UserID,
-			&i.Text,
-			&i.State,
-			&i.Author,
-			&i.SourceSessionID,
-			&i.SourceTaskID,
-			&i.SourceAttemptID,
-			&i.SourceDeliveryID,
-			&i.ReplacesID,
-			&i.LastConfirmedAt,
-			&i.LapsedAt,
-			&i.InDotfilesCommit,
-			&i.MovedToProjectID,
-			&i.MovedToEntryID,
-			&i.CreatedAt,
-			&i.DecidedAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const lockOwnerMemory = `-- name: LockOwnerMemory :one
 SELECT user_id, review_after_days, seq, updated_at FROM owner_memory_settings WHERE user_id = $1 FOR UPDATE
 `
@@ -585,10 +534,9 @@ SELECT 'attn_owner_memory_' || n.user_id, n.user_id, 'review', 'owner_memory', n
 FROM (
     SELECT $1::text AS user_id,
            count(*) FILTER (WHERE e.state = 'proposed')::int AS proposed,
-           count(*) FILTER (WHERE e.state = 'lapsed' OR (e.state = 'active' AND (
-               e.in_dotfiles_commit IS NOT NULL
-               OR e.last_confirmed_at + make_interval(days => coalesce(s.review_after_days, 14)) <= $2::timestamptz
-           )))::int AS review
+           count(*) FILTER (WHERE e.state = 'lapsed' OR (e.state = 'active'
+               AND e.last_confirmed_at + make_interval(days => coalesce(s.review_after_days, 14)) <= $2::timestamptz
+           ))::int AS review
     FROM owner_memory_entries e
     LEFT JOIN owner_memory_settings s ON s.user_id = e.user_id
     WHERE e.user_id = $1::text AND e.state IN ('proposed', 'active', 'lapsed')
@@ -606,8 +554,8 @@ type OpenOwnerMemoryAttentionParams struct {
 	Now    time.Time
 }
 
-// One 'review' item per owner while any owner memory proposal waits, or any entry is due, lapsed
-// or already in the dotfiles. Its line counts both; a changed count rewrites it.
+// One 'review' item per owner while any owner memory proposal waits, or any entry is due or
+// lapsed. Its line counts both; a changed count rewrites it.
 func (q *Queries) OpenOwnerMemoryAttention(ctx context.Context, arg OpenOwnerMemoryAttentionParams) ([]string, error) {
 	rows, err := q.db.Query(ctx, openOwnerMemoryAttention, arg.UserID, arg.Now)
 	if err != nil {
@@ -693,9 +641,8 @@ WHERE a.owner_id = $1::text AND a.source_kind = 'owner_memory' AND a.state = 'op
       SELECT 1 FROM owner_memory_entries e
       LEFT JOIN owner_memory_settings s ON s.user_id = e.user_id
       WHERE e.user_id = a.owner_id AND (
-          e.state = 'proposed' OR e.state = 'lapsed' OR (e.state = 'active' AND (
-              e.in_dotfiles_commit IS NOT NULL
-              OR e.last_confirmed_at + make_interval(days => coalesce(s.review_after_days, 14)) <= $2::timestamptz))))
+          e.state = 'proposed' OR e.state = 'lapsed' OR (e.state = 'active'
+              AND e.last_confirmed_at + make_interval(days => coalesce(s.review_after_days, 14)) <= $2::timestamptz)))
 RETURNING a.id
 `
 
@@ -723,21 +670,6 @@ func (q *Queries) ResolveOwnerMemoryAttention(ctx context.Context, arg ResolveOw
 		return nil, err
 	}
 	return items, nil
-}
-
-const setOwnerMemoryInDotfiles = `-- name: SetOwnerMemoryInDotfiles :exec
-UPDATE owner_memory_entries SET in_dotfiles_commit = $1
-WHERE id = $2 AND in_dotfiles_commit IS DISTINCT FROM $1
-`
-
-type SetOwnerMemoryInDotfilesParams struct {
-	Commit *string
-	ID     string
-}
-
-func (q *Queries) SetOwnerMemoryInDotfiles(ctx context.Context, arg SetOwnerMemoryInDotfilesParams) error {
-	_, err := q.db.Exec(ctx, setOwnerMemoryInDotfiles, arg.Commit, arg.ID)
-	return err
 }
 
 const setOwnerMemoryReviewDays = `-- name: SetOwnerMemoryReviewDays :one

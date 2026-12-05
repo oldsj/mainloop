@@ -301,25 +301,12 @@ func TestMovingAnEntry(t *testing.T) {
 		t.Fatalf("project memory = %+v, %v", pm, err)
 	}
 	if _, err := svc.Decide(ctx, e.ID, ownermemory.DecisionMoved, ""); !errors.Is(err, ownermemory.ErrEntryState) {
-		t.Fatalf("a moved-to-project entry marked moved to dotfiles: %v", err)
+		t.Fatalf("a moved-to-project entry marked moved to the owner instructions: %v", err)
 	}
 
 	d := mustRemember(t, svc, mainSession, "Answer in short sentences.", "")
-	if err := ownermemory.CheckDotfiles(ctx, pool, owner, "abc123", []byte("# Me\n\n- answer in short\n  sentences.\n")); err != nil {
-		t.Fatal(err)
-	}
-	m, _ := svc.Memory(ctx)
-	if len(m.Entries) != 1 || m.Entries[0].InDotfilesCommit == nil || *m.Entries[0].InDotfilesCommit != "abc123" {
-		t.Fatalf("dotfiles flag = %+v", m.Entries)
-	}
-	if err := ownermemory.CheckDotfiles(ctx, pool, owner, "def456", []byte("# Me\n")); err != nil {
-		t.Fatal(err)
-	}
-	if m, _ := svc.Memory(ctx); m.Entries[0].InDotfilesCommit != nil {
-		t.Fatalf("flag kept after the line left: %+v", m.Entries)
-	}
 	if got, err := svc.Decide(ctx, d.ID, ownermemory.DecisionMoved, ""); err != nil || got.State != ownermemory.StateMoved || got.MovedToProjectID != nil {
-		t.Fatalf("moved to dotfiles = %+v, %v", got, err)
+		t.Fatalf("moved to the owner instructions = %+v, %v", got, err)
 	}
 	if m, _ := svc.Memory(ctx); len(m.Entries) != 0 {
 		t.Fatalf("open after moves = %+v", m.Entries)

@@ -10,7 +10,6 @@ import (
 	"github.com/oldsj/mainloop/server/internal/api"
 	"github.com/oldsj/mainloop/server/internal/db/dbq"
 	"github.com/oldsj/mainloop/server/internal/db/dbstate"
-	"github.com/oldsj/mainloop/server/internal/dotfiles"
 	"github.com/oldsj/mainloop/server/internal/onboarding"
 	"github.com/oldsj/mainloop/server/internal/ownermemory"
 	"github.com/oldsj/mainloop/server/internal/projectcontext"
@@ -93,8 +92,6 @@ func TestStateConstantsMatchChecks(t *testing.T) {
 		{"push_notifications", "kind", strs(string(dbstate.PushAttention), string(dbstate.PushTask))},
 		{"session_defaults", "role", strs(string(dbstate.DefaultRoleMain), string(dbstate.DefaultRoleSupervisor), string(dbstate.DefaultRoleWorker))},
 		{"session_restarts", "state", strs(string(dbstate.RestartRequested), string(dbstate.RestartDone))},
-		{"session_dotfiles_refreshes", "state", strs(
-			string(dbstate.DotfilesRefreshPending), string(dbstate.DotfilesRefreshApplied), string(dbstate.DotfilesRefreshFailed))},
 		{"deliveries", "activity_kind", strs(
 			string(dbstate.ActivityEvent), string(dbstate.ActivityTool), string(dbstate.ActivityParked))},
 		{"tasks", "mode", strs(string(dbstate.TaskModeCode), string(dbstate.TaskModeCoordination))},
@@ -231,9 +228,6 @@ func TestStateConstantsMatchChecks(t *testing.T) {
 		{"session_messages", "role", strs(string(api.MessageRoleUser), string(api.MessageRoleAssistant))},
 		{"deliveries", "source", strs(string(api.MessageSourceUser), string(api.MessageSourceMainloop))},
 		{"delivery_steers", "source", strs(string(api.MessageSourceUser), string(api.MessageSourceMainloop))},
-		{"dotfiles_exports", "status", strs(dotfiles.StatusReady, dotfiles.StatusRefused)},
-		{"session_dotfiles", "status", strs(
-			dotfiles.StatusReady, dotfiles.StatusNone, dotfiles.StatusUnavailable, dotfiles.StatusRefused)},
 		{"transcript_sessions", "state", strs(
 			string(transcripts.StateActive), string(transcripts.StateComplete), string(transcripts.StateUnavailable))},
 		{"transcript_entries", "kind", strs(

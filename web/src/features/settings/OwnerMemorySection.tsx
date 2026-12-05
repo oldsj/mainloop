@@ -2,8 +2,6 @@ import { Link, useLocation } from '@tanstack/react-router';
 import { useEffect, useId, useRef, useState } from 'react';
 import { ErrorRecovery } from '@/components/shared/error-recovery';
 import { Button } from '@/components/ui/button';
-import { dotfilesSourceSchema, type DotfilesSource } from '@/features/dotfiles/model';
-import { useOwnerDotfiles } from '@/features/dotfiles/queries';
 import { failureText, keepValid, projectRowSchema } from '@/features/projects/model';
 import { useProjects } from '@/features/projects/queries';
 import { relativeTime } from '@/features/sessions/model';
@@ -16,7 +14,6 @@ import {
   ownerMemoryLists,
   ownerMemoryOrigin,
   ownerMemorySchema,
-  shortCommit,
   type OwnerMemoryDecision,
   type OwnerMemoryEntry
 } from './ownerMemory';
@@ -287,11 +284,11 @@ interface EntryCardProps {
   pending: boolean;
   actions: { decision: OwnerMemoryDecision; label: string; variant: 'default' | 'outline' }[];
   onDecide: Decide;
-  /** Offers Move to project and Move to dotfiles. */
+  /** Offers Move to project and Move to instructions. */
   moves?: boolean;
 }
 
-type Panel = 'project' | 'dotfiles' | null;
+type Panel = 'project' | 'instructions' | null;
 
 function EntryCard({
   entry,
@@ -322,12 +319,6 @@ function EntryCard({
       </p>
       {entry.state === 'lapsed' && entry.lapsed_at ? (
         <p className="text-caption font-medium">Not loaded since {dateOnly(entry.lapsed_at)}</p>
-      ) : null}
-      {entry.in_dotfiles_commit ? (
-        <p className="text-caption font-medium" data-testid="owner-memory-in-dotfiles">
-          Already in your dotfiles at <code>{shortCommit(entry.in_dotfiles_commit)}</code>; forget
-          it here?
-        </p>
       ) : null}
       <div className="gap-sm pt-xs flex flex-wrap">
         {actions.map((action) => (
@@ -361,11 +352,11 @@ function EntryCard({
               size="sm"
               variant="outline"
               disabled={busy}
-              aria-expanded={panel === 'dotfiles'}
-              aria-label={`Move to dotfiles: ${entry.text}`}
-              onClick={() => toggle('dotfiles')}
+              aria-expanded={panel === 'instructions'}
+              aria-label={`Move to instructions: ${entry.text}`}
+              onClick={() => toggle('instructions')}
             >
-              Move to dotfiles
+              Move to instructions
             </Button>
           </>
         ) : null}
@@ -378,8 +369,8 @@ function EntryCard({
           onCancel={() => setPanel(null)}
         />
       ) : null}
-      {panel === 'dotfiles' ? (
-        <MoveToDotfiles
+      {panel === 'instructions' ? (
+        <MoveToInstructions
           entry={entry}
           busy={busy}
           onMoved={() => onDecide(entry.id, 'moved')}
@@ -483,21 +474,16 @@ function MoveToProject({
   );
 }
 
-/** Where the owner's dotfiles AGENTS.md lives, as one line. */
-function agentsFile(source: DotfilesSource & { repository: string }): string {
-  const file = source.path ? `${source.path}/AGENTS.md` : 'AGENTS.md';
-  const ref = source.ref ? ` (${source.ref})` : '';
-  return `${file} in ${source.repository}${ref}`;
-}
-
 /**
- * The text ready to copy into the dotfiles AGENTS.md. Mainloop never writes there; "I've moved it"
- * ends the entry here. With no dotfiles source, it links to the setup instead.
+ * The text ready to copy into the owner instructions, with a link to them. Mainloop does not add
+ * it there itself; "I've moved it" ends the entry here.
  */
-function MoveToDotfiles({ entry, busy, onMoved, onCancel }: MoveProps & { onMoved: () => void }) {
-  const dotfiles = useOwnerDotfiles();
-  const parsed = dotfiles.data ? dotfilesSourceSchema.safeParse(dotfiles.data) : undefined;
-  const source = parsed?.success ? parsed.data : undefined;
+function MoveToInstructions({
+  entry,
+  busy,
+  onMoved,
+  onCancel
+}: MoveProps & { onMoved: () => void }) {
   const [copied, setCopied] = useState(false);
   const fieldId = useId();
   const copy = () => {
@@ -510,53 +496,33 @@ function MoveToDotfiles({ entry, busy, onMoved, onCancel }: MoveProps & { onMove
   return (
     <div
       className="gap-sm pt-sm flex flex-col"
-      data-testid={`owner-memory-move-dotfiles-${entry.id}`}
+      data-testid={`owner-memory-move-instructions-${entry.id}`}
     >
-      {dotfiles.isPending ? (
-        <p role="status" className="text-muted-foreground text-body">
-          Loading your dotfiles source…
-        </p>
-      ) : source?.repository ? (
-        <>
-          <label htmlFor={fieldId} className="text-body">
-            Add this line to <code>{agentsFile({ ...source, repository: source.repository })}</code>
-            , then tell Mainloop. Mainloop never writes to your dotfiles.
-          </label>
-          <textarea
-            id={fieldId}
-            readOnly
-            rows={2}
-            value={entry.text}
-            className={`${FIELD} py-xs w-full`}
-            onFocus={(event) => event.currentTarget.select()}
-          />
-          <div className="gap-sm flex flex-wrap items-center">
-            <Button type="button" size="sm" variant="outline" onClick={copy}>
-              {copied ? 'Copied' : 'Copy'}
-            </Button>
-            <Button type="button" size="sm" disabled={busy} onClick={onMoved}>
-              I&apos;ve moved it
-            </Button>
-            <Button type="button" size="sm" variant="outline" onClick={onCancel}>
-              Cancel
-            </Button>
-          </div>
-        </>
-      ) : (
-        <>
-          <p className="text-body">
-            No dotfiles repository is set up.{' '}
-            <Link to="/settings" hash="dotfiles" className={LINK}>
-              Set up agent dotfiles
-            </Link>
-          </p>
-          <div>
-            <Button type="button" size="sm" variant="outline" onClick={onCancel}>
-              Cancel
-            </Button>
-          </div>
-        </>
-      )}
+      <label htmlFor={fieldId} className="text-body">
+        Add this line to your instructions, then tell Mainloop. Mainloop does not add it for you.
+      </label>
+      <textarea
+        id={fieldId}
+        readOnly
+        rows={2}
+        value={entry.text}
+        className={`${FIELD} py-xs w-full`}
+        onFocus={(event) => event.currentTarget.select()}
+      />
+      <div className="gap-sm flex flex-wrap items-center">
+        <Button type="button" size="sm" variant="outline" onClick={copy}>
+          {copied ? 'Copied' : 'Copy'}
+        </Button>
+        <Link to="/settings" hash="owner-instructions" className={LINK}>
+          Open your instructions
+        </Link>
+        <Button type="button" size="sm" disabled={busy} onClick={onMoved}>
+          I&apos;ve moved it
+        </Button>
+        <Button type="button" size="sm" variant="outline" onClick={onCancel}>
+          Cancel
+        </Button>
+      </div>
     </div>
   );
 }

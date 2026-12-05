@@ -9,6 +9,7 @@ import (
 
 	"github.com/oldsj/mainloop/server/internal/db/dbstate"
 	"github.com/oldsj/mainloop/server/internal/kagent/kagenttest"
+	"github.com/oldsj/mainloop/server/internal/ownerinstructions"
 	"github.com/oldsj/mainloop/server/internal/ownermemory"
 	"github.com/oldsj/mainloop/server/internal/projectcontext"
 	"github.com/oldsj/mainloop/server/internal/sessions"
@@ -182,6 +183,32 @@ func TestRunningSessionsGetOwnerMemoryChangesOnce(t *testing.T) {
 	}
 	if d := e.waitState(e.send("main again"), dbstate.DeliveryCompleted); d.SentText != nil && strings.Contains(*d.SentText, "Owner memory") {
 		t.Fatalf("main was given the change twice: %q", *d.SentText)
+	}
+}
+
+// TestMainContextCarriesTheOwnerInstructions: the main session's context block carries the owner's
+// current instructions after the guidance and before the owner's memory, once.
+func TestMainContextCarriesTheOwnerInstructions(t *testing.T) {
+	var log sentLog
+	e := newEnv(t, carryOpt(t, 6, &log))
+	e.withProviders()
+	e.run()
+	ctx := context.Background()
+	if _, err := (&ownerinstructions.Service{Pool: e.pool, OwnerID: owner}).Set(ctx, "Report evidence, not claims.", 0); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := (&ownermemory.Service{Pool: e.pool, OwnerID: owner}).Remember(ctx,
+		ownermemory.Recorder{Author: ownermemory.AuthorMain}, "I review UI on my phone.", ""); err != nil {
+		t.Fatal(err)
+	}
+	e.waitState(e.send("hello"), dbstate.DeliveryCompleted)
+	got := log.last(t).Text
+	instr, mem := strings.Index(got, "## Owner instructions (v1)\nThe owner's standing instructions"), strings.Index(got, "## Owner memory\n")
+	if instr < 0 || mem < instr || !strings.Contains(got, "\n\nReport evidence, not claims.\n") || !strings.HasSuffix(got, newMarker+"\nhello") {
+		t.Fatalf("main's block = %q", got)
+	}
+	if d := e.waitState(e.send("again"), dbstate.DeliveryCompleted); d.SentText != nil && strings.Contains(*d.SentText, "Owner instructions") {
+		t.Fatalf("main was given the owner instructions twice: %q", *d.SentText)
 	}
 }
 
