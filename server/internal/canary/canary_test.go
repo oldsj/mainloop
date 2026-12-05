@@ -218,7 +218,6 @@ func TestReportsTheFailedStepAndStopsTheTurn(t *testing.T) {
 	}{
 		{"api down", &fakeAPI{listStatus: http.StatusBadGateway}, canary.StepList, nil},
 		{"create refused", &fakeAPI{createStatus: http.StatusUnprocessableEntity}, canary.StepCreate, nil},
-		{"turn still open", &fakeAPI{sendStatus: "queued", sessions: live()}, canary.StepSend, []string{"s"}},
 		{"no reply", &fakeAPI{sendStatus: "ok", sessions: live()}, canary.StepReply, []string{"s"}},
 	}
 	for _, c := range cases {
@@ -232,6 +231,35 @@ func TestReportsTheFailedStepAndStopsTheTurn(t *testing.T) {
 			}
 		})
 	}
+}
+
+// A ping queued behind a turn that never ended (the stop at the end of the earlier run did not end
+// it) gets the session replaced: the old one is cancelled, which ends its open turn and its backlog,
+// and archived, and a new one is pinged. The run reports it, but does not fail.
+func TestAQueuedPingReplacesTheSession(t *testing.T) {
+	stuck := func() []api.Session {
+		return []api.Session{{Id: "s-stuck", Title: canary.TitlePrefix + "2026-11-12 09:00", Status: api.SessionStatusActive}}
+	}
+	t.Run("replaced", func(t *testing.T) {
+		f := &fakeAPI{reply: true, sendStatus: "queued", sessions: stuck()}
+		res := run(t, f)
+		if res.Err != nil || res.Replaced == "" || res.OK() || res.Session != "s-new" || !res.Created {
+			t.Fatalf("result: %+v", res)
+		}
+		if !f.ended["s-stuck"] || !slices.Equal(f.archived, []string{"s-stuck"}) || len(f.stopped) != 0 {
+			t.Fatalf("ended %v archived %v stopped %v", f.ended, f.archived, f.stopped)
+		}
+		if !strings.HasPrefix(res.String(), "replaced prod session=s-new (the ping was queued") {
+			t.Fatalf("report %q", res.String())
+		}
+	})
+	t.Run("the new session does not answer either", func(t *testing.T) {
+		f := &fakeAPI{sendStatus: "queued", sessions: stuck()}
+		res := run(t, f)
+		if res.Err == nil || res.Step != canary.StepReply || res.Session != "s-new" || !slices.Equal(f.stopped, []string{"s-new"}) {
+			t.Fatalf("result %+v stopped %v", res, f.stopped)
+		}
+	})
 }
 
 func TestAlert(t *testing.T) {
@@ -443,6 +471,29 @@ func TestAlertReportsARestartOnce(t *testing.T) {
 	m := got[0]
 	if m["title"] != "Mainloop canary restarted its session" || m["priority"].(float64) != 3 ||
 		!strings.Contains(m["message"].(string), "prod: kagent refused the ping (not sent: A2A error -32004") {
+		t.Fatalf("alert: %+v", m)
+	}
+}
+
+func TestAlertReportsAReplacedSession(t *testing.T) {
+	var got []map[string]any
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var m map[string]any
+		_ = json.NewDecoder(r.Body).Decode(&m)
+		got = append(got, m)
+	}))
+	defer srv.Close()
+
+	err := canary.Ntfy{URL: srv.URL, Topic: "mainloop"}.Alert(context.Background(), []canary.Result{
+		{Target: "prod", Replaced: "the ping was queued behind an earlier turn that never ended", Elapsed: 20 * time.Second},
+	})
+
+	if err != nil || len(got) != 1 {
+		t.Fatalf("%v %v", err, got)
+	}
+	m := got[0]
+	if m["title"] != "Mainloop canary replaced its session" || m["priority"].(float64) != 3 ||
+		!strings.Contains(m["message"].(string), "prod: the ping was queued behind an earlier turn that never ended; the canary replaced") {
 		t.Fatalf("alert: %+v", m)
 	}
 }

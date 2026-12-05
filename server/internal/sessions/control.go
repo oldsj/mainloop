@@ -175,7 +175,9 @@ var openStates = []dbstate.DeliveryState{
 // error (*KagentError) leaves the delivery as it was. A message kagent never saw is cancelled
 // without a call. The outcome is stopped, finished (the turn ended on its own first, and is
 // recorded as it ended) or no_open_turn. *UnconfirmedError is a send in flight that kagent shows no
-// task for yet, or a task still running after the cancel.
+// task for yet, or a task still running after the cancel. A turn kagent demonstrably does not run
+// (its task is not found, or kagent has no task for the message and its Session is gone or the
+// uncertain hold has passed) is ended as stopped without a cancel: there is nothing to cancel.
 func (s *Service) Stop(ctx context.Context, sessionID string) (StopOutcome, error) {
 	b, err := s.ownedBinding(ctx, sessionID)
 	if err != nil {
@@ -245,15 +247,30 @@ func (s *Service) stopDelivery(ctx context.Context, b dbq.GetOwnedSessionBinding
 		taskID = *d.TaskID
 	} else {
 		task, found, err := s.Kagent.FindTaskForMessage(ctx, agent, ksid, d.ID)
-		if err != nil && !found {
+		var noTask *kagent.TaskNotFound
+		if err != nil && !found && !errors.As(err, &noTask) {
 			return "", &KagentError{Err: err}
 		}
-		if !found || task == nil {
+		if found && task == nil {
+			return "", &UnconfirmedError{Detail: "kagent shows a task for the message but could not read it; try again."}
+		}
+		if !found {
+			// kagent has no task for the message. A send still in flight may yet land, so the stop
+			// waits for it; a message that cannot land any more has no turn to stop and is ended.
+			if why := s.noTurnInKagent(ctx, d, ksid); why != "" {
+				return s.endAbsentTurn(ctx, b, d, []dbstate.DeliveryState{dbstate.DeliverySending, dbstate.DeliveryUncertain}, why, retried)
+			}
 			return "", &UnconfirmedError{Detail: "The message was just sent and kagent shows no task for it yet; try again."}
 		}
 		taskID = string(task.ID)
 	}
 	task, err := s.Kagent.CancelTask(ctx, agent, taskID)
+	var noTask *kagent.TaskNotFound
+	if errors.As(err, &noTask) {
+		// kagent says the task does not exist (its Session was deleted, or kagent lost it): nothing
+		// is running it, so the turn is ended here instead of refusing the stop for ever.
+		return s.endAbsentTurn(ctx, b, d, openStates, "kagent no longer has its task", retried)
+	}
 	if err != nil {
 		return "", &KagentError{Err: err}
 	}
@@ -291,6 +308,47 @@ func (s *Service) stopDelivery(ctx context.Context, b dbq.GetOwnedSessionBinding
 	default:
 		return "", &UnconfirmedError{Detail: fmt.Sprintf("kagent still shows the task as %s after the cancel.", st)}
 	}
+}
+
+// noTurnInKagent says why a message kagent shows no task for can no longer become a turn, or ""
+// when it still may (a send in flight, inside the uncertain hold). The kagent Session it was sent to
+// is gone, or the hold has passed since the delivery last moved: the delivery loop would fail it on
+// its next lookup too.
+func (s *Service) noTurnInKagent(ctx context.Context, d dbq.Delivery, ksid string) string {
+	if s.kagentSessionGone(ctx, ksid) {
+		return "the kagent session no longer exists"
+	}
+	if hold := s.opts().UncertainHold; time.Since(d.UpdatedAt) > hold {
+		return "kagent showed no task for it within " + hold.String()
+	}
+	return ""
+}
+
+// endAbsentTurn ends, as stopped, a turn that kagent demonstrably does not run: nothing is cancelled
+// in kagent because nothing is there, and the message is not sent again. from is the states the stop
+// saw it in; when the delivery loop moved it first, the stop looks at it again once.
+func (s *Service) endAbsentTurn(
+	ctx context.Context, b dbq.GetOwnedSessionBindingRow, d dbq.Delivery, from []dbstate.DeliveryState, why string, retried bool,
+) (StopOutcome, error) {
+	_, moved, err := s.endDelivery(ctx, d, from, ending{
+		final: dbstate.DeliveryCancelled, detail: "stopped by user: " + why + "; it was not sent again", note: true,
+	})
+	if err != nil {
+		return "", err
+	}
+	if moved {
+		s.log().WarnContext(ctx, "stop ended a turn kagent does not run",
+			"session_id", d.SessionID, "message_id", d.ID, "reason", why)
+		return Stopped, nil
+	}
+	cur, err := dbq.New(s.Pool).GetDelivery(ctx, d.ID)
+	if err != nil {
+		return "", fmt.Errorf("get delivery: %w", err)
+	}
+	if !retried && openState(cur.State) {
+		return s.stopDelivery(ctx, b, cur, true)
+	}
+	return stopResult(cur.State), nil
 }
 
 func openState(st dbstate.DeliveryState) bool {
