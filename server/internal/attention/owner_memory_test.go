@@ -9,9 +9,8 @@ import (
 )
 
 // TestOwnerMemoryOpensOneReviewItem: the sweep keeps one low-priority review item for the owner
-// while an owner memory proposal waits or an entry is due, lapsed or already in the dotfiles,
-// rewrites its line as counts change, lapses entries past the grace, and resolves the item once
-// nothing is left.
+// while an owner memory proposal waits or an entry is due or lapsed, rewrites its line as counts
+// change, lapses entries past the grace, and resolves the item once nothing is left.
 func TestOwnerMemoryOpensOneReviewItem(t *testing.T) {
 	e := newEnv(t)
 	ctx := context.Background()

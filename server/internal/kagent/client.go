@@ -29,7 +29,6 @@ const (
 	ProcListSessions            = apiconnect.SessionServiceListSessionsProcedure
 	ProcDeleteSession           = apiconnect.SessionServiceDeleteSessionProcedure
 	ProcRevertSession           = apiconnect.SessionServiceRevertSessionProcedure
-	ProcUpdateSessionDotfiles   = apiconnect.SessionServiceUpdateSessionDotfilesProcedure
 	ProcGetAgent                = apiconnect.AgentServiceGetAgentProcedure
 
 	ProcCreateScheduledRun         = apiconnect.ScheduledRunServiceCreateScheduledRunProcedure
