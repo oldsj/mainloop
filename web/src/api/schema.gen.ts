@@ -3190,8 +3190,6 @@ export interface components {
       deliveries: components['schemas']['NativeDeliveryInfo'][];
       /** Note */
       note: string | null;
-      /** @description The agent dotfiles chosen for the session's newest native Session. Absent or null when none were recorded (a Session created before Mainloop recorded them, or a server with no GitHub App). */
-      dotfiles?: components['schemas']['SessionDotfiles'] | null;
     };
     SupervisorRestart: {
       request_id: string;
