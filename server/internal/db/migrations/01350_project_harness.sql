@@ -3,7 +3,8 @@
 -- environment. The environment registry, its versions, grants and project selections are removed,
 -- and so is every pinned environment on workspaces, attempts and tasks: the image now comes from the
 -- Harness of the Agent a workspace runs on, which the attempt already records. IF EXISTS because
--- mainloop-dev ran this change once under an earlier number.
+-- mainloop-dev ran this change once under an earlier number, and it was 01250 until production had
+-- applied 01320 first (goose refuses a missing migration below the database version).
 DROP TABLE IF EXISTS project_environment_selections;
 DROP TABLE IF EXISTS environment_grants;
 ALTER TABLE IF EXISTS dev_environments DROP CONSTRAINT IF EXISTS dev_environments_default_version_fk;
