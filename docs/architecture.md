@@ -242,7 +242,7 @@ deployments set `enforce`. See [authentication](specs/authentication.md). Port 8
 admit only the frontend and the gateway.
 
 **Who owns what.** The chart renders the backend, frontend, policies and the optional database,
-canary, executor (superseded; see [re-scope decisions](../ROADMAP.md#decisions)) and screenshot pieces. The deployment repository owns the kagent Agents,
+canary and screenshot pieces. The deployment repository owns the kagent Agents,
 Harnesses and WorkerPools, the Role that lets `mainloop-backend` create and delete Secrets in
 `kagent`, the `mainloop` RemoteMCPServer (an example is in `k8s/integrations/kagent/`), and the
 policies that let the backend reach kagent and the router. RBAC cannot restrict dynamic creates

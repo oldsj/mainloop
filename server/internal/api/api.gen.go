@@ -1798,114 +1798,6 @@ func (e PackageDeclarationManager) Valid() bool {
 	}
 }
 
-// Defines values for PrivilegedActionDetailDeliveryState.
-const (
-	PrivilegedActionDetailDeliveryStateDelivered     PrivilegedActionDetailDeliveryState = "delivered"
-	PrivilegedActionDetailDeliveryStateNone          PrivilegedActionDetailDeliveryState = "none"
-	PrivilegedActionDetailDeliveryStatePending       PrivilegedActionDetailDeliveryState = "pending"
-	PrivilegedActionDetailDeliveryStateUndeliverable PrivilegedActionDetailDeliveryState = "undeliverable"
-)
-
-// Valid indicates whether the value is a known member of the PrivilegedActionDetailDeliveryState enum.
-func (e PrivilegedActionDetailDeliveryState) Valid() bool {
-	switch e {
-	case PrivilegedActionDetailDeliveryStateDelivered:
-		return true
-	case PrivilegedActionDetailDeliveryStateNone:
-		return true
-	case PrivilegedActionDetailDeliveryStatePending:
-		return true
-	case PrivilegedActionDetailDeliveryStateUndeliverable:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for PrivilegedActionState.
-const (
-	PrivilegedActionStateApproved        PrivilegedActionState = "approved"
-	PrivilegedActionStateCancelled       PrivilegedActionState = "cancelled"
-	PrivilegedActionStateDenied          PrivilegedActionState = "denied"
-	PrivilegedActionStateExecuting       PrivilegedActionState = "executing"
-	PrivilegedActionStateExpired         PrivilegedActionState = "expired"
-	PrivilegedActionStateFailed          PrivilegedActionState = "failed"
-	PrivilegedActionStatePendingApproval PrivilegedActionState = "pending_approval"
-	PrivilegedActionStatePreflightFailed PrivilegedActionState = "preflight_failed"
-	PrivilegedActionStateRequested       PrivilegedActionState = "requested"
-	PrivilegedActionStateStale           PrivilegedActionState = "stale"
-	PrivilegedActionStateSucceeded       PrivilegedActionState = "succeeded"
-	PrivilegedActionStateUncertain       PrivilegedActionState = "uncertain"
-)
-
-// Valid indicates whether the value is a known member of the PrivilegedActionState enum.
-func (e PrivilegedActionState) Valid() bool {
-	switch e {
-	case PrivilegedActionStateApproved:
-		return true
-	case PrivilegedActionStateCancelled:
-		return true
-	case PrivilegedActionStateDenied:
-		return true
-	case PrivilegedActionStateExecuting:
-		return true
-	case PrivilegedActionStateExpired:
-		return true
-	case PrivilegedActionStateFailed:
-		return true
-	case PrivilegedActionStatePendingApproval:
-		return true
-	case PrivilegedActionStatePreflightFailed:
-		return true
-	case PrivilegedActionStateRequested:
-		return true
-	case PrivilegedActionStateStale:
-		return true
-	case PrivilegedActionStateSucceeded:
-		return true
-	case PrivilegedActionStateUncertain:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for PrivilegedApprovalChannel.
-const (
-	PrivilegedApprovalChannelPhoneSigned PrivilegedApprovalChannel = "phone-signed"
-	PrivilegedApprovalChannelWeb         PrivilegedApprovalChannel = "web"
-)
-
-// Valid indicates whether the value is a known member of the PrivilegedApprovalChannel enum.
-func (e PrivilegedApprovalChannel) Valid() bool {
-	switch e {
-	case PrivilegedApprovalChannelPhoneSigned:
-		return true
-	case PrivilegedApprovalChannelWeb:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for PrivilegedApprovalModeMode.
-const (
-	PrivilegedApprovalModeModeSigned PrivilegedApprovalModeMode = "signed"
-	PrivilegedApprovalModeModeWeb    PrivilegedApprovalModeMode = "web"
-)
-
-// Valid indicates whether the value is a known member of the PrivilegedApprovalModeMode enum.
-func (e PrivilegedApprovalModeMode) Valid() bool {
-	switch e {
-	case PrivilegedApprovalModeModeSigned:
-		return true
-	case PrivilegedApprovalModeModeWeb:
-		return true
-	default:
-		return false
-	}
-}
-
 // Defines values for ProjectEnvironmentGrantPermission.
 const (
 	ProjectEnvironmentGrantPermissionDerive ProjectEnvironmentGrantPermission = "derive"
@@ -4138,9 +4030,7 @@ type DevEnvironmentSourceKind string
 
 // Device A registered device. Only public facts; no key material beyond the key's thumbprint.
 type Device struct {
-	// ApprovalKey The device's Touch ID approval key, registered with the device; null for a device registered without one. Public: the owner pins it in the executor's configuration.
-	ApprovalKey *DeviceApprovalKey `json:"approval_key"`
-	CreatedAt   time.Time          `json:"created_at"`
+	CreatedAt time.Time `json:"created_at"`
 
 	// Current True when this request was signed by this device.
 	Current bool   `json:"current"`
@@ -4159,15 +4049,6 @@ type Device struct {
 
 // DevicePlatform defines model for Device.Platform.
 type DevicePlatform string
-
-// DeviceApprovalKey A device's approval key, which signs approvals of privileged actions behind Touch ID.
-type DeviceApprovalKey struct {
-	// Jwk A P-256 public key as a JWK (RFC 7517), coordinates unpadded base64url.
-	Jwk DeviceKey `json:"jwk"`
-
-	// Thumbprint RFC 7638 SHA-256 thumbprint of the key, unpadded base64url.
-	Thumbprint string `json:"thumbprint"`
-}
 
 // DeviceKey A P-256 public key as a JWK (RFC 7517), coordinates unpadded base64url.
 type DeviceKey struct {
@@ -4202,10 +4083,8 @@ type DevicePushRegistration struct {
 
 // DeviceRegistration defines model for DeviceRegistration.
 type DeviceRegistration struct {
-	// ApprovalKey A second key, which signs approvals of privileged actions and needs Touch ID for each signature. Optional; it must differ from the request key and can't be added later.
-	ApprovalKey *DeviceKey                 `json:"approval_key,omitempty"`
-	Name        string                     `json:"name"`
-	Platform    DeviceRegistrationPlatform `json:"platform"`
+	Name     string                     `json:"name"`
+	Platform DeviceRegistrationPlatform `json:"platform"`
 
 	// RequestKey A P-256 public key as a JWK (RFC 7517), coordinates unpadded base64url.
 	RequestKey DeviceKey `json:"request_key"`
@@ -5543,89 +5422,6 @@ type PreviewGrantRequest struct {
 	// Path Path (with query) on the preview host to open after sign-in. Must start with a single `/`. Defaults to `/`.
 	Path *string `json:"path,omitempty"`
 }
-
-// PrivilegedActionApproval An approval signed with a device's Touch ID approval key.
-type PrivilegedActionApproval struct {
-	DeviceId string    `json:"device_id"`
-	SignedAt time.Time `json:"signed_at"`
-}
-
-// PrivilegedActionDetail defines model for PrivilegedActionDetail.
-type PrivilegedActionDetail struct {
-	Action PrivilegedActionSummary `json:"action"`
-
-	// Approval The device signature the approval carried; null for an approval from the web app, or none.
-	Approval *PrivilegedActionApproval `json:"approval"`
-
-	// Args The canonical arguments.
-	Args     map[string]interface{} `json:"args"`
-	Attempts int                    `json:"attempts"`
-
-	// Body The card's text as the owner saw it; empty before the facts are frozen.
-	Body string `json:"body"`
-
-	// CanonicalRecord The canonical JSON the digest is the SHA-256 of: the type and its version, the arguments, the frozen facts, the requester, the action id, the expiry and the catalog version. A phone hashes these bytes itself and shows what it parsed from them before it signs an approval. Null before the facts are frozen.
-	CanonicalRecord *string                             `json:"canonical_record"`
-	DeliveryState   PrivilegedActionDetailDeliveryState `json:"delivery_state"`
-	Digest          *string                             `json:"digest"`
-	Events          []PrivilegedActionEvent             `json:"events"`
-
-	// FrozenFacts What preflight read, which the approval's digest covers. Never a secret value.
-	FrozenFacts *map[string]interface{} `json:"frozen_facts"`
-	Result      *map[string]interface{} `json:"result"`
-}
-
-// PrivilegedActionDetailDeliveryState defines model for PrivilegedActionDetail.DeliveryState.
-type PrivilegedActionDetailDeliveryState string
-
-// PrivilegedActionEvent defines model for PrivilegedActionEvent.
-type PrivilegedActionEvent struct {
-	CreatedAt time.Time `json:"created_at"`
-	Detail    string    `json:"detail"`
-	Id        int64     `json:"id"`
-	Step      string    `json:"step"`
-}
-
-// PrivilegedActionState defines model for PrivilegedActionState.
-type PrivilegedActionState string
-
-// PrivilegedActionSummary defines model for PrivilegedActionSummary.
-type PrivilegedActionSummary struct {
-	// ApprovalChannel How the owner approved; null until an approval.
-	ApprovalChannel *PrivilegedApprovalChannel `json:"approval_channel"`
-	CreatedAt       time.Time                  `json:"created_at"`
-	DecidedAt       *time.Time                 `json:"decided_at"`
-	DecisionNote    *string                    `json:"decision_note"`
-	ExpiresAt       time.Time                  `json:"expires_at"`
-	FinishedAt      *time.Time                 `json:"finished_at"`
-	Id              string                     `json:"id"`
-	LastError       *string                    `json:"last_error"`
-
-	// Reason The agent's claim, never checked by Mainloop.
-	Reason             string                `json:"reason"`
-	RequesterRole      string                `json:"requester_role"`
-	RequesterSessionId string                `json:"requester_session_id"`
-	RequesterTaskId    *string               `json:"requester_task_id"`
-	State              PrivilegedActionState `json:"state"`
-
-	// Title The card's title once the facts are frozen; the type before.
-	Title string `json:"title"`
-
-	// Type The catalog type, e.g. github.pr_merge or onepassword.item_to_secret.
-	Type string `json:"type"`
-}
-
-// PrivilegedApprovalChannel How the owner approved: `web` from the web app, whose answer carries no signature, or `phone-signed` from a phone, with a token its Touch ID approval key signed.
-type PrivilegedApprovalChannel string
-
-// PrivilegedApprovalMode defines model for PrivilegedApprovalMode.
-type PrivilegedApprovalMode struct {
-	// Mode `web`: the executor runs approvals the web app recorded, so a compromised serve-api could approve an action itself. `signed`: only an approval a pinned phone signed. Null when no executor is deployed.
-	Mode *PrivilegedApprovalModeMode `json:"mode"`
-}
-
-// PrivilegedApprovalModeMode defines model for PrivilegedApprovalMode.Mode.
-type PrivilegedApprovalModeMode string
 
 // Project A GitHub repository project tracked by the user.
 type Project struct {
@@ -14041,15 +13837,6 @@ type ServerInterface interface {
 	// DecideOwnerMemoryEntry Decide Owner Memory Entry
 	// (POST /owner/memory/{entry_id}/decision)
 	DecideOwnerMemoryEntry(w http.ResponseWriter, r *http.Request, entryId string)
-	// ListPrivilegedActions List Privileged Actions
-	// (GET /privileged-actions)
-	ListPrivilegedActions(w http.ResponseWriter, r *http.Request)
-	// GetPrivilegedApprovalMode Get Privileged Approval Mode
-	// (GET /privileged-actions/approval-mode)
-	GetPrivilegedApprovalMode(w http.ResponseWriter, r *http.Request)
-	// GetPrivilegedAction Get Privileged Action
-	// (GET /privileged-actions/{action_id})
-	GetPrivilegedAction(w http.ResponseWriter, r *http.Request, actionId string)
 	// ListProjects List Projects
 	// (GET /projects)
 	ListProjects(w http.ResponseWriter, r *http.Request, params ListProjectsParams)
@@ -15519,60 +15306,6 @@ func (siw *ServerInterfaceWrapper) DecideOwnerMemoryEntry(w http.ResponseWriter,
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.DecideOwnerMemoryEntry(w, r, entryId)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-// ListPrivilegedActions operation middleware
-func (siw *ServerInterfaceWrapper) ListPrivilegedActions(w http.ResponseWriter, r *http.Request) {
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.ListPrivilegedActions(w, r)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-// GetPrivilegedApprovalMode operation middleware
-func (siw *ServerInterfaceWrapper) GetPrivilegedApprovalMode(w http.ResponseWriter, r *http.Request) {
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.GetPrivilegedApprovalMode(w, r)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-// GetPrivilegedAction operation middleware
-func (siw *ServerInterfaceWrapper) GetPrivilegedAction(w http.ResponseWriter, r *http.Request) {
-
-	var err error
-	_ = err
-
-	// ------------- Path parameter "action_id" -------------
-	var actionId string
-
-	err = runtime.BindStyledParameterWithOptions("simple", "action_id", r.PathValue("action_id"), &actionId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "action_id", Err: err})
-		return
-	}
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.GetPrivilegedAction(w, r, actionId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -18201,9 +17934,6 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/main-thread/provider", wrapper.PutMainProvider)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orchestration-health", wrapper.OrchestrationHealth)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orchestration-health/events", wrapper.HealthEvents)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/privileged-actions", wrapper.ListPrivilegedActions)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/privileged-actions/approval-mode", wrapper.GetPrivilegedApprovalMode)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/privileged-actions/{action_id}", wrapper.GetPrivilegedAction)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/projects", wrapper.ListProjects)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/projects", wrapper.ImportProject)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/projects/{project_id}", wrapper.GetProject)
@@ -22409,191 +22139,6 @@ func (response DecideOwnerMemoryEntry422JSONResponse) VisitDecideOwnerMemoryEntr
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response.union); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(422)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type ListPrivilegedActionsRequestObject struct {
-}
-
-type ListPrivilegedActionsResponseObject interface {
-	VisitListPrivilegedActionsResponse(w http.ResponseWriter) error
-}
-
-type ListPrivilegedActions200JSONResponse []PrivilegedActionSummary
-
-func (response ListPrivilegedActions200JSONResponse) VisitListPrivilegedActionsResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(200)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type ListPrivilegedActions401JSONResponse struct{ UnauthorizedJSONResponse }
-
-func (response ListPrivilegedActions401JSONResponse) VisitListPrivilegedActionsResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	if response.Headers.WWWAuthenticate != nil {
-		w.Header().Set("WWW-Authenticate", fmt.Sprint(*response.Headers.WWWAuthenticate))
-	}
-	w.WriteHeader(401)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type ListPrivilegedActions403JSONResponse HTTPError
-
-func (response ListPrivilegedActions403JSONResponse) VisitListPrivilegedActionsResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(403)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type GetPrivilegedApprovalModeRequestObject struct {
-}
-
-type GetPrivilegedApprovalModeResponseObject interface {
-	VisitGetPrivilegedApprovalModeResponse(w http.ResponseWriter) error
-}
-
-type GetPrivilegedApprovalMode200JSONResponse PrivilegedApprovalMode
-
-func (response GetPrivilegedApprovalMode200JSONResponse) VisitGetPrivilegedApprovalModeResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(200)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type GetPrivilegedApprovalMode401JSONResponse struct{ UnauthorizedJSONResponse }
-
-func (response GetPrivilegedApprovalMode401JSONResponse) VisitGetPrivilegedApprovalModeResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	if response.Headers.WWWAuthenticate != nil {
-		w.Header().Set("WWW-Authenticate", fmt.Sprint(*response.Headers.WWWAuthenticate))
-	}
-	w.WriteHeader(401)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type GetPrivilegedApprovalMode403JSONResponse HTTPError
-
-func (response GetPrivilegedApprovalMode403JSONResponse) VisitGetPrivilegedApprovalModeResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(403)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type GetPrivilegedActionRequestObject struct {
-	ActionId string `json:"action_id"`
-}
-
-type GetPrivilegedActionResponseObject interface {
-	VisitGetPrivilegedActionResponse(w http.ResponseWriter) error
-}
-
-type GetPrivilegedAction200JSONResponse PrivilegedActionDetail
-
-func (response GetPrivilegedAction200JSONResponse) VisitGetPrivilegedActionResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(200)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type GetPrivilegedAction401JSONResponse struct{ UnauthorizedJSONResponse }
-
-func (response GetPrivilegedAction401JSONResponse) VisitGetPrivilegedActionResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	if response.Headers.WWWAuthenticate != nil {
-		w.Header().Set("WWW-Authenticate", fmt.Sprint(*response.Headers.WWWAuthenticate))
-	}
-	w.WriteHeader(401)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type GetPrivilegedAction403JSONResponse HTTPError
-
-func (response GetPrivilegedAction403JSONResponse) VisitGetPrivilegedActionResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(403)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type GetPrivilegedAction404JSONResponse HTTPError
-
-func (response GetPrivilegedAction404JSONResponse) VisitGetPrivilegedActionResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(404)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type GetPrivilegedAction422JSONResponse HTTPValidationError
-
-func (response GetPrivilegedAction422JSONResponse) VisitGetPrivilegedActionResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
 		return err
 	}
 	w.Header().Set("Content-Type", "application/json")
@@ -31059,15 +30604,6 @@ type StrictServerInterface interface {
 	// DecideOwnerMemoryEntry Decide Owner Memory Entry
 	// (POST /owner/memory/{entry_id}/decision)
 	DecideOwnerMemoryEntry(ctx context.Context, request DecideOwnerMemoryEntryRequestObject) (DecideOwnerMemoryEntryResponseObject, error)
-	// ListPrivilegedActions List Privileged Actions
-	// (GET /privileged-actions)
-	ListPrivilegedActions(ctx context.Context, request ListPrivilegedActionsRequestObject) (ListPrivilegedActionsResponseObject, error)
-	// GetPrivilegedApprovalMode Get Privileged Approval Mode
-	// (GET /privileged-actions/approval-mode)
-	GetPrivilegedApprovalMode(ctx context.Context, request GetPrivilegedApprovalModeRequestObject) (GetPrivilegedApprovalModeResponseObject, error)
-	// GetPrivilegedAction Get Privileged Action
-	// (GET /privileged-actions/{action_id})
-	GetPrivilegedAction(ctx context.Context, request GetPrivilegedActionRequestObject) (GetPrivilegedActionResponseObject, error)
 	// ListProjects List Projects
 	// (GET /projects)
 	ListProjects(ctx context.Context, request ListProjectsRequestObject) (ListProjectsResponseObject, error)
@@ -32754,80 +32290,6 @@ func (sh *strictHandler) DecideOwnerMemoryEntry(w http.ResponseWriter, r *http.R
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(DecideOwnerMemoryEntryResponseObject); ok {
 		if err := validResponse.VisitDecideOwnerMemoryEntryResponse(w); err != nil {
-			sh.options.ResponseErrorHandlerFunc(w, r, err)
-		}
-	} else if response != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
-	}
-}
-
-// ListPrivilegedActions operation middleware
-func (sh *strictHandler) ListPrivilegedActions(w http.ResponseWriter, r *http.Request) {
-	var request ListPrivilegedActionsRequestObject
-
-	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
-		return sh.ssi.ListPrivilegedActions(ctx, request.(ListPrivilegedActionsRequestObject))
-	}
-	for _, middleware := range sh.middlewares {
-		handler = middleware(handler, "ListPrivilegedActions")
-	}
-
-	response, err := handler(r.Context(), w, r, request)
-
-	if err != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, err)
-	} else if validResponse, ok := response.(ListPrivilegedActionsResponseObject); ok {
-		if err := validResponse.VisitListPrivilegedActionsResponse(w); err != nil {
-			sh.options.ResponseErrorHandlerFunc(w, r, err)
-		}
-	} else if response != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
-	}
-}
-
-// GetPrivilegedApprovalMode operation middleware
-func (sh *strictHandler) GetPrivilegedApprovalMode(w http.ResponseWriter, r *http.Request) {
-	var request GetPrivilegedApprovalModeRequestObject
-
-	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
-		return sh.ssi.GetPrivilegedApprovalMode(ctx, request.(GetPrivilegedApprovalModeRequestObject))
-	}
-	for _, middleware := range sh.middlewares {
-		handler = middleware(handler, "GetPrivilegedApprovalMode")
-	}
-
-	response, err := handler(r.Context(), w, r, request)
-
-	if err != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, err)
-	} else if validResponse, ok := response.(GetPrivilegedApprovalModeResponseObject); ok {
-		if err := validResponse.VisitGetPrivilegedApprovalModeResponse(w); err != nil {
-			sh.options.ResponseErrorHandlerFunc(w, r, err)
-		}
-	} else if response != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
-	}
-}
-
-// GetPrivilegedAction operation middleware
-func (sh *strictHandler) GetPrivilegedAction(w http.ResponseWriter, r *http.Request, actionId string) {
-	var request GetPrivilegedActionRequestObject
-
-	request.ActionId = actionId
-
-	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
-		return sh.ssi.GetPrivilegedAction(ctx, request.(GetPrivilegedActionRequestObject))
-	}
-	for _, middleware := range sh.middlewares {
-		handler = middleware(handler, "GetPrivilegedAction")
-	}
-
-	response, err := handler(r.Context(), w, r, request)
-
-	if err != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, err)
-	} else if validResponse, ok := response.(GetPrivilegedActionResponseObject); ok {
-		if err := validResponse.VisitGetPrivilegedActionResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

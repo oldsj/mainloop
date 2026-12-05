@@ -30,9 +30,6 @@ const (
 	ToolForget                    = "forget"
 	ToolOwnerMemory               = "owner_memory"
 	ToolProjectPropose            = "project_propose"
-	ToolRequestPrivilegedAction   = "request_privileged_action"
-	ToolGetPrivilegedAction       = "get_privileged_action"
-	ToolCancelPrivilegedAction    = "cancel_privileged_action"
 	ToolTaskGet                   = "task_get"
 	ToolTaskList                  = "task_list"
 	ToolTaskHistory               = "task_history"
@@ -75,7 +72,6 @@ var AllTools = []string{
 	ToolOpenPullRequest,
 	ToolGetIssue, ToolGetPullRequest, ToolCreateIssue, ToolCommentIssue, ToolCommentPullRequest, ToolListDependabotAlerts, ToolCheckStatus, ToolWatchChecks, ToolGetVerification,
 	ToolProjectContext, ToolRemember, ToolForget, ToolOwnerMemory, ToolProjectPropose,
-	ToolRequestPrivilegedAction, ToolGetPrivilegedAction, ToolCancelPrivilegedAction,
 	ToolTaskGet, ToolTaskList, ToolTaskHistory, ToolTaskTranscript, ToolTranscriptSearch, ToolDelegate, ToolListModels, ToolTaskCancel, ToolTaskRetry, ToolTaskReassign,
 	ToolTaskHold, ToolSteer, ToolFollowUp, ToolSupervisorSend, ToolProjectSettings, ToolReport, ToolLoopArm, ToolLoopList, ToolLoopStop,
 	ToolPreparePullRequestMerge, ToolMergePullRequest, ToolMergePullRequestApproval,
@@ -147,15 +143,6 @@ type Policy struct {
 	// Screenshots turns preview_screenshot on for workspace agents: set when a headless browser and
 	// a preview base URL are configured.
 	Screenshots bool
-	// LockedAutoAgents are the kagent Agents ("namespace/name") declared to run Claude's auto
-	// permission mode, locked (MAINLOOP_LOCKED_AUTO_AGENTS).
-	LockedAutoAgents []string
-}
-
-// LockedAuto reports whether the actor's session runs on an Agent declared locked auto. An actor
-// whose Agent is unknown is not.
-func (p Policy) LockedAuto(a Actor) bool {
-	return a.AgentName != "" && slices.Contains(p.LockedAutoAgents, a.AgentNamespace+"/"+a.AgentName)
 }
 
 var (
@@ -165,8 +152,6 @@ var (
 	taskManagement = []string{ToolDelegate, ToolListModels, ToolTaskCancel, ToolTaskRetry, ToolTaskReassign, ToolSteer, ToolFollowUp}
 	// loopTools are main's and supervisors' wake-ups: what fires is a message to them.
 	loopTools = []string{ToolLoopArm, ToolLoopList, ToolLoopStop}
-	// privilegedTools request credentialed actions the owner approves.
-	privilegedTools = []string{ToolRequestPrivilegedAction, ToolGetPrivilegedAction, ToolCancelPrivilegedAction}
 	// scheduleTools are the main thread's cron timers (docs/specs/scheduled-runs.md).
 	scheduleTools  = []string{ToolScheduleList, ToolScheduleCreate, ToolScheduleUpdate, ToolScheduleDelete}
 	workspaceTools = []string{ToolWhoami, ToolOpenPullRequest}
@@ -236,9 +221,6 @@ func (p Policy) actorTools(a Actor) []string {
 		tools = append(tools, ToolTaskHold, ToolSupervisorSend, ToolProjectSettings)
 		// Main and supervisors propose new projects; the owner approves each one.
 		tools = append(tools, ToolProjectPropose)
-		// Main and coordinating supervisors request privileged actions; children report blocked to
-		// their supervisor instead (docs/specs/privileged-actions.md).
-		tools = append(tools, privilegedTools...)
 		// Only the main thread sets cron timers: a firing starts a session, which is the owner's call.
 		tools = append(tools, scheduleTools...)
 	case (a.Role == dbstate.RoleSupervisor && a.Depth == 1) || (a.Role == dbstate.RoleChild && a.Depth == 2):
@@ -251,7 +233,6 @@ func (p Policy) actorTools(a Actor) []string {
 			// project; a root code task, which also runs as a supervisor, may not.
 			if a.Grant == dbstate.GrantCoordination {
 				tools = append(tools, ToolProjectPropose)
-				tools = append(tools, privilegedTools...)
 			}
 		}
 		if a.Grant == dbstate.GrantWorkspace {
