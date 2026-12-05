@@ -3,8 +3,9 @@ package preview
 import (
 	"context"
 	"errors"
+	"regexp"
 
-	"github.com/oldsj/mainloop/server/internal/liveactor"
+	"github.com/oldsj/mainloop/server/internal/kagent"
 
 	kagentapi "github.com/oldsj/mainloop/server/third_party/kagentproto/kagent/api/v1"
 )
@@ -23,9 +24,34 @@ func (p *Proxy) actorOf(ctx context.Context, kagentSessionID string) (string, er
 	if err != nil {
 		return "", err
 	}
-	actor, ok := liveactor.Of(ks, p.atespace)
+	actor, ok := actorName(ks, p.atespace)
 	if !ok {
 		return "", errNoActor
 	}
 	return actor, nil
+}
+
+var actorSafe = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,62}/[A-Za-z0-9][A-Za-z0-9._-]{0,252}$`)
+
+// validActor reports whether actor is safe to put in the router's CONNECT request head.
+func validActor(actor string) bool { return actorSafe.MatchString(actor) }
+
+// actorName is the router's "<atespace>/<actor>" name of the Session's Actor. It comes from the
+// Session's A2A authority, which kagent records when it creates the Actor, and failing that from
+// kagent's stable name "session-<id>" in defaultAtespace (the atespace Sessions run in). The
+// caller's connection through the Substrate router wakes a sleeping Actor. ok is false for a Session
+// that cannot have an Actor (not READY) or a name that is not safe for the CONNECT request head.
+func actorName(ks *kagentapi.Session, defaultAtespace string) (string, bool) {
+	if ks.GetState() != kagentapi.RuntimeState_RUNTIME_STATE_READY {
+		return "", false
+	}
+	atespace, name := defaultAtespace, kagent.ActorName(ks.GetId())
+	if a, n, ok := kagent.ActorOf(ks); ok {
+		atespace, name = a, n
+	}
+	if atespace == "" || ks.GetId() == "" {
+		return "", false
+	}
+	actor := atespace + "/" + name
+	return actor, validActor(actor)
 }

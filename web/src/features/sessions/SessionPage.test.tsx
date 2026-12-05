@@ -5,8 +5,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { connection } from '@/api';
 import { backendUnreachable } from '@/test/offline';
 import { API_URL } from '@/api/config';
-import { createFakeHITL } from '@/features/hitl/handlers';
-import { hitlView } from '@/test/fixtures/hitl';
 import { server } from '@/test/msw/server';
 import { workspaceFixture } from '@/test/fixtures';
 import { attempt, projection, view } from '@/test/fixtures/tasks';
@@ -22,7 +20,6 @@ import {
   workspacesRead
 } from './test/handlers';
 import { renderSessions } from './test/render';
-import { createFakeRunner } from '@/features/live/fakeRunner';
 
 // The page's reads would otherwise queue behind the app's read limiter, so an action's re-read
 // would take seconds. See fastReads.ts for why this mock sits in each test file.
@@ -38,62 +35,20 @@ afterEach(async () => {
 
 const heading = (name: string) => screen.findByRole('heading', { level: 1, name });
 
+/** An empty transcript for session s1, for the transcript view. */
+const emptyTranscript = () =>
+  http.get(`${API_URL}/sessions/s1/transcript`, () =>
+    HttpResponse.json({
+      entries: [],
+      has_more: false,
+      has_earlier: false,
+      sources: [],
+      live: [],
+      live_error: null
+    })
+  );
+
 describe('session page', () => {
-  it('drives a session live when its agent runs the SDK runner', async () => {
-    const runner = createFakeRunner();
-    server.use(
-      ...runner.handlers,
-      ...serveSession(session({ id: 's1' }), native({ session_id: 's1', live: true }))
-    );
-    renderSessions('/sessions/s1');
-    await heading('Fix login redirect');
-    expect(await screen.findByTestId('live-session')).toBeInTheDocument();
-    await waitFor(() => expect(screen.getByTestId('live-status')).toHaveTextContent('ready'));
-    expect(screen.queryByTestId('identity-strip')).not.toBeInTheDocument();
-  });
-
-  it('shows a pending A2A request in the live view, since the runner no longer prompts for it', async () => {
-    server.use(
-      http.get(`${API_URL}/sessions/s1/hitl`, () => HttpResponse.json(['req-s1'])),
-      ...createFakeRunner().handlers,
-      ...serveSession(session({ id: 's1' }), native({ session_id: 's1', live: true })),
-      ...createFakeHITL({ 'req-s1': hitlView('req-s1', { context: { session_id: 's1' } }) })
-        .handlers
-    );
-    renderSessions('/sessions/s1');
-    const log = await screen.findByTestId('live-log');
-    expect(
-      await within(log).findByRole('heading', { name: 'Session needs input' })
-    ).toBeInTheDocument();
-    await waitFor(() => expect(screen.getByTestId('live-status')).toHaveTextContent('needs you'));
-  });
-
-  it('does not try to attach to a cancelled session, whose runner is gone', async () => {
-    const runner = createFakeRunner();
-    server.use(
-      ...runner.handlers,
-      ...serveSession(
-        session({ id: 's1', status: 'cancelled' }),
-        native({ session_id: 's1', live: true })
-      )
-    );
-    renderSessions('/sessions/s1');
-    await heading('Fix login redirect');
-    // The regular view: the record and the Clear action, and nothing that says "reconnecting…".
-    expect(await screen.findByTestId('identity-strip')).toBeInTheDocument();
-    expect(screen.queryByTestId('live-session')).not.toBeInTheDocument();
-    expect(screen.getByTestId('session-status')).toHaveTextContent(/^cancelled$/i);
-    expect(screen.getByTestId('archive-session')).toBeInTheDocument();
-  });
-
-  it('keeps the regular view for a session that is not live', async () => {
-    server.use(...serveSession(session({ id: 's1' }), native({ session_id: 's1', live: false })));
-    renderSessions('/sessions/s1');
-    await heading('Fix login redirect');
-    expect(await screen.findByTestId('identity-strip')).toBeInTheDocument();
-    expect(screen.queryByTestId('live-session')).not.toBeInTheDocument();
-  });
-
   it('shows the title, description, status and back link', async () => {
     server.use(
       ...serveSession(
@@ -519,8 +474,8 @@ describe('task and workspace', () => {
     );
   });
 
-  it('names the task’s state beside a live conversation, and leads to the task', async () => {
-    // Given a live session that belongs to a running task
+  it('names the task’s state beside the transcript, and leads to the task', async () => {
+    // Given a session that belongs to a running task, on its transcript
     server.use(
       tasksRead([
         view(
@@ -528,11 +483,11 @@ describe('task and workspace', () => {
           { attempts: [attempt({ task_id: 'task-1', session_id: 's1' })] }
         )
       ]),
-      ...createFakeRunner().handlers,
-      ...serveSession(session({ id: 's1' }), native({ session_id: 's1', live: true }))
+      emptyTranscript(),
+      ...serveSession(session({ id: 's1' }), native({ session_id: 's1' }))
     );
-    renderSessions('/sessions/s1');
-    await screen.findByTestId('live-session');
+    renderSessions('/sessions/s1?transcript=1');
+    await heading('Fix login redirect');
 
     // Then the one-row header has a link to the task that says where the task stands
     const link = await screen.findByTestId('session-task-state');
@@ -553,23 +508,23 @@ describe('task and workspace', () => {
           }
         )
       ]),
-      ...createFakeRunner().handlers,
-      ...serveSession(session({ id: 's1' }), native({ session_id: 's1', live: true }))
+      emptyTranscript(),
+      ...serveSession(session({ id: 's1' }), native({ session_id: 's1' }))
     );
-    renderSessions('/sessions/s1');
+    renderSessions('/sessions/s1?transcript=1');
 
     const link = await screen.findByTestId('session-task-state');
     expect(link).toHaveAttribute('data-needs-owner', 'true');
     expect(link).toHaveAccessibleName('Task · Waiting, needs you');
   });
 
-  it('has no such link on a live session that belongs to no task', async () => {
+  it('has no such link on a session that belongs to no task', async () => {
     server.use(
-      ...createFakeRunner().handlers,
-      ...serveSession(session({ id: 's1' }), native({ session_id: 's1', live: true }))
+      emptyTranscript(),
+      ...serveSession(session({ id: 's1' }), native({ session_id: 's1' }))
     );
-    renderSessions('/sessions/s1');
-    await screen.findByTestId('live-session');
+    renderSessions('/sessions/s1?transcript=1');
+    await heading('Fix login redirect');
 
     expect(screen.queryByTestId('session-task-state')).toBeNull();
   });

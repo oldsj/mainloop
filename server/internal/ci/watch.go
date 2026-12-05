@@ -7,7 +7,7 @@ package ci
 // the checks with no transaction open, and either polls again later or settles: it records the
 // outcome and the rendered message (watching -> delivering), then delivers the message to the
 // session under the watch's id. That send is idempotent on the id, so a delivery whose outcome is
-// unknown is simply sent again; it steers into a running turn or queues as the next one, like any
+// unknown is simply sent again; it queues behind a running turn or starts the next one, like any
 // other message from Mainloop.
 
 import (
@@ -302,7 +302,7 @@ func (s *Service) deliver(ctx context.Context, c reconcile.Claim, row dbq.CheckW
 	if row.Message == nil {
 		return s.finish(ctx, c, dbstate.WatchUndeliverable, "no message was recorded")
 	}
-	_, err := s.Sender.SendToWith(ctx, sessions.SourceMainloop, row.SessionID, row.ID, *row.Message, sessions.SendOptions{Steer: true})
+	_, err := s.Sender.SendToWith(ctx, sessions.SourceMainloop, row.SessionID, row.ID, *row.Message, sessions.SendOptions{})
 	switch {
 	case err == nil:
 		return s.finish(ctx, c, dbstate.WatchDelivered, "")

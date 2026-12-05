@@ -347,9 +347,7 @@ func (a *SessionsAPI) native(ctx context.Context, q *dbq.Queries, row nativeBind
 		Kind: row.Kind, Model: row.Model, ParentSessionId: row.ParentSessionID,
 		Role: string(row.Role), SessionId: row.SessionID, TurnInFlight: inFlight, Turns: int(row.Turns),
 		ModelOverride: row.ModelOverride, EffortOverride: (*api.EffortLevel)(row.EffortOverride),
-		Live: row.KagentSessionID != nil && *row.KagentSessionID != "" && a.Svc.IsLiveAgent(agentName),
 	}
-	n.AlwaysWarm = row.Role == dbstate.RoleMain && n.Live && a.Svc.MainAlwaysWarm()
 	wf, err := q.GetBindingWebFetch(ctx, row.SessionID)
 	if err != nil {
 		return nil, err
@@ -686,7 +684,7 @@ func (a *SessionsAPI) SendSessionMessage(ctx context.Context, r api.SendSessionM
 		imageIDs = *r.Body.ImageIds
 	}
 	sent, err := a.Svc.SendToWith(ctx, SourceUser, r.SessionId, id, r.Body.Message,
-		SendOptions{Steer: r.Body.Steer != nil && *r.Body.Steer, FileIDs: fileIDs, ImageIDs: imageIDs})
+		SendOptions{FileIDs: fileIDs, ImageIDs: imageIDs})
 	switch {
 	case errors.Is(err, ErrNotFound):
 		return nil, apierr.NotFound("Session not found")
@@ -699,12 +697,7 @@ func (a *SessionsAPI) SendSessionMessage(ctx context.Context, r api.SendSessionM
 	case err != nil:
 		return nil, err
 	}
-	switch {
-	case sent.Steered:
-		return api.SendSessionMessage202JSONResponse(api.SessionMessageResponse{
-			MessageId: id, Status: api.SessionMessageResponseStatusSteered,
-		}), nil
-	case sent.Queued:
+	if sent.Queued {
 		return api.SendSessionMessage202JSONResponse(api.SessionMessageResponse{
 			MessageId: id, Status: api.SessionMessageResponseStatusQueued,
 		}), nil

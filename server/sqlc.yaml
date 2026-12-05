@@ -53,9 +53,6 @@ sql:
           - column: deliveries.state
             go_type:
               { import: github.com/oldsj/mainloop/server/internal/db/dbstate, type: DeliveryState }
-          - column: delivery_steers.state
-            go_type:
-              { import: github.com/oldsj/mainloop/server/internal/db/dbstate, type: SteerState }
           - column: push_notifications.state
             go_type:
               { import: github.com/oldsj/mainloop/server/internal/db/dbstate, type: PushState }

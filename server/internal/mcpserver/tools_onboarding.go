@@ -37,15 +37,8 @@ func (s *Server) onboardingTools() []Tool {
 			"environment_image":        str(1, onboarding.MaxImageLen),
 			"environment_architecture": enum(onboarding.Architectures),
 			"verification_mode":        enum(onboarding.VerificationModes),
-			"workspace_service": objectSchema(map[string]any{
-				"command": map[string]any{"type": "array", "items": str(1, 4096), "maxItems": 61},
-				"ports": map[string]any{"type": "array", "maxItems": 16, "items": objectSchema(map[string]any{
-					"name":   str(1, 32),
-					"number": map[string]any{"type": "integer", "minimum": 1, "maximum": 65535},
-				}, "name", "number")},
-			}, "command"),
-			"services":       map[string]any{"type": "array", "items": str(1, onboarding.MaxServiceLen), "maxItems": onboarding.MaxServices},
-			"workspace_size": str(1, onboarding.MaxSizeLen),
+			"services":                 map[string]any{"type": "array", "items": str(1, onboarding.MaxServiceLen), "maxItems": onboarding.MaxServices},
+			"workspace_size":           str(1, onboarding.MaxSizeLen),
 		}, "request_id", "repository", "why"),
 		Handle: s.projectPropose,
 	}}

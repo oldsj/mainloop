@@ -101,7 +101,7 @@ func serveMCP(ctx context.Context, cfg *config.Config, log *slog.Logger) error {
 	return httpx.Serve(ctx, log, "mcp", mcpAddr, handler)
 }
 
-// newMCPTasks builds this process's task service. Its agents' follow-ups, steers and supervisor
+// newMCPTasks builds this process's task service. Its agents' follow-ups and supervisor
 // sends record a message for serve-api's delivery loop to send, so it has a session sender (that
 // only writes rows) and reads kagent to refuse a send to a gone session, as the API does. It runs
 // no task loops: those are serve-api's.

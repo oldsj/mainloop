@@ -276,13 +276,9 @@ func TestAWorkerSessionTakesImagesToo(t *testing.T) {
 		t.Fatalf("another session's upload: got %v", err)
 	}
 	mid := uuid.NewString()
-	// A steer is never an image send, even when asked for; an image alone is enough.
-	sent, err := e.svc.SendToWith(ctx, sessions.SourceUser, sid, mid, "", sessions.SendOptions{ImageIDs: []string{ref.ID}, Steer: true})
-	if err != nil {
+	// An image alone is enough.
+	if _, err := e.svc.SendToWith(ctx, sessions.SourceUser, sid, mid, "", sessions.SendOptions{ImageIDs: []string{ref.ID}}); err != nil {
 		t.Fatal(err)
-	}
-	if sent.Steered {
-		t.Fatal("a message with images was sent as a steer")
 	}
 	rows, err := dbq.New(e.pool).ListMessageImagesByMessage(ctx, mid)
 	if err != nil || len(rows) != 1 || rows[0].ID != ref.ID {

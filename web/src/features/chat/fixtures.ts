@@ -56,8 +56,6 @@ export function nativeFixture(overrides: Partial<NativeSessionInfo> = {}): Nativ
     turn_in_flight: false,
     restartable: false,
     deliveries: [],
-    live: false,
-    always_warm: false,
     note: null,
     ...overrides
   };
