@@ -24,7 +24,7 @@ spec:
 #   labels:
 #     kagent.dev/discovery: disabled
 # spec:
-#   description: Exact-receipt protected Mainloop merge tool only.
+#   description: Mainloop merge tool behind the owner's approval card (requireApproval) only.
 #   protocol: STREAMABLE_HTTP
 #   url: http://mainloop-mcp.mainloop.svc.cluster.local/mcp/merge-approval
 #   headersFrom:

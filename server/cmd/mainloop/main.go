@@ -205,7 +205,7 @@ func serveAPI(ctx context.Context, cfg *config.Config, log *slog.Logger) error {
 		taskOpts = append(taskOpts, tasks.WithObserver(tasks.GitHubObserver(&github.TaskObserver{App: gh})), tasks.WithBranches(gh))
 	}
 	taskSvc := tasks.NewService(cfg, pool, reg, log, taskOpts...)
-	prSvc, mergeSvc := newPullRequestServices(cfg, pool, gh, kc, log)
+	prSvc, _ := newPullRequestServices(pool, gh, log)
 	// The CI service serves the verification routes and runs the watch loop; watch_checks rows are
 	// written by the MCP process. Nil without a GitHub App.
 	ciSvc := newCIService(pool, gh)
@@ -221,7 +221,7 @@ func serveAPI(ctx context.Context, cfg *config.Config, log *slog.Logger) error {
 	handler, err := app.New(app.Deps{
 		Config: cfg, Log: log, DB: pool, Pool: pool, Hub: hub, Live: live,
 		Providers: reg, Projects: projectSvc, Tasks: taskSvc, Workspaces: wsSvc, Sessions: svc, Preview: previews,
-		HITL: hitlSvc, Attention: attn, Health: healthSvc, Schedules: schedSvc, Merge: mergeSvc, Transcripts: transcriptSvc,
+		HITL: hitlSvc, Attention: attn, Health: healthSvc, Schedules: schedSvc, Transcripts: transcriptSvc,
 		Devloop: &devloop.LeaseService{Pool: pool}, DevloopTargets: &devloop.TargetService{Pool: pool}, CI: ciSvc,
 		Auth: authn,
 	}).Handler()
@@ -302,11 +302,6 @@ func serveAPI(ctx context.Context, cfg *config.Config, log *slog.Logger) error {
 	}
 	if prSvc != nil {
 		runner.Add(prSvc.Loop())
-		// Merges run only where the merge tools are on: nothing else creates a candidate.
-		if cfg.MergeToolsEnabled {
-			runner.Add(mergeSvc.Loop())
-			runner.AddSweep(mergeSvc.CompletionSweep())
-		}
 	}
 
 	g.Go(func() error { return notifier.Run(gctx) })

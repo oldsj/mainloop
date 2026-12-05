@@ -445,12 +445,6 @@ type HitlDiagnostic struct {
 	DismissedAt      *time.Time
 }
 
-type HitlMergeTool struct {
-	RequestID  string
-	ToolID     string
-	ProposalID string
-}
-
 type HitlRequest struct {
 	ID                string
 	OwnerID           string
@@ -558,59 +552,6 @@ type MainProviderHistory struct {
 	Abandoned       bool
 	Error           *string
 	RetiredAt       time.Time
-}
-
-type MergeCandidate struct {
-	ID                  string
-	IdempotencyKey      string
-	OwnerID             string
-	ProjectID           string
-	RepositoryID        int64
-	Repository          string
-	PrNumber            int64
-	HeadSha             string
-	Route               dbstate.MergeRoute
-	State               dbstate.MergeState
-	Deadline            *time.Time
-	ReceiptActionID     *string
-	InvocationRequestID *string
-	ConsentPin          json.RawMessage
-	Detail              *string
-	MergeSha            *string
-	Attempts            int32
-	Rechecks            int32
-	NextAttemptAt       time.Time
-	LeaseOwner          *string
-	LeaseUntil          *time.Time
-	CreatedAt           time.Time
-	UpdatedAt           time.Time
-}
-
-type MergeProposal struct {
-	ID            string
-	CandidateID   string
-	OwnerID       string
-	SessionID     string
-	Facts         json.RawMessage
-	Presentation  json.RawMessage
-	SummaryDigest string
-	CreatedAt     time.Time
-}
-
-type MergeRequestKey struct {
-	OwnerID     string
-	Tool        dbstate.MergeTool
-	RequestID   string
-	PayloadHash string
-	ProposalID  string
-	CreatedAt   time.Time
-}
-
-type MergeResult struct {
-	ProposalID string
-	State      dbstate.MergeState
-	Result     json.RawMessage
-	CreatedAt  time.Time
 }
 
 type MessageFile struct {
@@ -1078,7 +1019,6 @@ type Task struct {
 	ProjectedAt         *time.Time
 	CreatedAt           time.Time
 	UpdatedAt           time.Time
-	MergeProposalID     *string
 	Model               *string
 	Effort              *string
 	HeldUntil           *time.Time

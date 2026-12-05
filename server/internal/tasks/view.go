@@ -256,7 +256,6 @@ func projection(t dbq.Task) api.TaskProjection {
 		merged := string(api.TaskProjectionPrStateMerged)
 		out.MergeState = &merged
 	}
-	out.MergeProposalId = t.MergeProposalID
 	// Reads stay DB-only. Every CI state needs an exact head and a fresh observation; a
 	// sweep preserves the collection-finish time in projected_at, including unchanged facts.
 	if t.ProjectedAt == nil || t.PrHeadSha == nil || *t.PrHeadSha == "" || t.CiHeadSha == nil ||

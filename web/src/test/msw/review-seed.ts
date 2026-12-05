@@ -77,7 +77,7 @@ export function reviewSeed() {
     },
     { projection: projection({ merge_state: 'merged' }) }
   );
-  // One pull request that is green and waiting to be looked at, and one whose merge is under way.
+  // One pull request that is green and waiting to be looked at, and one that merged while its task settles.
   const ready = view(
     {
       id: 'task-ready-0006',
@@ -98,10 +98,10 @@ export function reviewSeed() {
     },
     {
       projection: projection({
-        pr_state: 'open',
+        pr_state: 'merged',
         pr_number: 40,
         ci_state: 'success',
-        merge_proposal_id: 'merge-0001'
+        merge_state: 'merged'
       })
     }
   );

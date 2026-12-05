@@ -12,7 +12,6 @@ import (
 	"github.com/oldsj/mainloop/server/internal/db/dbq"
 	"github.com/oldsj/mainloop/server/internal/db/dbstate"
 	"github.com/oldsj/mainloop/server/internal/devloop"
-	"github.com/oldsj/mainloop/server/internal/merge"
 )
 
 // defaultListLimit is the list endpoint's page size when the client sends none.
@@ -60,9 +59,7 @@ func maxWorkers(v *int32) *int {
 
 func (a *ProjectsAPI) view(m MergePolicy) api.MergePolicyView {
 	return api.MergePolicyView{
-		MergePolicy: api.MergePolicy(m.Policy), MergePolicyVersion: int(m.Version),
-		ProtectedGlobs: merge.ProtectedGlobs, ProtectedGlobsVersion: api.MergePolicyViewProtectedGlobsVersion(merge.GlobsVersion),
-		WritesEnabled: a.Svc.PolicyWrites,
+		MergePolicy: api.MergePolicy(m.Policy), MergePolicyVersion: int(m.Version), WritesEnabled: a.Svc.PolicyWrites,
 	}
 }
 

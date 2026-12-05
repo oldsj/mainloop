@@ -365,22 +365,11 @@ describe('pull request stage', () => {
       { id, status: 'waiting', title: 'Add retry' },
       { projection: projection({ ...open, ci_state: 'success' }) }
     );
-  const landing = (id = 'l') =>
-    view(
-      { id, status: 'waiting', title: 'Ship docs' },
-      { projection: projection({ ...open, ci_state: 'success', merge_proposal_id: 'mp-1' }) }
-    );
   const row = (task: ReturnType<typeof view>, seen?: ExplorerSource['seen']) =>
     stagedTaskNode(task, source({ tasks: [task], seen }), 'x', Date.now());
 
   it.each([
-    ['open, CI passing, no merge proposed', { ...open, ci_state: 'success' as const }, 'review'],
-    ['open with a merge proposed', { ...open, merge_proposal_id: 'mp-1' }, 'landing'],
-    [
-      'open, merge proposed, CI unknown',
-      { ...open, ci_state: 'unknown' as const, merge_proposal_id: 'mp-1' },
-      'landing'
-    ],
+    ['open, CI passing', { ...open, ci_state: 'success' as const }, 'review'],
     [
       'merged, task still settling',
       { pr_state: 'merged' as const, merge_state: 'merged' },
@@ -416,15 +405,12 @@ describe('pull request stage', () => {
     expect(toneWith(null)).toBe('muted');
   });
 
-  it('reads a merge under way as work still moving', () => {
+  it('reads a merged pull request whose task is settling as work still moving', () => {
     const merged = view(
       { id: 'm', status: 'running', title: 'Settle' },
       { projection: projection({ pr_state: 'merged', pr_number: 7, merge_state: 'merged' }) }
     );
-    expect([landing(), merged].map((task) => [row(task).detail, row(task).tone])).toEqual([
-      ['PR #12 · merging', 'active'],
-      ['PR #7 · merged, settling', 'active']
-    ]);
+    expect([row(merged).detail, row(merged).tone]).toEqual(['PR #7 · merged, settling', 'active']);
   });
 
   it('reads a finished task by its status, whatever its pull request says', () => {
@@ -492,7 +478,7 @@ describe('snoozed tasks', () => {
     );
     const landing = view(
       { id: 'l', status: 'waiting', held_until: later },
-      { projection: projection({ ...green, merge_proposal_id: 'mp' }) }
+      { projection: projection({ pr_state: 'merged', pr_number: 3, merge_state: 'merged' }) }
     );
     expect([ready, landing].map((task) => [row(task).detail, row(task).tone])).toEqual([
       [`until ${time(later)}`, 'muted'],

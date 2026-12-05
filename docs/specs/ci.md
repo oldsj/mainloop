@@ -22,8 +22,9 @@ it covers GitHub Actions and any other CI that reports to GitHub through either 
 forge (GitLab, Bitbucket) would be a second implementation of the same interface; nothing above it
 names GitHub.
 
-The judgment of one check's result also lives in `internal/ci` and is shared with the merge
-evidence (`server/internal/merge`), so the check tools and the merge decision agree:
+The judgment of one check's result also lives in `internal/ci`, and the merge tools read the exact
+head SHA with the same per-SHA reading ([merge tools](pull-requests.md#merge-tools)), so the check
+tools and the merge decision agree:
 
 | Check                         | Passed               | Pending                                                    | Failed                                                     |
 | ----------------------------- | -------------------- | ---------------------------------------------------------- | ---------------------------------------------------------- |
@@ -34,7 +35,7 @@ A **check suite** that has not completed yet counts as one pending check when no
 check runs is pending: GitHub Actions creates a job's check run only when the job starts, so a
 workflow whose later jobs wait on earlier ones (`needs:`) can show nothing but passed runs while
 more are coming. A queued suite with no runs that is older than ten minutes is treated as
-abandoned and ignored, the same rule the merge evidence uses.
+abandoned and ignored.
 
 Only the latest check of each name counts: the highest-id check run per (app, name), and the newest
 commit status per context, so an earlier failed attempt of a rerun check is not reported.
@@ -244,7 +245,7 @@ transaction, so a revoked credential is refused before it.
 
 ### Why `check_status` returns check detail and `merge_pull_request` does not
 
-`merge_pull_request` deliberately strips check detail from its answer (`blocked` /
+`merge_pull_request` deliberately strips check detail from its answer (a refusal such as
 `checks_failed`, with no check name or upstream text): the merge decision is where arbitrary CI
 text must not leak into agent-visible content unfiltered. `check_status` is the separate, bounded,
 diagnostic read that answers the question `merge_pull_request` leaves open: which checks failed,

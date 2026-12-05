@@ -91,13 +91,9 @@ export type ProjectRow = z.output<typeof projectRowSchema>;
 export const mergePolicyViewSchema = z.object({
   writes_enabled: z.boolean(),
   merge_policy: z.enum(MERGE_POLICIES),
-  merge_policy_version: z.number().int(),
-  protected_globs: z.array(text)
+  merge_policy_version: z.number().int()
 }) satisfies z.ZodType<
-  Pick<
-    MergePolicyView,
-    'writes_enabled' | 'merge_policy' | 'merge_policy_version' | 'protected_globs'
-  >
+  Pick<MergePolicyView, 'writes_enabled' | 'merge_policy' | 'merge_policy_version'>
 >;
 
 export type WorkerLimit = Schemas['WorkerLimit'];
@@ -423,7 +419,7 @@ export const POLICY_LABEL: Record<MergePolicy, string> = {
 };
 
 export const POLICY_EXPLANATION =
-  'Auto permits eligible merges after server checks. Approval requires an owner decision. Protected paths always require approval.';
+  'Auto merges a pull request once CI passes on its exact head commit. Approval asks you to approve each merge first.';
 
 /** The merge policy select is editable only when the server accepts writes and nothing is pending or stale. */
 export function canSavePolicy(state: {

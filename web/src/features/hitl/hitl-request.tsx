@@ -9,31 +9,20 @@ import type { HITLContext } from '@/lib/contract';
 import {
   buildHITLResponse,
   hitlStatus,
-  mergeContexts,
   parseHITL,
   reasonNotice,
   requestTools,
   type HITLDraft,
   type HITLState
 } from '@/lib/hitl';
-import {
-  clipText,
-  evidenceKey,
-  hasSummary,
-  isReviewable,
-  statusTone,
-  unavailableNotes,
-  viewProblem
-} from './evidence';
+import { clipText, statusTone, viewProblem } from './evidence';
 import { ClampedText } from './clamped-text';
 import { receiptLine } from './receipt';
-import { UnavailableMerge, VerifiedMerge, type LoadMergeDetails } from './merge-review';
 
 export interface HITLRequestProps {
   snapshot: HITLState;
   onRespond: (draft: HITLDraft) => void;
   onRefresh: () => void;
-  onLoadMergeDetails: LoadMergeDetails;
   /** When this browser sent the recorded response (ISO time), for the receipt line. */
   answeredAt?: string | null;
 }
@@ -54,21 +43,15 @@ const rejectChoice = cn(
 // A choice is a sentence the agent wrote, up to 4096 characters: it must wrap, not scroll the card.
 const wrapChoice = 'h-auto min-w-0 max-w-full py-sm text-left whitespace-normal break-words';
 
-function ConversationLink({
-  context,
-  label = 'Open original conversation'
-}: {
-  context: HITLContext | undefined;
-  label?: string;
-}) {
+function ConversationLink({ context }: { context: HITLContext | undefined }) {
   if (!context?.session_id) return null;
   return context.role === 'main' ? (
     <Link to="/" className={link}>
-      {label}
+      Open original conversation
     </Link>
   ) : (
     <Link to="/sessions/$id" params={{ id: context.session_id }} className={link}>
-      {label}
+      Open original conversation
     </Link>
   );
 }
@@ -80,11 +63,6 @@ const notRecorded = (snapshot: HITLState): boolean =>
 function errorMessage(snapshot: HITLState): string {
   if (notRecorded(snapshot)) return 'Reload to answer again.';
   return snapshot.error ?? '';
-}
-
-/** The record without the given keys. */
-function without<T>(record: Record<string, T>, keys: string[]): Record<string, T> {
-  return Object.fromEntries(Object.entries(record).filter(([key]) => !keys.includes(key)));
 }
 
 function errorTitle(snapshot: HITLState): string {
@@ -107,16 +85,11 @@ export function HITLRequest({
   snapshot,
   onRespond,
   onRefresh,
-  onLoadMergeDetails,
   answeredAt = null
 }: HITLRequestProps) {
-  const [chosen, setDecisions] = useState<HITLDraft['decisions']>({});
-  // The evidence each Approve was chosen against. An Approve counts only while it still matches.
-  const [approvedKeys, setApprovedKeys] = useState<Record<string, string>>({});
+  const [decisions, setDecisions] = useState<HITLDraft['decisions']>({});
   const [reasons, setReasons] = useState<Record<string, string>>({});
   const [answers, setAnswers] = useState<string[][]>([]);
-  // The Approvals whose evidence moved on since the owner chose them, so the owner can review again.
-  const [evidenceChanged, setEvidenceChanged] = useState<string[]>([]);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const receiptRef = useRef<HTMLParagraphElement>(null);
   // Set by Send. Focus then moves to the receipt once it is recorded, never to <body>.
@@ -131,33 +104,7 @@ export function HITLRequest({
   const problem = view ? viewProblem(view) : null;
   const rawPayload = view && !problem ? view.request.payload : undefined;
   const payload = useMemo(() => parseHITL(rawPayload), [rawPayload]);
-  const mergeReviews = useMemo(
-    () => (view && !problem ? mergeContexts(view) : []),
-    [view, problem]
-  );
-  const decisions = useMemo(() => {
-    const keyOf = (id: string) =>
-      evidenceKey(mergeReviews.find((item) => item.toolId === id)?.facts ?? null);
-    return Object.fromEntries(
-      Object.entries(chosen).filter(
-        ([id, decision]) =>
-          decision !== 'approve' ||
-          (Object.hasOwn(approvedKeys, id) && approvedKeys[id] === keyOf(id))
-      )
-    ) as HITLDraft['decisions'];
-  }, [chosen, approvedKeys, mergeReviews]);
   const decisionOf = (id: string) => (Object.hasOwn(decisions, id) ? decisions[id] : undefined);
-  // An Approve that the filter above drops is removed from the draft, not just hidden, so it cannot
-  // come back if the evidence returns to what it was. The owner is asked to approve again. React
-  // applies this during render and re-renders once, so the next pass finds nothing dropped.
-  const dropped = Object.keys(chosen).filter(
-    (id) => chosen[id] === 'approve' && decisions[id] !== 'approve'
-  );
-  if (dropped.length > 0) {
-    setDecisions((d) => without(d, dropped) as HITLDraft['decisions']);
-    setApprovedKeys((k) => without(k, dropped));
-    setEvidenceChanged(dropped);
-  }
 
   const disabled =
     snapshot.busy ||
@@ -167,19 +114,14 @@ export function HITLRequest({
     !view.writes_enabled ||
     !!view.response;
 
-  const unreviewedApproval = mergeReviews.some(
-    (ctx) => decisionOf(ctx.toolId) === 'approve' && !isReviewable(ctx.facts)
-  );
   const validation = useMemo(() => {
-    if (unreviewedApproval)
-      return 'This merge summary is stale or unavailable. Reject the call or refresh the request.';
     try {
       buildHITLResponse(rawPayload, { decisions, reasons, answers });
       return null;
     } catch (error) {
       return (error as Error).message;
     }
-  }, [unreviewedApproval, rawPayload, decisions, reasons, answers]);
+  }, [rawPayload, decisions, reasons, answers]);
 
   function choose(index: number, choice: string, multiple: boolean) {
     setAnswers((all) => {
@@ -195,18 +137,10 @@ export function HITLRequest({
   }
 
   function submit() {
-    // Only an approval backed by reviewable facts carries the digest the owner saw.
-    const reviewedContext = Object.fromEntries(
-      mergeReviews.flatMap(({ toolId, facts }) =>
-        decisionOf(toolId) === 'approve' && isReviewable(facts)
-          ? [[toolId, facts.summary_digest]]
-          : []
-      )
-    );
     // Send is disabled, then replaced by the receipt. Focus moves to the heading first so it is not lost.
     sending.current = true;
     headingRef.current?.focus();
-    onRespond({ decisions, reasons, answers, reviewedContext });
+    onRespond({ decisions, reasons, answers });
   }
 
   if (!view || problem) {
@@ -247,103 +181,65 @@ export function HITLRequest({
     body = (
       <>
         {payload.hint ? <p className="text-muted-foreground">Agent note: {payload.hint}</p> : null}
-        {evidenceChanged.length > 0 ? (
-          <p role="alert">The merge evidence changed. Review it and approve again.</p>
-        ) : null}
         {tools.map((tool) => {
-          const ctx = mergeReviews.find((item) => item.toolId === tool.id);
           const decision = decisionOf(tool.id);
           return (
-            <div key={tool.id} className="gap-sm grid">
-              {ctx ? (
-                ctx.facts && hasSummary(ctx.facts) ? (
-                  <VerifiedMerge
-                    key={evidenceKey(ctx.facts)}
-                    facts={ctx.facts}
-                    conversation={
-                      <ConversationLink context={context} label="Open agent conversation" />
-                    }
-                    load={onLoadMergeDetails}
+            <fieldset
+              key={tool.id}
+              disabled={disabled}
+              className="gap-sm border-border-subtle pt-sm grid min-w-0 border-t"
+            >
+              <legend className="pr-sm font-medium">{tool.name}</legend>
+              <p className="text-muted-foreground">
+                Call: <code>{tool.call_id}</code>
+              </p>
+              <ClampedText
+                what="arguments"
+                text={clipText(JSON.stringify(tool.args, null, 2), 16384)}
+              />
+              <div className="gap-sm flex flex-wrap">
+                <Button
+                  variant="outline"
+                  className={approveChoice}
+                  aria-label={decisionLabel('Approve', tool)}
+                  aria-pressed={decision === 'approve'}
+                  onClick={() => {
+                    setDecisions((d) => ({ ...d, [tool.id]: 'approve' }));
+                    setReasons((r) =>
+                      Object.fromEntries(Object.entries(r).filter(([id]) => id !== tool.id))
+                    );
+                  }}
+                >
+                  {decision === 'approve' ? <Check className="size-4" aria-hidden="true" /> : null}
+                  {decision === 'approve' ? 'Approved' : 'Approve'}
+                </Button>
+                <Button
+                  variant="outline"
+                  className={rejectChoice}
+                  aria-label={decisionLabel('Reject', tool)}
+                  aria-pressed={decision === 'reject'}
+                  onClick={() => setDecisions((d) => ({ ...d, [tool.id]: 'reject' }))}
+                >
+                  {decision === 'reject' ? <Check className="size-4" aria-hidden="true" /> : null}
+                  {decision === 'reject' ? 'Rejected' : 'Reject'}
+                </Button>
+              </div>
+              {decision === 'reject' ? (
+                <label className="gap-xs grid">
+                  Rejection reason (optional)
+                  <textarea
+                    className={field}
+                    maxLength={8192}
+                    rows={2}
+                    value={reasonText(tool.id)}
+                    onChange={(event) => {
+                      const value = event.currentTarget.value;
+                      setReasons((r) => ({ ...r, [tool.id]: value }));
+                    }}
                   />
-                ) : (
-                  <UnavailableMerge
-                    toolId={tool.id}
-                    reason={
-                      ctx.facts?.summary && !hasSummary(ctx.facts)
-                        ? 'The summary and the request context name different pull requests.'
-                        : null
-                    }
-                    notes={unavailableNotes(view, tool.id)}
-                  />
-                )
+                </label>
               ) : null}
-              <fieldset
-                disabled={disabled}
-                className="gap-sm border-border-subtle pt-sm grid min-w-0 border-t"
-              >
-                <legend className="pr-sm font-medium">{tool.name}</legend>
-                <p className="text-muted-foreground">
-                  Call: <code>{tool.call_id}</code>
-                </p>
-                <ClampedText
-                  what="arguments"
-                  text={clipText(JSON.stringify(tool.args, null, 2), 16384)}
-                />
-                <div className="gap-sm flex flex-wrap">
-                  <Button
-                    variant="outline"
-                    className={approveChoice}
-                    aria-label={decisionLabel('Approve', tool)}
-                    aria-pressed={decision === 'approve'}
-                    disabled={!!ctx && !isReviewable(ctx.facts)}
-                    onClick={() => {
-                      setDecisions((d) => ({ ...d, [tool.id]: 'approve' }));
-                      setApprovedKeys((k) => ({
-                        ...k,
-                        [tool.id]: evidenceKey(ctx?.facts ?? null)
-                      }));
-                      setReasons((r) =>
-                        Object.fromEntries(Object.entries(r).filter(([id]) => id !== tool.id))
-                      );
-                      setEvidenceChanged((ids) => ids.filter((id) => id !== tool.id));
-                    }}
-                  >
-                    {decision === 'approve' ? (
-                      <Check className="size-4" aria-hidden="true" />
-                    ) : null}
-                    {decision === 'approve' ? 'Approved' : 'Approve'}
-                  </Button>
-                  <Button
-                    variant="outline"
-                    className={rejectChoice}
-                    aria-label={decisionLabel('Reject', tool)}
-                    aria-pressed={decision === 'reject'}
-                    onClick={() => {
-                      setDecisions((d) => ({ ...d, [tool.id]: 'reject' }));
-                      setEvidenceChanged((ids) => ids.filter((id) => id !== tool.id));
-                    }}
-                  >
-                    {decision === 'reject' ? <Check className="size-4" aria-hidden="true" /> : null}
-                    {decision === 'reject' ? 'Rejected' : 'Reject'}
-                  </Button>
-                </div>
-                {decision === 'reject' ? (
-                  <label className="gap-xs grid">
-                    Rejection reason (optional)
-                    <textarea
-                      className={field}
-                      maxLength={8192}
-                      rows={2}
-                      value={reasonText(tool.id)}
-                      onChange={(event) => {
-                        const value = event.currentTarget.value;
-                        setReasons((r) => ({ ...r, [tool.id]: value }));
-                      }}
-                    />
-                  </label>
-                ) : null}
-              </fieldset>
-            </div>
+            </fieldset>
           );
         })}
         <p className="text-muted-foreground">{reasonNotice(context?.provider)}</p>

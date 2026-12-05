@@ -185,9 +185,6 @@ type Service struct {
 	WritesEnabled bool
 	Log           *slog.Logger
 	Opts          Options
-	// MergeConfigs binds native tool names to the runtime's named template and provider.
-	MergeConfigs []config.MergeConfiguration
-	MergeRuntime MergeRuntime
 }
 
 // NewService builds the service from the configuration. agents resolves the Agent that runs each
@@ -196,12 +193,10 @@ type Service struct {
 // sessions (every session is then taken to run on the main Agent, the answer is sent as it is and no
 // delivery is woken).
 func NewService(cfg *config.Config, pool *pgxpool.Pool, k Kagent, agents AgentResolver, ready SessionReadier, turns TurnWaker, log *slog.Logger) *Service {
-	runtime, _ := k.(MergeRuntime)
 	return &Service{
 		Pool: pool, Kagent: k, OwnerID: cfg.Identity.OwnerID, Log: log, Agents: agents, Ready: ready, Turns: turns,
 		Agent:         kagent.AgentRef{Namespace: cfg.Kagent.Namespace, Name: cfg.Kagent.MainAgent},
 		WritesEnabled: bool(cfg.OwnerHITLWritesEnabled),
-		MergeConfigs:  cfg.MergeConfigurations, MergeRuntime: runtime,
 	}
 }
 
