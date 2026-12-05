@@ -367,7 +367,7 @@ func (w wsRow) createRequest() *kagentapi.CreateSessionRequest {
 		Agent:     &kagentapi.ResourceReference{Namespace: w.AgentNamespace, Name: w.AgentName},
 		RequestId: w.RequestID,
 		Workspace: &kagentapi.Workspace{
-			Repo: w.RepoURL, Ref: w.Ref, Branch: w.Branch, Depth: w.Depth, ServiceCommand: w.ServiceCommand,
+			Repo: w.RepoURL, Ref: w.Ref, Branch: w.Branch, Depth: w.Depth,
 		},
 	}
 	if e := w.environment(); e != nil {

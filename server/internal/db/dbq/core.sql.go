@@ -217,7 +217,7 @@ const createProject = `-- name: CreateProject :one
 INSERT INTO projects (
     id, user_id, owner, name, full_name, description, default_branch, avatar_url, html_url
 ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-RETURNING id, user_id, owner, name, full_name, description, default_branch, avatar_url, html_url, merge_policy, merge_policy_version, open_pr_count, open_issue_count, metadata_updated_at, created_at, last_used_at, verification_mode, ci_detection, ci_detected_at, workspace_service_command, workspace_service_ports, max_workers, supervisor_profile_id, supervisor_model, supervisor_effort
+RETURNING id, user_id, owner, name, full_name, description, default_branch, avatar_url, html_url, merge_policy, merge_policy_version, open_pr_count, open_issue_count, metadata_updated_at, created_at, last_used_at, verification_mode, ci_detection, ci_detected_at, preview_ports, max_workers, supervisor_profile_id, supervisor_model, supervisor_effort
 `
 
 type CreateProjectParams struct {
@@ -266,8 +266,7 @@ func (q *Queries) CreateProject(ctx context.Context, arg CreateProjectParams) (P
 		&i.VerificationMode,
 		&i.CiDetection,
 		&i.CiDetectedAt,
-		&i.WorkspaceServiceCommand,
-		&i.WorkspaceServicePorts,
+		&i.PreviewPorts,
 		&i.MaxWorkers,
 		&i.SupervisorProfileID,
 		&i.SupervisorModel,
@@ -579,7 +578,7 @@ func (q *Queries) GetCredential(ctx context.Context, id string) (Credential, err
 }
 
 const getProject = `-- name: GetProject :one
-SELECT id, user_id, owner, name, full_name, description, default_branch, avatar_url, html_url, merge_policy, merge_policy_version, open_pr_count, open_issue_count, metadata_updated_at, created_at, last_used_at, verification_mode, ci_detection, ci_detected_at, workspace_service_command, workspace_service_ports, max_workers, supervisor_profile_id, supervisor_model, supervisor_effort FROM projects WHERE id = $1
+SELECT id, user_id, owner, name, full_name, description, default_branch, avatar_url, html_url, merge_policy, merge_policy_version, open_pr_count, open_issue_count, metadata_updated_at, created_at, last_used_at, verification_mode, ci_detection, ci_detected_at, preview_ports, max_workers, supervisor_profile_id, supervisor_model, supervisor_effort FROM projects WHERE id = $1
 `
 
 func (q *Queries) GetProject(ctx context.Context, id string) (Project, error) {
@@ -605,8 +604,7 @@ func (q *Queries) GetProject(ctx context.Context, id string) (Project, error) {
 		&i.VerificationMode,
 		&i.CiDetection,
 		&i.CiDetectedAt,
-		&i.WorkspaceServiceCommand,
-		&i.WorkspaceServicePorts,
+		&i.PreviewPorts,
 		&i.MaxWorkers,
 		&i.SupervisorProfileID,
 		&i.SupervisorModel,
@@ -616,7 +614,7 @@ func (q *Queries) GetProject(ctx context.Context, id string) (Project, error) {
 }
 
 const getProjectByFullName = `-- name: GetProjectByFullName :one
-SELECT id, user_id, owner, name, full_name, description, default_branch, avatar_url, html_url, merge_policy, merge_policy_version, open_pr_count, open_issue_count, metadata_updated_at, created_at, last_used_at, verification_mode, ci_detection, ci_detected_at, workspace_service_command, workspace_service_ports, max_workers, supervisor_profile_id, supervisor_model, supervisor_effort FROM projects WHERE user_id = $1 AND lower(full_name) = lower($2)
+SELECT id, user_id, owner, name, full_name, description, default_branch, avatar_url, html_url, merge_policy, merge_policy_version, open_pr_count, open_issue_count, metadata_updated_at, created_at, last_used_at, verification_mode, ci_detection, ci_detected_at, preview_ports, max_workers, supervisor_profile_id, supervisor_model, supervisor_effort FROM projects WHERE user_id = $1 AND lower(full_name) = lower($2)
 `
 
 type GetProjectByFullNameParams struct {
@@ -647,8 +645,7 @@ func (q *Queries) GetProjectByFullName(ctx context.Context, arg GetProjectByFull
 		&i.VerificationMode,
 		&i.CiDetection,
 		&i.CiDetectedAt,
-		&i.WorkspaceServiceCommand,
-		&i.WorkspaceServicePorts,
+		&i.PreviewPorts,
 		&i.MaxWorkers,
 		&i.SupervisorProfileID,
 		&i.SupervisorModel,
@@ -834,7 +831,7 @@ func (q *Queries) ListCredentialsByBinding(ctx context.Context, bindingID string
 }
 
 const listProjects = `-- name: ListProjects :many
-SELECT id, user_id, owner, name, full_name, description, default_branch, avatar_url, html_url, merge_policy, merge_policy_version, open_pr_count, open_issue_count, metadata_updated_at, created_at, last_used_at, verification_mode, ci_detection, ci_detected_at, workspace_service_command, workspace_service_ports, max_workers, supervisor_profile_id, supervisor_model, supervisor_effort FROM projects WHERE user_id = $1 ORDER BY last_used_at DESC, id
+SELECT id, user_id, owner, name, full_name, description, default_branch, avatar_url, html_url, merge_policy, merge_policy_version, open_pr_count, open_issue_count, metadata_updated_at, created_at, last_used_at, verification_mode, ci_detection, ci_detected_at, preview_ports, max_workers, supervisor_profile_id, supervisor_model, supervisor_effort FROM projects WHERE user_id = $1 ORDER BY last_used_at DESC, id
 `
 
 func (q *Queries) ListProjects(ctx context.Context, userID string) ([]Project, error) {
@@ -866,8 +863,7 @@ func (q *Queries) ListProjects(ctx context.Context, userID string) ([]Project, e
 			&i.VerificationMode,
 			&i.CiDetection,
 			&i.CiDetectedAt,
-			&i.WorkspaceServiceCommand,
-			&i.WorkspaceServicePorts,
+			&i.PreviewPorts,
 			&i.MaxWorkers,
 			&i.SupervisorProfileID,
 			&i.SupervisorModel,
@@ -1155,7 +1151,7 @@ const setProjectMergePolicy = `-- name: SetProjectMergePolicy :one
 UPDATE projects
 SET merge_policy = $2, merge_policy_version = merge_policy_version + 1
 WHERE id = $1
-RETURNING id, user_id, owner, name, full_name, description, default_branch, avatar_url, html_url, merge_policy, merge_policy_version, open_pr_count, open_issue_count, metadata_updated_at, created_at, last_used_at, verification_mode, ci_detection, ci_detected_at, workspace_service_command, workspace_service_ports, max_workers, supervisor_profile_id, supervisor_model, supervisor_effort
+RETURNING id, user_id, owner, name, full_name, description, default_branch, avatar_url, html_url, merge_policy, merge_policy_version, open_pr_count, open_issue_count, metadata_updated_at, created_at, last_used_at, verification_mode, ci_detection, ci_detected_at, preview_ports, max_workers, supervisor_profile_id, supervisor_model, supervisor_effort
 `
 
 type SetProjectMergePolicyParams struct {
@@ -1186,8 +1182,7 @@ func (q *Queries) SetProjectMergePolicy(ctx context.Context, arg SetProjectMerge
 		&i.VerificationMode,
 		&i.CiDetection,
 		&i.CiDetectedAt,
-		&i.WorkspaceServiceCommand,
-		&i.WorkspaceServicePorts,
+		&i.PreviewPorts,
 		&i.MaxWorkers,
 		&i.SupervisorProfileID,
 		&i.SupervisorModel,
@@ -1337,7 +1332,7 @@ UPDATE projects
 SET description = $2, default_branch = $3, avatar_url = $4, open_pr_count = $5,
     open_issue_count = $6, metadata_updated_at = now()
 WHERE id = $1
-RETURNING id, user_id, owner, name, full_name, description, default_branch, avatar_url, html_url, merge_policy, merge_policy_version, open_pr_count, open_issue_count, metadata_updated_at, created_at, last_used_at, verification_mode, ci_detection, ci_detected_at, workspace_service_command, workspace_service_ports, max_workers, supervisor_profile_id, supervisor_model, supervisor_effort
+RETURNING id, user_id, owner, name, full_name, description, default_branch, avatar_url, html_url, merge_policy, merge_policy_version, open_pr_count, open_issue_count, metadata_updated_at, created_at, last_used_at, verification_mode, ci_detection, ci_detected_at, preview_ports, max_workers, supervisor_profile_id, supervisor_model, supervisor_effort
 `
 
 type UpdateProjectMetadataParams struct {
@@ -1379,8 +1374,7 @@ func (q *Queries) UpdateProjectMetadata(ctx context.Context, arg UpdateProjectMe
 		&i.VerificationMode,
 		&i.CiDetection,
 		&i.CiDetectedAt,
-		&i.WorkspaceServiceCommand,
-		&i.WorkspaceServicePorts,
+		&i.PreviewPorts,
 		&i.MaxWorkers,
 		&i.SupervisorProfileID,
 		&i.SupervisorModel,

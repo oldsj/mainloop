@@ -2674,17 +2674,15 @@ paths:
                 oneOf:
                   - $ref: '#/components/schemas/HTTPValidationError'
                   - $ref: '#/components/schemas/HTTPError'
-  /projects/{project_id}/workspace-service:
+  /projects/{project_id}/preview-ports:
     get:
       tags:
         - projects
-      summary: Get Project Workspace Service
+      summary: Get Project Preview Ports
       description: >-
-        The argv of the project's workspace service, a long-running process such as a development
-        server, and the preview ports of the project's workspaces. kagent starts the command in
-        the checkout at every start and resume of a workspace's runtime, so it is running again
-        when a suspended workspace wakes. Empty declares none.
-      operationId: getProjectWorkspaceService
+        The preview ports of the project's workspaces: a workspace created without ports of its own
+        declares these, so its preview URLs list them.
+      operationId: getProjectPreviewPorts
       parameters:
         - name: project_id
           in: path
@@ -2698,7 +2696,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/WorkspaceService'
+                $ref: '#/components/schemas/ProjectPreviewPorts'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -2722,13 +2720,13 @@ paths:
     put:
       tags:
         - projects
-      summary: Set Project Workspace Service
+      summary: Set Project Preview Ports
       description: >-
-        Set the argv of the project's workspace service and its preview ports. Workspaces created
-        afterwards run the command and, unless their create request names ports, declare these
-        ports; existing workspaces keep what they were created with. An empty command declares
-        no service. Owner-only, Mainloop-side configuration, never read from the project's repository.
-      operationId: updateProjectWorkspaceService
+        Set the preview ports of the project's workspaces. Workspaces created afterwards declare
+        these ports unless their create request names ports; existing workspaces keep what they
+        were created with. Owner-only, Mainloop-side configuration, never read from the project's
+        repository.
+      operationId: updateProjectPreviewPorts
       parameters:
         - name: project_id
           in: path
@@ -2741,7 +2739,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/WorkspaceService'
+              $ref: '#/components/schemas/ProjectPreviewPorts'
       responses:
         '401':
           $ref: '#/components/responses/Unauthorized'
@@ -2762,7 +2760,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/WorkspaceService'
+                $ref: '#/components/schemas/ProjectPreviewPorts'
         '404':
           description: Not Found
           content:
@@ -8521,21 +8519,8 @@ components:
       required:
         - mode
       title: ProjectVerificationUpdate
-    WorkspaceService:
+    ProjectPreviewPorts:
       properties:
-        command:
-          type: array
-          maxItems: 61
-          items:
-            type: string
-            minLength: 1
-            maxLength: 4096
-          title: Command
-          description: >-
-            argv of the service; the first element is resolved through PATH in the workspace's
-            environment. Empty declares no service. A workspace runs it through env(1) with
-            MAINLOOP_WORKSPACE_ID and MAINLOOP_PREVIEW_URLS (`<port>=<url>` per declared port,
-            comma-separated) set, which is why it takes at most 61 arguments.
         ports:
           type: array
           maxItems: 16
@@ -8545,15 +8530,12 @@ components:
           description: >-
             Preview ports for the project's workspaces, unique by name and number. A workspace
             created without its own dev.ports (tasks never send any) declares these, so its
-            preview URLs and MAINLOOP_PREVIEW_URLS list them. At most 16, so the preview URLs fit
-            one 4096-byte argument. Independent of the command: ports without a service are
-            allowed.
+            preview URLs list them.
       additionalProperties: false
       type: object
       required:
-        - command
         - ports
-      title: WorkspaceService
+      title: ProjectPreviewPorts
     VerificationMode:
       type: string
       enum:
@@ -11246,7 +11228,7 @@ components:
             $ref: '#/components/schemas/WorkspacePort'
           type: array
           title: Ports
-          description: The workspace's preview ports. Absent, the workspace takes its project's workspace-service ports; an empty list declares none.
+          description: The workspace's preview ports. Absent, the workspace takes its project's preview ports; an empty list declares none.
         idle_timeout_minutes:
           type: integer
           description: Recorded only. kagent decides when an idle runtime sleeps; Mainloop no longer suspends a workspace after this time.

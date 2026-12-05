@@ -666,7 +666,7 @@ func (s *Service) plan(ctx context.Context, body api.CreateWorkspaceRequest) (pl
 		return plan{}, err
 	}
 	if !ownPorts {
-		if ports, err = projects.ServicePorts(project); err != nil {
+		if ports, err = projects.PreviewPorts(project); err != nil {
 			return plan{}, err
 		}
 	}
@@ -709,10 +709,6 @@ func (s *Service) plan(ctx context.Context, body api.CreateWorkspaceRequest) (pl
 		return plan{}, err
 	}
 	id := uuid.NewString()
-	service, err := serviceCommand(project.WorkspaceServiceCommand, s.Config.Preview.BaseURL, id, ports)
-	if err != nil {
-		return plan{}, &InvalidError{err.Error()}
-	}
 	return plan{
 		id: id, kind: kind, project: project, repoURL: project.HTMLURL, ref: ref, branch: branch,
 		insert: dbq.InsertWorkspaceParams{
@@ -720,7 +716,6 @@ func (s *Service) plan(ctx context.Context, body api.CreateWorkspaceRequest) (pl
 			Branch: branch, Depth: int32(depth), AgentKind: kind, AgentNamespace: agent.Namespace, AgentName: agent.Name,
 			Ports:              portJSON,
 			IdleTimeoutMinutes: int32(idle), Environment: env, RequestID: uuid.NewString(),
-			ServiceCommand: service,
 		},
 	}, nil
 }

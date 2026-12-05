@@ -849,31 +849,30 @@ type PrivilegedApproval struct {
 }
 
 type Project struct {
-	ID                      string
-	UserID                  string
-	Owner                   string
-	Name                    string
-	FullName                string
-	Description             *string
-	DefaultBranch           string
-	AvatarURL               *string
-	HTMLURL                 string
-	MergePolicy             dbstate.MergePolicy
-	MergePolicyVersion      int64
-	OpenPRCount             int32
-	OpenIssueCount          int32
-	MetadataUpdatedAt       *time.Time
-	CreatedAt               time.Time
-	LastUsedAt              time.Time
-	VerificationMode        string
-	CiDetection             json.RawMessage
-	CiDetectedAt            *time.Time
-	WorkspaceServiceCommand []string
-	WorkspaceServicePorts   json.RawMessage
-	MaxWorkers              *int32
-	SupervisorProfileID     *string
-	SupervisorModel         *string
-	SupervisorEffort        *string
+	ID                  string
+	UserID              string
+	Owner               string
+	Name                string
+	FullName            string
+	Description         *string
+	DefaultBranch       string
+	AvatarURL           *string
+	HTMLURL             string
+	MergePolicy         dbstate.MergePolicy
+	MergePolicyVersion  int64
+	OpenPRCount         int32
+	OpenIssueCount      int32
+	MetadataUpdatedAt   *time.Time
+	CreatedAt           time.Time
+	LastUsedAt          time.Time
+	VerificationMode    string
+	CiDetection         json.RawMessage
+	CiDetectedAt        *time.Time
+	PreviewPorts        json.RawMessage
+	MaxWorkers          *int32
+	SupervisorProfileID *string
+	SupervisorModel     *string
+	SupervisorEffort    *string
 }
 
 type ProjectDotfilesSource struct {
@@ -1500,7 +1499,6 @@ type Workspace struct {
 	IdleSuspendedAt    *time.Time
 	CreatedAt          time.Time
 	UpdatedAt          time.Time
-	ServiceCommand     []string
 }
 
 type WorkspaceOp struct {
