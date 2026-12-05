@@ -188,8 +188,9 @@ the Session, and Mainloop's tools are ordinary HTTP services the actor calls.
 
 All three are one image and one pod (`mainloop-backend`) rendered by the Helm chart. Implemented.
 
-**Credentials.** MCP uses the kagent Actor JWT: kagent injects it for the Mainloop MCP origins,
-and the MCP listener verifies it against kagent's JWKS and requires it to name the binding's
+**Credentials.** MCP uses the Substrate Actor JWT: kagent's `RemoteMCPServer` `actorJwt` has
+Substrate's egress gateway inject it for the Mainloop MCP origins, and the MCP listener verifies it
+against Substrate's issuer (`https://idp.ate-system.svc`) and requires its Actor to be the binding's
 current kagent Session, whose session must still be live. Mainloop issues and stores nothing for
 MCP. Implemented; tested with a fake JWKS, not measured against a live kagent. Git read and Git
 push still use per-binding `ml_` bearers: Mainloop keeps only their SHA-256, publishes each as an

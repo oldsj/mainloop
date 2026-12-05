@@ -88,17 +88,18 @@ type Identity struct {
 	IsTestEnv bool `env:"IS_TEST_ENV"`
 }
 
-// MCPActorJWT is how the MCP listener verifies the kagent Actor JWT an agent presents as its
-// bearer (docs/specs/credentials.md). serve-mcp refuses to start without an issuer and a JWKS URL.
+// MCPActorJWT is how the MCP listener verifies the Substrate Actor JWT an agent's requests carry
+// (docs/specs/credentials.md). serve-mcp refuses to start without an issuer and a JWKS URL.
 type MCPActorJWT struct {
-	// Issuer is the iss every token must carry.
+	// Issuer is the iss every token must carry (Substrate's, https://idp.ate-system.svc).
 	Issuer string `env:"MCP_ACTOR_JWT_ISSUER"`
-	// JWKSURL is kagent's key set; RSA, ECDSA and Ed25519 keys are accepted.
+	// JWKSURL is the issuer's key set; RSA, ECDSA and Ed25519 keys are accepted.
 	JWKSURL string `env:"MCP_ACTOR_JWT_JWKS_URL"`
 	// Audience must be among the token's aud.
 	Audience string `env:"MCP_ACTOR_JWT_AUDIENCE" envDefault:"mainloop-mcp"`
-	// Claim names the Actor, "session-<kagent Session id>".
-	Claim string `env:"MCP_ACTOR_JWT_CLAIM" envDefault:"sub"`
+	// CAFile holds extra PEM roots for the JWKS endpoint's TLS, such as Substrate's servicedns
+	// trust bundle. Empty trusts the system roots only.
+	CAFile string `env:"MCP_ACTOR_JWT_CA_FILE"`
 }
 
 // GitHub App credentials. The private key is a single-line base64 PEM; the GitHub client

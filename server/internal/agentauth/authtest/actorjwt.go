@@ -58,19 +58,26 @@ func JWKSURL() string {
 
 // Verifier is an Actor JWT verifier that trusts the test key.
 func Verifier() *agentauth.ActorJWT {
-	v, err := agentauth.NewActorJWT(Issuer, JWKSURL(), Audience, "sub")
+	v, err := agentauth.NewActorJWT(Issuer, JWKSURL(), Audience, "")
 	if err != nil {
 		panic(err)
 	}
 	return v
 }
 
-// Claims are the claims of a valid Actor JWT for the Actor of kagent Session ksid.
+// Atespace is the Substrate atespace of the test Actors.
+const Atespace = "kagent"
+
+// Claims are the claims of a valid Actor JWT for the Actor of kagent Session ksid, shaped as
+// Substrate mints them (go.ate.dev/substrate cmd/ateapi/internal/controlapi/actor.go).
 func Claims(ksid string) jwt.MapClaims {
 	now := time.Now()
+	name := agentauth.ActorPrefix + ksid
 	return jwt.MapClaims{
-		"iss": Issuer, "aud": []string{Audience, "kagent-agent-info"}, "sub": agentauth.ActorPrefix + ksid,
-		"iat": now.Unix(), "exp": now.Add(15 * time.Minute).Unix(),
+		"iss": Issuer, "aud": []string{Audience, "kagent-agent-info"}, "sub": "actor/" + Atespace + "/" + name,
+		"iat": now.Unix(), "nbf": now.Add(-5 * time.Minute).Unix(), "exp": now.Add(15 * time.Minute).Unix(),
+		"jti":                "test",
+		agentauth.ActorClaim: map[string]any{"atespace": Atespace, "actorName": name, "actorUID": "uid-" + ksid},
 	}
 }
 

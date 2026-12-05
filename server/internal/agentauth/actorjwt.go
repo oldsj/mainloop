@@ -7,6 +7,8 @@ import (
 	"crypto/ed25519"
 	"crypto/elliptic"
 	"crypto/rsa"
+	"crypto/tls"
+	"crypto/x509"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -14,6 +16,7 @@ import (
 	"io"
 	"math/big"
 	"net/http"
+	"os"
 	"strings"
 	"sync"
 	"time"
@@ -23,6 +26,10 @@ import (
 
 // ActorPrefix starts the name of the kagent Actor that runs a Session: "session-<kagent Session id>".
 const ActorPrefix = "session-"
+
+// ActorClaim is the claim in which Substrate names the Actor a token was minted for:
+// {"atespace", "actorName", "actorUID"}. The token's sub is "actor/<atespace>/<actorName>".
+const ActorClaim = "actor.ate.dev"
 
 // actorMethods are the signing algorithms an Actor JWT may use: RSA, ECDSA and Ed25519. "none" and
 // the HMAC family are never accepted, so a token cannot choose a shared-secret check.
@@ -40,16 +47,18 @@ const (
 	clockSkew = 30 * time.Second
 )
 
-// ActorJWT verifies the kagent Actor JWT an agent presents to the MCP listener: the signature
-// against kagent's JWKS, the issuer, the audience and the expiry, and returns the kagent Session id
-// the Actor named in Claim runs.
+// ActorJWT verifies the Actor JWT Substrate's egress gateway injects into an agent's MCP requests:
+// the signature against the issuer's JWKS, the issuer, the audience and the expiry, and returns the
+// kagent Session id the Actor named in [ActorClaim] runs.
 type ActorJWT struct {
 	Issuer   string
 	Audience string
-	// Claim is the claim that names the Actor ("sub" by default).
-	Claim   string
-	JWKSURL string
-	HTTP    *http.Client
+	JWKSURL  string
+	// CAFile, when set, holds extra PEM roots for the JWKS endpoint's TLS (Substrate's servicedns
+	// trust bundle). It is read on each fetch, so a rotated bundle is picked up.
+	CAFile string
+	// HTTP fetches the key set; nil builds a client that trusts the system roots and CAFile.
+	HTTP *http.Client
 	// Now is the clock; nil means time.Now.
 	Now func() time.Time
 
@@ -60,8 +69,8 @@ type ActorJWT struct {
 }
 
 // NewActorJWT builds the verifier. Issuer and the JWKS URL are required; an empty audience is
-// "mainloop-mcp" and an empty claim "sub".
-func NewActorJWT(issuer, jwksURL, audience, claim string) (*ActorJWT, error) {
+// "mainloop-mcp". caFile, when set, must hold at least one PEM certificate.
+func NewActorJWT(issuer, jwksURL, audience, caFile string) (*ActorJWT, error) {
 	if strings.TrimSpace(issuer) == "" {
 		return nil, errors.New("agentauth: MCP_ACTOR_JWT_ISSUER is required")
 	}
@@ -71,11 +80,45 @@ func NewActorJWT(issuer, jwksURL, audience, claim string) (*ActorJWT, error) {
 	if audience == "" {
 		audience = "mainloop-mcp"
 	}
-	if claim == "" {
-		claim = "sub"
+	if caFile != "" {
+		if _, err := rootsWith(caFile); err != nil {
+			return nil, err
+		}
 	}
-	return &ActorJWT{Issuer: issuer, JWKSURL: jwksURL, Audience: audience, Claim: claim,
-		HTTP: &http.Client{Timeout: 10 * time.Second}}, nil
+	return &ActorJWT{Issuer: issuer, JWKSURL: jwksURL, Audience: audience, CAFile: caFile}, nil
+}
+
+// rootsWith is the system roots plus the PEM certificates in caFile.
+func rootsWith(caFile string) (*x509.CertPool, error) {
+	pem, err := os.ReadFile(caFile)
+	if err != nil {
+		return nil, fmt.Errorf("agentauth: read MCP_ACTOR_JWT_CA_FILE: %w", err)
+	}
+	pool, err := x509.SystemCertPool()
+	if err != nil || pool == nil {
+		pool = x509.NewCertPool()
+	}
+	if !pool.AppendCertsFromPEM(pem) {
+		return nil, fmt.Errorf("agentauth: MCP_ACTOR_JWT_CA_FILE %s holds no PEM certificate", caFile)
+	}
+	return pool, nil
+}
+
+// client is the HTTP client for one key set fetch.
+func (v *ActorJWT) client() (*http.Client, error) {
+	if v.HTTP != nil {
+		return v.HTTP, nil
+	}
+	transport := http.DefaultTransport.(*http.Transport).Clone()
+	if v.CAFile != "" {
+		roots, err := rootsWith(v.CAFile)
+		if err != nil {
+			return nil, err
+		}
+		transport.TLSClientConfig = &tls.Config{RootCAs: roots, MinVersion: tls.VersionTLS12}
+	}
+	return &http.Client{Transport: transport, Timeout: 10 * time.Second,
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}, nil
 }
 
 // errInvalidToken is a token or key that fails a check. The reason is not told to the caller:
@@ -105,12 +148,27 @@ func (v *ActorJWT) KagentSession(ctx context.Context, token string) (string, err
 	if err := v.checkClaims(claims); err != nil {
 		return "", ErrUnauthorized
 	}
-	name, _ := claims[v.Claim].(string)
-	id, ok := strings.CutPrefix(name, ActorPrefix)
+	id, ok := strings.CutPrefix(actorName(claims), ActorPrefix)
 	if !ok || id == "" {
 		return "", ErrUnauthorized
 	}
 	return id, nil
+}
+
+// actorName is the Actor a Substrate Actor token names, or "" when the token names none: the
+// [ActorClaim] must carry the atespace and name, and sub must agree with them. Substrate's
+// worker-for-actor tokens use another claim and subject, so they name no Actor here.
+func actorName(c jwt.MapClaims) string {
+	actor, _ := c[ActorClaim].(map[string]any)
+	atespace, _ := actor["atespace"].(string)
+	name, _ := actor["actorName"].(string)
+	if atespace == "" || name == "" {
+		return ""
+	}
+	if sub, _ := c["sub"].(string); sub != "actor/"+atespace+"/"+name {
+		return ""
+	}
+	return name
 }
 
 func (v *ActorJWT) now() time.Time {
@@ -248,9 +306,9 @@ func (v *ActorJWT) fetch(ctx context.Context) (map[string]crypto.PublicKey, erro
 	if err != nil {
 		return nil, fmt.Errorf("agentauth: JWKS request: %w", err)
 	}
-	client := v.HTTP
-	if client == nil {
-		client = http.DefaultClient
+	client, err := v.client()
+	if err != nil {
+		return nil, err
 	}
 	resp, err := client.Do(req)
 	if err != nil {

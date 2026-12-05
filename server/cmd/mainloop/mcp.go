@@ -29,9 +29,10 @@ import (
 )
 
 // serveMCP runs the MCP listener. It reads the database and never touches Kubernetes; agents
-// authenticate with the kagent Actor JWT, checked against kagent's key set.
+// authenticate with the Actor JWT Substrate's egress gateway injects, checked against the issuer's
+// key set.
 func serveMCP(ctx context.Context, cfg *config.Config, log *slog.Logger) error {
-	tokens, err := agentauth.NewActorJWT(cfg.MCPActorJWT.Issuer, cfg.MCPActorJWT.JWKSURL, cfg.MCPActorJWT.Audience, cfg.MCPActorJWT.Claim)
+	tokens, err := agentauth.NewActorJWT(cfg.MCPActorJWT.Issuer, cfg.MCPActorJWT.JWKSURL, cfg.MCPActorJWT.Audience, cfg.MCPActorJWT.CAFile)
 	if err != nil {
 		return err
 	}

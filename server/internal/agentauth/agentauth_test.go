@@ -156,13 +156,23 @@ func TestAuthenticate(t *testing.T) {
 			t.Fatal(err)
 		}
 		for name, tok := range map[string]string{
-			"wrong audience":   with(func(c jwt.MapClaims) { c["aud"] = "kagent-agent-info" }),
-			"no audience":      with(func(c jwt.MapClaims) { delete(c, "aud") }),
-			"wrong issuer":     with(func(c jwt.MapClaims) { c["iss"] = "https://elsewhere.test" }),
-			"expired":          with(func(c jwt.MapClaims) { c["exp"] = time.Now().Add(-2 * time.Minute).Unix() }),
-			"no expiry":        with(func(c jwt.MapClaims) { delete(c, "exp") }),
-			"not yet valid":    with(func(c jwt.MapClaims) { c["nbf"] = time.Now().Add(10 * time.Minute).Unix() }),
-			"not an Actor":     with(func(c jwt.MapClaims) { c["sub"] = s.KagentSessionID }),
+			"wrong audience": with(func(c jwt.MapClaims) { c["aud"] = "kagent-agent-info" }),
+			"no audience":    with(func(c jwt.MapClaims) { delete(c, "aud") }),
+			"wrong issuer":   with(func(c jwt.MapClaims) { c["iss"] = "https://elsewhere.test" }),
+			"expired":        with(func(c jwt.MapClaims) { c["exp"] = time.Now().Add(-2 * time.Minute).Unix() }),
+			"no expiry":      with(func(c jwt.MapClaims) { delete(c, "exp") }),
+			"not yet valid":  with(func(c jwt.MapClaims) { c["nbf"] = time.Now().Add(10 * time.Minute).Unix() }),
+			"not an Actor":   with(func(c jwt.MapClaims) { delete(c, agentauth.ActorClaim) }),
+			"sub disagrees":  with(func(c jwt.MapClaims) { c["sub"] = "actor/kagent/session-other" }),
+			"not a Session": with(func(c jwt.MapClaims) {
+				c[agentauth.ActorClaim] = map[string]any{"atespace": "kagent", "actorName": s.KagentSessionID}
+				c["sub"] = "actor/kagent/" + s.KagentSessionID
+			}),
+			"worker token": with(func(c jwt.MapClaims) {
+				c["worker-for-actor.ate.dev"] = c[agentauth.ActorClaim]
+				delete(c, agentauth.ActorClaim)
+				c["sub"] = "worker-for-actor/kagent/session-" + s.KagentSessionID
+			}),
 			"unknown session":  authtest.ActorToken("no-such-session"),
 			"bad signature":    badSignature,
 			"alg none":         unsigned,
@@ -190,15 +200,15 @@ func TestAuthenticate(t *testing.T) {
 			t.Errorf("the valid token was refused: %v", err)
 		}
 	})
-	t.Run("custom claim and audience", func(t *testing.T) {
+	t.Run("custom audience", func(t *testing.T) {
 		s := env.Seed(t, authtest.Agent{Role: dbstate.RoleAgent, Grant: dbstate.GrantWorkspace})
-		v, err := agentauth.NewActorJWT(authtest.Issuer, authtest.JWKSURL(), "other-aud", "actor")
+		v, err := agentauth.NewActorJWT(authtest.Issuer, authtest.JWKSURL(), "other-aud", "")
 		if err != nil {
 			t.Fatal(err)
 		}
 		custom := &agentauth.Authenticator{Q: dbq.New(d.Pool), Tokens: v}
 		c := authtest.Claims(s.KagentSessionID)
-		c["aud"], c["actor"], c["sub"] = "other-aud", c["sub"], "someone-else"
+		c["aud"] = "other-aud"
 		if got, err := custom.Authenticate(ctx, authtest.Sign(c)); err != nil || got.BindingID != s.SessionID {
 			t.Errorf("actor = %+v, %v", got, err)
 		}

@@ -69,10 +69,6 @@ substrateRouterAuth:
   enabled: true
 
 config:
-  # The kagent Actor JWT serve-mcp verifies (docs/specs/credentials.md). Placeholders until kagent's
-  # issuer and key set URL are confirmed.
-  MCP_ACTOR_JWT_ISSUER: https://kagent-controller.kagent.svc.cluster.local
-  MCP_ACTOR_JWT_JWKS_URL: http://kagent-controller.kagent.svc.cluster.local:8083/.well-known/jwks.json
   # Domains come from mainloop-site.
   FRONTEND_DOMAIN: null
   FRONTEND_SCHEME: https
