@@ -74,10 +74,10 @@ In production (infrastructure repository, `k8s/apps/kagent/base/`):
   deployment values that change; they are not repeated here.
 - The workspace harnesses' Git read and push proxy origins pointed at Mainloop's
   `mainloop-git-read` and `mainloop-git-push` Services, which are removed. Agent Git instead needs
-  the infrastructure repository's EgressPolicy that injects the agent Git token for `github.com`
-  and `api.github.com` (infra#1287); see [Agent Git](../specs/agent-git.md).
-- The Claude harnesses set `KAGENT_CLAUDE_DRIVER=sdk`: one long-lived Agent SDK session per
-  kagent Session, which is what makes steering and the live view possible.
+  the infrastructure repository's EgressPolicy `github` that injects the agent Git token for
+  `github.com` and `api.github.com`; see [Agent Git](../specs/agent-git.md).
+- The Claude harnesses run upstream kagent's `claude -p` process driver (since 2026-12-05; before,
+  the Agent SDK driver, which the removed live view and steering needed).
 - Every Mainloop Agent has the `package-registries` egress policy (npm, PyPI, the Go proxy).
 - Provider credentials are subscription OAuth tokens in `ModelConfig` Secrets, owned by kagent.
 
@@ -113,11 +113,12 @@ flowchart TB
 
 - kagent's managed Claude profile runs the SDK with `permissionMode: "bypassPermissions"`
   (`go/harness/claude/internal/driver/sdk.go` in the kagent fork). Codex runs with native approvals
-  off. The owner can change the mode of a live session from the live view (Shift+Tab).
+  off.
 - The actor sees no GitHub credential. Git to GitHub carries a GitHub App installation token that
   Mainloop refreshes into one Secret and the gateway injects. The token can write only while every
-  covered project's default branch has a ruleset requiring a pull request and status checks, so
-  the ruleset, not Mainloop, keeps pushes off the default branch. See [Agent Git](../specs/agent-git.md).
+  covered project's default branch has a ruleset requiring a pull request and status checks (or is
+  explicitly exempt), so the ruleset, not Mainloop, keeps pushes off the default branch. See
+  [Agent Git](../specs/agent-git.md).
 - The actor holds one `ml_` bearer, for MCP. kagent injects it by origin from a Secret Mainloop
   publishes; Mainloop stores only its hash. See [credentials](../specs/credentials.md).
 - Merges go through `merge_pull_request`, which applies the project's merge policy (`auto` or
@@ -180,7 +181,7 @@ sequenceDiagram
   S->>K: tool call needs permission
   K-->>ML: A2A task input-required (tool approval request)
   ML->>ML: HITL scan records a hitl_requests row
-  ML-->>You: approval card (live view shows "1. Yes / 2. No")
+  ML-->>You: approval card
   You->>ML: POST /hitl/{request_id}/respond
   ML->>ML: record the response
   ML->>K: A2A message on the task (tool_approval_response)

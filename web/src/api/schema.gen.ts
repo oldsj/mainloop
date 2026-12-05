@@ -845,7 +845,7 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
-  '/projects/{project_id}/workspace-service': {
+  '/projects/{project_id}/preview-ports': {
     parameters: {
       query?: never;
       header?: never;
@@ -853,15 +853,15 @@ export interface paths {
       cookie?: never;
     };
     /**
-     * Get Project Workspace Service
-     * @description The argv of the project's workspace service, a long-running process such as a development server, and the preview ports of the project's workspaces. kagent starts the command in the checkout at every start and resume of a workspace's runtime, so it is running again when a suspended workspace wakes. Empty declares none.
+     * Get Project Preview Ports
+     * @description The preview ports of the project's workspaces: a workspace created without ports of its own declares these, so its preview URLs list them.
      */
-    get: operations['getProjectWorkspaceService'];
+    get: operations['getProjectPreviewPorts'];
     /**
-     * Set Project Workspace Service
-     * @description Set the argv of the project's workspace service and its preview ports. Workspaces created afterwards run the command and, unless their create request names ports, declare these ports; existing workspaces keep what they were created with. An empty command declares no service. Owner-only, Mainloop-side configuration, never read from the project's repository.
+     * Set Project Preview Ports
+     * @description Set the preview ports of the project's workspaces. Workspaces created afterwards declare these ports unless their create request names ports; existing workspaces keep what they were created with. Owner-only, Mainloop-side configuration, never read from the project's repository.
      */
-    put: operations['updateProjectWorkspaceService'];
+    put: operations['updateProjectPreviewPorts'];
     post?: never;
     delete?: never;
     options?: never;
@@ -1604,35 +1604,6 @@ export interface paths {
      * @description Turn the open-web `web_fetch` MCP tool on or off for this session's agent (docs/specs/web-fetch.md). Off by default for every session. An agent also has the tool when the task it runs was created with `web_fetch` (`from_task`); this call changes only the session's own flag. Turning it off takes effect at the agent's next tool call; turning it on, when the agent next lists its tools. The main thread is a session like any other here.
      */
     post: operations['setSessionWebFetch'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/sessions/{session_id}/live': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /**
-     * Live Session WebSocket
-     * @description Upgrades to a WebSocket with subprotocol `kagent.sdk-runner.v1` (the SDK runner's client
-     *     event protocol, one JSON object per text frame) for a session whose `NativeSessionInfo.live`
-     *     is true. The server bootstraps the runner and keeps its token; frames are relayed verbatim
-     *     both ways. Connecting to a sleeping session wakes it, so that needs `wake=1`, which the client
-     *     sends only on an owner action (sending, or pressing wake); a reconnect of its own is refused
-     *     with 409 while kagent reports the session asleep.
-     *
-     *     404 when the session is not the owner's, has no kagent session, or its Agent is not live.
-     *     409 when the session is asleep and `wake` was not asked for.
-     *     503 while the session cannot be reached yet; the client retries with backoff.
-     */
-    get: operations['getSessionLive'];
-    put?: never;
-    post?: never;
     delete?: never;
     options?: never;
     head?: never;
@@ -2971,16 +2942,11 @@ export interface components {
     ProjectVerificationUpdate: {
       mode: components['schemas']['VerificationMode'];
     };
-    /** WorkspaceService */
-    WorkspaceService: {
-      /**
-       * Command
-       * @description argv of the service; the first element is resolved through PATH in the workspace's environment. Empty declares no service. A workspace runs it through env(1) with MAINLOOP_WORKSPACE_ID and MAINLOOP_PREVIEW_URLS (`<port>=<url>` per declared port, comma-separated) set, which is why it takes at most 61 arguments.
-       */
-      command: string[];
+    /** ProjectPreviewPorts */
+    ProjectPreviewPorts: {
       /**
        * Ports
-       * @description Preview ports for the project's workspaces, unique by name and number. A workspace created without its own dev.ports (tasks never send any) declares these, so its preview URLs and MAINLOOP_PREVIEW_URLS list them. At most 16, so the preview URLs fit one 4096-byte argument. Independent of the command: ports without a service are allowed.
+       * @description Preview ports for the project's workspaces, unique by name and number. A workspace created without its own dev.ports (tasks never send any) declares these, so its preview URLs list them.
        */
       ports: components['schemas']['WorkspacePort'][];
     };
@@ -3186,18 +3152,6 @@ export interface components {
       deliveries: components['schemas']['NativeDeliveryInfo'][];
       /** Note */
       note: string | null;
-      /**
-       * Live
-       * @description Whether the session's Agent runs the Agent SDK runner, so GET /sessions/{session_id}/live serves a live WebSocket view of it.
-       * @default false
-       */
-      live: boolean;
-      /**
-       * Always Warm
-       * @description Whether Mainloop keeps this session's runtime awake itself, so it never suspends and the live view never detaches (the main thread, when MAINLOOP_MAIN_ALWAYS_WARM is set). Other sessions let kagent suspend an idle runtime and wake it on the next message.
-       * @default false
-       */
-      always_warm: boolean;
     };
     SupervisorRestart: {
       request_id: string;
@@ -4084,11 +4038,6 @@ export interface components {
        */
       message_id?: string;
       /**
-       * Steer
-       * @description Join the session's running turn at its next tool boundary, as a message typed while Claude Code works does, instead of queueing behind it. It joins only when the session's agent takes steers, a turn is running, and the message is not a slash command; otherwise it is an ordinary message. A steer that cannot join after all runs as the next turn, once. A message with files or images is never a steer.
-       */
-      steer?: boolean;
-      /**
        * Image Ids
        * @description IDs of images uploaded with POST /sessions/{session_id}/images (still unattached) to attach to this message, in order. At most 20. The message may be empty when at least one image is given.
        */
@@ -4417,7 +4366,7 @@ export interface components {
     WorkspaceDev: {
       /**
        * Ports
-       * @description The workspace's preview ports. Absent, the workspace takes its project's workspace-service ports; an empty list declares none.
+       * @description The workspace's preview ports. Absent, the workspace takes its project's preview ports; an empty list declares none.
        */
       ports?: components['schemas']['WorkspacePort'][];
       /**
@@ -4634,10 +4583,10 @@ export interface components {
     };
     SessionMessageResponse: {
       /**
-       * @description `queued`: recorded durably behind an open turn, and delivered in its own turn once that one ends; `ok`: admitted at once; `steered`: recorded to join the running turn (if it cannot, it runs as the next turn).
+       * @description `queued`: recorded durably behind an open turn, and delivered in its own turn once that one ends; `ok`: admitted at once.
        * @enum {string}
        */
-      status: 'ok' | 'queued' | 'steered';
+      status: 'ok' | 'queued';
       message_id: string;
     };
     SessionCancelResponse: {
@@ -9379,7 +9328,7 @@ export interface operations {
       };
     };
   };
-  getProjectWorkspaceService: {
+  getProjectPreviewPorts: {
     parameters: {
       query?: never;
       header?: never;
@@ -9396,7 +9345,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['WorkspaceService'];
+          'application/json': components['schemas']['ProjectPreviewPorts'];
         };
       };
       401: components['responses']['Unauthorized'];
@@ -9429,7 +9378,7 @@ export interface operations {
       };
     };
   };
-  updateProjectWorkspaceService: {
+  updateProjectPreviewPorts: {
     parameters: {
       query?: never;
       header?: never;
@@ -9440,7 +9389,7 @@ export interface operations {
     };
     requestBody: {
       content: {
-        'application/json': components['schemas']['WorkspaceService'];
+        'application/json': components['schemas']['ProjectPreviewPorts'];
       };
     };
     responses: {
@@ -9450,7 +9399,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['WorkspaceService'];
+          'application/json': components['schemas']['ProjectPreviewPorts'];
         };
       };
       401: components['responses']['Unauthorized'];
@@ -11786,7 +11735,7 @@ export interface operations {
           'application/json': components['schemas']['SessionMessageResponse'];
         };
       };
-      /** @description Accepted: recorded durably as queued behind an open turn and delivered once that turn ends, or recorded to join the running turn (`steered`). */
+      /** @description Accepted: recorded durably as queued behind an open turn and delivered once that turn ends. */
       202: {
         headers: {
           [name: string]: unknown;
@@ -12175,86 +12124,6 @@ export interface operations {
           'application/json':
             | components['schemas']['HTTPValidationError']
             | components['schemas']['HTTPError'];
-        };
-      };
-    };
-  };
-  getSessionLive: {
-    parameters: {
-      query?: {
-        /** @description `1` wakes a sleeping session (an owner action). Without it a sleeping session is 409. */
-        wake?: '1';
-        /** @description Resume after this event `seq`; events still in the runner's backlog are replayed in `hello`. */
-        since?: number;
-      };
-      header?: never;
-      path: {
-        session_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Switching to the WebSocket protocol `kagent.sdk-runner.v1`. */
-      101: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description Not a WebSocket upgrade request. */
-      400: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['HTTPError'];
-        };
-      };
-      401: components['responses']['Unauthorized'];
-      /** @description Forbidden */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['HTTPError'];
-        };
-      };
-      /** @description Not Found */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['HTTPError'];
-        };
-      };
-      /** @description The session is asleep and `wake` was not asked for. */
-      409: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['HTTPError'];
-        };
-      };
-      /** @description The runner refused the connection or failed. */
-      502: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['HTTPError'];
-        };
-      };
-      /** @description The session is waking or unreachable; retry with backoff. */
-      503: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['HTTPError'];
         };
       };
     };

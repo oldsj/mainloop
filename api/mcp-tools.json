@@ -592,43 +592,6 @@
             "minLength": 1,
             "type": "string"
           },
-          "workspace_service": {
-            "additionalProperties": false,
-            "properties": {
-              "command": {
-                "items": {
-                  "maxLength": 4096,
-                  "minLength": 1,
-                  "type": "string"
-                },
-                "maxItems": 61,
-                "type": "array"
-              },
-              "ports": {
-                "items": {
-                  "additionalProperties": false,
-                  "properties": {
-                    "name": {
-                      "maxLength": 32,
-                      "minLength": 1,
-                      "type": "string"
-                    },
-                    "number": {
-                      "maximum": 65535,
-                      "minimum": 1,
-                      "type": "integer"
-                    }
-                  },
-                  "required": ["name", "number"],
-                  "type": "object"
-                },
-                "maxItems": 16,
-                "type": "array"
-              }
-            },
-            "required": ["command"],
-            "type": "object"
-          },
           "workspace_size": {
             "maxLength": 40,
             "minLength": 1,
@@ -1137,32 +1100,6 @@
       }
     },
     {
-      "name": "steer",
-      "description": "Send a message into a managed task's running turn; it joins at the next tool boundary. Where the turn cannot take it (none running, waiting on input, an agent without steering) it is queued as the task's next message instead; the result says steered, queued or sent. Reuse request_id to retry.",
-      "input_schema": {
-        "additionalProperties": false,
-        "properties": {
-          "request_id": {
-            "maxLength": 100,
-            "minLength": 1,
-            "type": "string"
-          },
-          "task_id": {
-            "maxLength": 100,
-            "minLength": 1,
-            "type": "string"
-          },
-          "text": {
-            "maxLength": 8000,
-            "minLength": 1,
-            "type": "string"
-          }
-        },
-        "required": ["task_id", "request_id", "text"],
-        "type": "object"
-      }
-    },
-    {
       "name": "follow_up",
       "description": "Send a message to a managed task's own native session, which keeps the agent's context. A task that is running, waiting or blocked takes it as its next message and goes back to running; a completed coordination task reopens on the same session. Cancelled and failed tasks and completed code tasks are refused, as is a task whose native session is gone (use a new task). The result says sent or queued, and whether the task reopened. Reuse request_id to retry.",
       "input_schema": {
@@ -1190,7 +1127,7 @@
     },
     {
       "name": "supervisor_send",
-      "description": "Send work or a message to a project's standing supervisor, which delegates the project's work to workers and reviewers and reports back to you. Its first use starts the supervisor; one at rest wakes. The result names its task and session and says sent or queued. A supervisor still starting is refused supervisor_starting: send again with the same request_id. Reuse request_id to retry; follow_up, steer, task_get and task_transcript work on its task id as on any task.",
+      "description": "Send work or a message to a project's standing supervisor, which delegates the project's work to workers and reviewers and reports back to you. Its first use starts the supervisor; one at rest wakes. The result names its task and session and says sent or queued. A supervisor still starting is refused supervisor_starting: send again with the same request_id. Reuse request_id to retry; follow_up, task_get and task_transcript work on its task id as on any task.",
       "input_schema": {
         "additionalProperties": false,
         "properties": {
@@ -2073,7 +2010,6 @@
         "schedule_list",
         "schedule_update",
         "share_file",
-        "steer",
         "supervisor_send",
         "task_cancel",
         "task_get",
@@ -2130,7 +2066,6 @@
         "schedule_list",
         "schedule_update",
         "share_file",
-        "steer",
         "supervisor_send",
         "task_cancel",
         "task_get",
@@ -2192,7 +2127,6 @@
         "schedule_list",
         "schedule_update",
         "share_file",
-        "steer",
         "supervisor_send",
         "task_cancel",
         "task_get",
@@ -2253,7 +2187,6 @@
         "schedule_list",
         "schedule_update",
         "share_file",
-        "steer",
         "supervisor_send",
         "task_cancel",
         "task_get",
@@ -2313,7 +2246,6 @@
         "schedule_list",
         "schedule_update",
         "share_file",
-        "steer",
         "supervisor_send",
         "task_cancel",
         "task_get",
@@ -2372,7 +2304,6 @@
         "schedule_list",
         "schedule_update",
         "share_file",
-        "steer",
         "supervisor_send",
         "task_cancel",
         "task_get",
@@ -2436,7 +2367,6 @@
         "schedule_list",
         "schedule_update",
         "share_file",
-        "steer",
         "supervisor_send",
         "task_cancel",
         "task_get",
@@ -2499,7 +2429,6 @@
         "schedule_list",
         "schedule_update",
         "share_file",
-        "steer",
         "supervisor_send",
         "task_cancel",
         "task_get",
@@ -2545,7 +2474,6 @@
         "remember",
         "report",
         "share_file",
-        "steer",
         "task_cancel",
         "task_get",
         "task_history",
@@ -2585,7 +2513,6 @@
         "remember",
         "report",
         "share_file",
-        "steer",
         "task_cancel",
         "task_get",
         "task_history",
@@ -2626,7 +2553,6 @@
         "remember",
         "report",
         "share_file",
-        "steer",
         "task_cancel",
         "task_get",
         "task_history",
@@ -2666,7 +2592,6 @@
         "remember",
         "report",
         "share_file",
-        "steer",
         "task_cancel",
         "task_get",
         "task_history",
@@ -2707,7 +2632,6 @@
         "remember",
         "report",
         "share_file",
-        "steer",
         "task_cancel",
         "task_get",
         "task_history",
@@ -2747,7 +2671,6 @@
         "remember",
         "report",
         "share_file",
-        "steer",
         "task_cancel",
         "task_get",
         "task_history",
@@ -2788,7 +2711,6 @@
         "remember",
         "report",
         "share_file",
-        "steer",
         "task_cancel",
         "task_get",
         "task_history",
@@ -2828,7 +2750,6 @@
         "remember",
         "report",
         "share_file",
-        "steer",
         "task_cancel",
         "task_get",
         "task_history",
@@ -2870,7 +2791,6 @@
         "remember",
         "report",
         "share_file",
-        "steer",
         "task_cancel",
         "task_get",
         "task_history",
@@ -2912,7 +2832,6 @@
         "remember",
         "report",
         "share_file",
-        "steer",
         "task_cancel",
         "task_get",
         "task_history",
@@ -2959,7 +2878,6 @@
         "remember",
         "report",
         "share_file",
-        "steer",
         "task_cancel",
         "task_get",
         "task_history",
@@ -3005,7 +2923,6 @@
         "remember",
         "report",
         "share_file",
-        "steer",
         "task_cancel",
         "task_get",
         "task_history",
@@ -3050,7 +2967,6 @@
         "remember",
         "report",
         "share_file",
-        "steer",
         "task_cancel",
         "task_get",
         "task_history",
@@ -3094,7 +3010,6 @@
         "remember",
         "report",
         "share_file",
-        "steer",
         "task_cancel",
         "task_get",
         "task_history",
@@ -3143,7 +3058,6 @@
         "remember",
         "report",
         "share_file",
-        "steer",
         "task_cancel",
         "task_get",
         "task_history",
@@ -3191,7 +3105,6 @@
         "remember",
         "report",
         "share_file",
-        "steer",
         "task_cancel",
         "task_get",
         "task_history",

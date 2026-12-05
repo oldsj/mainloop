@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
   sessionSearch,
-  toHistory,
   toolArg,
   transcriptItems,
   transcriptSearch,
@@ -53,29 +52,10 @@ describe('transcriptItems', () => {
 });
 
 describe('toolArg', () => {
-  it('reads the argument the live view shows, or the text when the arguments were cut', () => {
+  it('reads the argument Claude Code shows, or the text when the arguments were cut', () => {
     expect(toolArg('Bash', '{"command":"go test ./..."}')).toBe('go test ./...');
     expect(toolArg('Read', '{"file_path":"/data/workspace/web/a.ts"}')).toBe('web/a.ts');
     expect(toolArg('Write', '{"file_path":"/data/wor')).toBe('{"file_path":"/data/wor');
-  });
-});
-
-describe('toHistory', () => {
-  it('keeps messages and tool calls, and leaves out thinking and status', () => {
-    expect(
-      toHistory([
-        entry(1, 'user', 'go'),
-        entry(2, 'thinking', 'hmm'),
-        entry(3, 'tool_call', '{"command":"ls"}', { tool_name: 'Bash', tool_call_id: 'c1' }),
-        entry(4, 'tool_result', 'boom', { tool_name: 'Bash', tool_call_id: 'c1', is_error: true }),
-        entry(5, 'status', 'working'),
-        entry(6, 'assistant', 'done')
-      ])
-    ).toEqual([
-      { role: 'user', content: 'go' },
-      { role: 'tool', name: 'Bash', input: { command: 'ls' }, result: 'boom', error: true },
-      { role: 'assistant', content: 'done' }
-    ]);
   });
 });
 

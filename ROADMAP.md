@@ -131,7 +131,7 @@ These are numbered separately from the [delivery phases](#delivery-phases) below
 - **Privileged executor removed:** the executor, privileged actions, the `command.exec` toolbox image and the device approval key are deleted, with their tables.
 - **Git transport and push gate removed:** the Git read transport, the push gate, the `serve-git` listener and the per-Session Git credentials are deleted, with their tables. Agent Git uses the refreshed GitHub App token and the default-branch ruleset guard ([Agent Git](docs/specs/agent-git.md)).
 - **Later phases** move each piece above onto kagent and delete the Mainloop code it replaces (the approval-gate proxy, per-binding credential Secrets, receipts and protected-path globs), dropping its tables in the same pull request.
-- **Phase 6 (planned, on hold):** switch the Claude driver to `claude -p`, remove the live view and steering, and lock the permission mode. Not decided to proceed; the live view, steering and the current driver stay until the owner takes it off hold.
+- **Phase 6 (released 2026-12-05):** Claude runs on upstream kagent's `claude -p` process driver. Main is no longer always warm: it sleeps when idle and wakes on the next message. The live view and steering are gone; a message to a busy session queues and runs as the next turn. Previews work only while a workspace is awake, during a turn. The permission lock is removed. Per-turn model and effort stay.
 
 ## Context and continuity
 

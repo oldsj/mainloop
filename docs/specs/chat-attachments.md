@@ -18,9 +18,9 @@ message: images as image content, other files as files the agent can read.
 
 Most of the path is already built (see [chat](chat.md)):
 
-- **Paste and drop of images.** Both work in the main thread's chat view, a worker session's chat
-  and the live view. A thumbnail strip with remove controls is shown above the input.
-- **A paperclip button** for documents. It is in the chat view only, not in the live view. Its
+- **Paste and drop of images.** Both work in the main thread's chat and a worker session's chat.
+  A thumbnail strip with remove controls is shown above the input.
+- **A paperclip button** for documents, in the same two composers. Its
   picker offers PDF, plain text, CSV, Markdown and JSON, and no images.
 - **Upload, then reference.** Uploads go to `POST /sessions/{id}/images` (or `POST /chat/images`)
   and `POST /sessions/{id}/files`. The send then names them in `image_ids` / `file_ids`, and they
@@ -34,7 +34,7 @@ The gaps this page closes:
 
 | Gap                                                                                   | Change                                                                                              |
 | ------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
-| The paperclip button is not a `+`, and the live view has no attach button at all      | One `+` button on every composer that takes attachments                                             |
+| The paperclip button is not a `+`                                                     | One `+` button on every composer that takes attachments                                             |
 | The picker cannot pick images, so a phone has no way to attach a photo                | The picker takes images and documents; each goes to its own strip                                   |
 | Only five document types are allowed; a `.go`, `.yaml` or `.log` file is refused      | Any UTF-8 text file is accepted, plus PDF                                                           |
 | A PDF or large file is not a file the agent can open                                  | The workspace runtime saves every attachment under `/data/attachments/` and the turn names the path |
@@ -159,9 +159,9 @@ the model sees no difference. The workspace copy is the downscaled one.
 ## Composer
 
 - **The `+` button.** It is the first control in the input box, on the left, in every composer that
-  takes attachments: the main thread's chat view, a worker session's chat and the live view.
-  - It takes the place of both the paperclip and the `❯` mark in that box, so the main thread looks
-    the same in either view and a phone keeps the width for text.
+  takes attachments: the main thread's chat and a worker session's chat.
+  - It takes the place of both the paperclip and the `❯` mark in that box, so a phone keeps the
+    width for text.
   - It is named "Attach files or images" (`data-testid="composer-attach"`). It is a full control
     size: 44 px on touch.
   - It is off until the thread's session is known, as the paperclip is today, and while the input
@@ -196,8 +196,6 @@ the model sees no difference. The workspace copy is the downscaled one.
   as a message, never run as a slash command.
 - **In the transcript.**
   - The chat view shows images as a gallery and files as download chips, as today.
-  - The live view's line under a sent message counts both, for example `⎿ 2 images, 1 file
-attached`.
 
 ## iOS app
 

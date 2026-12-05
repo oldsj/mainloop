@@ -610,7 +610,7 @@ from outside). The pod is the boundary, so the script is a script and not a comm
   locked auto Agent, above) and under the same rate limits as the other executor types. It answers `unavailable` where the executor has no toolbox.
 
 - **Who may request it.** Only a session whose Agent is declared to run Claude's auto permission
-  mode, locked, so that no live-view client or client-port message can switch the session to bypass
+  mode, locked, so that no client message can switch the session to bypass
   (kagent's `KAGENT_CLAUDE_PERMISSION_MODE=auto` with `KAGENT_CLAUDE_PERMISSION_MODE_LOCKED=true`
   on the Agent's Harness). The declaration is `MAINLOOP_LOCKED_AUTO_AGENTS`, a comma-separated list
   of Agents (`name`, in the kagent namespace, or `namespace/name`); it is empty by default, so by

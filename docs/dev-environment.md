@@ -208,12 +208,7 @@ Teardown: `make dev-live-purge` deletes everything DevSpace deployed, including 
 
 Previews do not work on this instance. The overlay sets no `SUBSTRATE_PREVIEW_BASE_URL`, so
 the ports API returns `http://<port>--<workspace>--preview.localhost:8001` links. No gateway
-route serves a preview wildcard for the dev host, so previews are proven in production. The
-live view does reach the router from this instance: the overlay enables `substrateRouterAuth`,
-and the Substrate 1.0 router's allow-list carries
-`spiffe://cluster.local/ns/mainloop-dev/sa/mainloop-backend`. Whether the router's
-NetworkPolicy admits `mainloop-dev` on `:8444` is the infrastructure repository's to set; if it
-does not, the dial times out and the live view answers 503.
+route serves a preview wildcard for the dev host, so previews are proven in production.
 
 ### Testing approvals on dev
 

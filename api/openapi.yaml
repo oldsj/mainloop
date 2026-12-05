@@ -2396,17 +2396,15 @@ paths:
                 oneOf:
                   - $ref: '#/components/schemas/HTTPValidationError'
                   - $ref: '#/components/schemas/HTTPError'
-  /projects/{project_id}/workspace-service:
+  /projects/{project_id}/preview-ports:
     get:
       tags:
         - projects
-      summary: Get Project Workspace Service
+      summary: Get Project Preview Ports
       description: >-
-        The argv of the project's workspace service, a long-running process such as a development
-        server, and the preview ports of the project's workspaces. kagent starts the command in
-        the checkout at every start and resume of a workspace's runtime, so it is running again
-        when a suspended workspace wakes. Empty declares none.
-      operationId: getProjectWorkspaceService
+        The preview ports of the project's workspaces: a workspace created without ports of its own
+        declares these, so its preview URLs list them.
+      operationId: getProjectPreviewPorts
       parameters:
         - name: project_id
           in: path
@@ -2420,7 +2418,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/WorkspaceService'
+                $ref: '#/components/schemas/ProjectPreviewPorts'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -2444,13 +2442,13 @@ paths:
     put:
       tags:
         - projects
-      summary: Set Project Workspace Service
+      summary: Set Project Preview Ports
       description: >-
-        Set the argv of the project's workspace service and its preview ports. Workspaces created
-        afterwards run the command and, unless their create request names ports, declare these
-        ports; existing workspaces keep what they were created with. An empty command declares
-        no service. Owner-only, Mainloop-side configuration, never read from the project's repository.
-      operationId: updateProjectWorkspaceService
+        Set the preview ports of the project's workspaces. Workspaces created afterwards declare
+        these ports unless their create request names ports; existing workspaces keep what they
+        were created with. Owner-only, Mainloop-side configuration, never read from the project's
+        repository.
+      operationId: updateProjectPreviewPorts
       parameters:
         - name: project_id
           in: path
@@ -2463,7 +2461,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/WorkspaceService'
+              $ref: '#/components/schemas/ProjectPreviewPorts'
       responses:
         '401':
           $ref: '#/components/responses/Unauthorized'
@@ -2484,7 +2482,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/WorkspaceService'
+                $ref: '#/components/schemas/ProjectPreviewPorts'
         '404':
           description: Not Found
           content:
@@ -4479,7 +4477,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/SessionMessageResponse'
         '202':
-          description: 'Accepted: recorded durably as queued behind an open turn and delivered once that turn ends, or recorded to join the running turn (`steered`).'
+          description: 'Accepted: recorded durably as queued behind an open turn and delivered once that turn ends.'
           content:
             application/json:
               schema:
@@ -4828,87 +4826,6 @@ paths:
                 oneOf:
                   - $ref: '#/components/schemas/HTTPValidationError'
                   - $ref: '#/components/schemas/HTTPError'
-  /sessions/{session_id}/live:
-    get:
-      tags:
-        - sessions
-      summary: Live Session WebSocket
-      description: |-
-        Upgrades to a WebSocket with subprotocol `kagent.sdk-runner.v1` (the SDK runner's client
-        event protocol, one JSON object per text frame) for a session whose `NativeSessionInfo.live`
-        is true. The server bootstraps the runner and keeps its token; frames are relayed verbatim
-        both ways. Connecting to a sleeping session wakes it, so that needs `wake=1`, which the client
-        sends only on an owner action (sending, or pressing wake); a reconnect of its own is refused
-        with 409 while kagent reports the session asleep.
-
-        404 when the session is not the owner's, has no kagent session, or its Agent is not live.
-        409 when the session is asleep and `wake` was not asked for.
-        503 while the session cannot be reached yet; the client retries with backoff.
-      operationId: getSessionLive
-      parameters:
-        - name: session_id
-          in: path
-          required: true
-          schema:
-            type: string
-            title: Session Id
-        - name: wake
-          in: query
-          required: false
-          description: '`1` wakes a sleeping session (an owner action). Without it a sleeping session is 409.'
-          schema:
-            type: string
-            enum:
-              - '1'
-        - name: since
-          in: query
-          required: false
-          description: Resume after this event `seq`; events still in the runner's backlog are replayed in `hello`.
-          schema:
-            type: integer
-            format: int64
-            minimum: 0
-      responses:
-        '101':
-          description: Switching to the WebSocket protocol `kagent.sdk-runner.v1`.
-        '400':
-          description: Not a WebSocket upgrade request.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/HTTPError'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          description: Forbidden
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/HTTPError'
-        '404':
-          description: Not Found
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/HTTPError'
-        '409':
-          description: The session is asleep and `wake` was not asked for.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/HTTPError'
-        '502':
-          description: The runner refused the connection or failed.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/HTTPError'
-        '503':
-          description: The session is waking or unreachable; retry with backoff.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/HTTPError'
   /sessions/{session_id}/native:
     get:
       tags:
@@ -8032,21 +7949,8 @@ components:
       required:
         - mode
       title: ProjectVerificationUpdate
-    WorkspaceService:
+    ProjectPreviewPorts:
       properties:
-        command:
-          type: array
-          maxItems: 61
-          items:
-            type: string
-            minLength: 1
-            maxLength: 4096
-          title: Command
-          description: >-
-            argv of the service; the first element is resolved through PATH in the workspace's
-            environment. Empty declares no service. A workspace runs it through env(1) with
-            MAINLOOP_WORKSPACE_ID and MAINLOOP_PREVIEW_URLS (`<port>=<url>` per declared port,
-            comma-separated) set, which is why it takes at most 61 arguments.
         ports:
           type: array
           maxItems: 16
@@ -8056,15 +7960,12 @@ components:
           description: >-
             Preview ports for the project's workspaces, unique by name and number. A workspace
             created without its own dev.ports (tasks never send any) declares these, so its
-            preview URLs and MAINLOOP_PREVIEW_URLS list them. At most 16, so the preview URLs fit
-            one 4096-byte argument. Independent of the command: ports without a service are
-            allowed.
+            preview URLs list them.
       additionalProperties: false
       type: object
       required:
-        - command
         - ports
-      title: WorkspaceService
+      title: ProjectPreviewPorts
     VerificationMode:
       type: string
       enum:
@@ -8357,23 +8258,11 @@ components:
             - type: string
             - type: 'null'
           title: Note
-        live:
-          type: boolean
-          title: Live
-          description: Whether the session's Agent runs the Agent SDK runner, so GET /sessions/{session_id}/live serves a live WebSocket view of it.
-          default: false
-        always_warm:
-          type: boolean
-          title: Always Warm
-          description: Whether Mainloop keeps this session's runtime awake itself, so it never suspends and the live view never detaches (the main thread, when MAINLOOP_MAIN_ALWAYS_WARM is set). Other sessions let kagent suspend an idle runtime and wake it on the next message.
-          default: false
       type: object
       required:
         - session_id
         - kind
         - agent_name
-        - live
-        - always_warm
         - role
         - parent_session_id
         - topic
@@ -9786,15 +9675,6 @@ components:
           description: >-
             The client's id for the message, its idempotency key: sending the same id again returns the
             first result and records nothing twice. Omitted, the server picks one.
-        steer:
-          type: boolean
-          title: Steer
-          description: >-
-            Join the session's running turn at its next tool boundary, as a message typed while Claude
-            Code works does, instead of queueing behind it. It joins only when the session's agent
-            takes steers, a turn is running, and the message is not a slash command; otherwise it is an
-            ordinary message. A steer that cannot join after all runs as the next turn, once.
-            A message with files or images is never a steer.
         image_ids:
           items:
             type: string
@@ -10411,7 +10291,7 @@ components:
             $ref: '#/components/schemas/WorkspacePort'
           type: array
           title: Ports
-          description: The workspace's preview ports. Absent, the workspace takes its project's workspace-service ports; an empty list declares none.
+          description: The workspace's preview ports. Absent, the workspace takes its project's preview ports; an empty list declares none.
         idle_timeout_minutes:
           type: integer
           description: Recorded only. kagent decides when an idle runtime sleeps; Mainloop no longer suspends a workspace after this time.
@@ -10924,8 +10804,7 @@ components:
           enum:
             - ok
             - queued
-            - steered
-          description: '`queued`: recorded durably behind an open turn, and delivered in its own turn once that one ends; `ok`: admitted at once; `steered`: recorded to join the running turn (if it cannot, it runs as the next turn).'
+          description: '`queued`: recorded durably behind an open turn, and delivered in its own turn once that one ends; `ok`: admitted at once.'
         message_id:
           type: string
       required:

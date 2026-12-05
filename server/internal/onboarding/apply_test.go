@@ -110,7 +110,7 @@ func (a *applyEnv) spec() onboarding.Spec {
 }
 
 // Given an approved proposal, when the applier runs, then the repository is a project with the
-// proposed environment, checks mode and workspace service, every step is audited, and a second run
+// proposed environment and checks mode, every step is audited, and a second run
 // changes nothing.
 func TestApproveAppliesTheProposal(t *testing.T) {
 	a := newApplyEnv(t)
@@ -125,20 +125,19 @@ func TestApproveAppliesTheProposal(t *testing.T) {
 		t.Fatalf("state = %s project %v error %v", state, projectID, lastError)
 	}
 	var fullName, mode string
-	var command []string
-	if err := a.db.Pool.QueryRow(ctx, `SELECT full_name, verification_mode, workspace_service_command FROM projects WHERE id = $1 AND user_id = $2`,
-		*projectID, owner).Scan(&fullName, &mode, &command); err != nil {
+	if err := a.db.Pool.QueryRow(ctx, `SELECT full_name, verification_mode FROM projects WHERE id = $1 AND user_id = $2`,
+		*projectID, owner).Scan(&fullName, &mode); err != nil {
 		t.Fatal(err)
 	}
-	if fullName != "oldsj/opencozy-next" || mode != "ci" || strings.Join(command, " ") != "pnpm dev" {
-		t.Fatalf("project = %s %s %v", fullName, mode, command)
+	if fullName != "oldsj/opencozy-next" || mode != "ci" {
+		t.Fatalf("project = %s %s", fullName, mode)
 	}
 	var selected string
 	if err := a.db.Pool.QueryRow(ctx, `SELECT v.repository FROM project_environment_selections s
 		JOIN environment_versions v ON v.id = s.version_id WHERE s.project_id = $1`, *projectID).Scan(&selected); err != nil || selected != "oldsj/opencozy-env" {
 		t.Fatalf("selected = %q, %v", selected, err)
 	}
-	want := "decided,import,github_app,environment,verification,workspace_service,applied"
+	want := "decided,import,github_app,environment,verification,applied"
 	if got := a.steps(t, p.ID); got != want {
 		t.Fatalf("steps = %s, want %s", got, want)
 	}
