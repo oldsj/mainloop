@@ -78,16 +78,6 @@ server:
         cpu: '2'
         memory: 2Gi
         ephemeral-storage: 8Gi
-  git:
-    resources:
-      requests:
-        cpu: 25m
-        memory: 128Mi
-        ephemeral-storage: 1Gi
-      limits:
-        cpu: '2'
-        memory: 2Gi
-        ephemeral-storage: 8Gi
   # The dev image keeps the source it was built from at /src, so migrate runs the image's own
   # revision before the first sync.
   migrate:
@@ -145,13 +135,9 @@ config:
   DEV_MODE: 'true'
   IS_TEST_ENV: 'false'
   NATIVE_CHILD_KINDS: claude,codex
-  # Derives the MCP and Git origins (*.mainloop-dev.svc.cluster.local) and the mainloop-dev- prefix
+  # Derives the MCP origin (mainloop-mcp.mainloop-dev.svc.cluster.local) and the mainloop-dev- prefix
   # of this instance's credential Secrets in the kagent namespace.
   MAINLOOP_NAMESPACE: mainloop-dev
-  # On: dev Git goes through mainloop-dev's own read/push proxies, not production's. kagent's
-  # service policy accepts them once its instance allowlist includes mainloop-dev.
-  GIT_TRANSPORT_ENABLED: 'true'
-  PUSH_GATE_ENABLED: 'true'
   MAINLOOP_MERGE_TOOLS_ENABLED: 'false'
   MAINLOOP_OWNER_HITL_WRITES_ENABLED: 'true'
   # Dev-only kagent agents; production agents are never used from here.
@@ -167,3 +153,7 @@ config:
   KAGENT_WORKSPACE_CODEX_AGENT: codex-workspace-dev
   KAGENT_SUPERVISOR_CLAUDE_AGENT: claude-workspace-dev
   KAGENT_SUPERVISOR_CODEX_AGENT: codex-workspace-dev
+
+# mainloop-dev refreshes its own token Secret, so it never writes production's.
+gitToken:
+  secretName: mainloop-dev-github-token

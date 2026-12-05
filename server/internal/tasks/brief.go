@@ -2,11 +2,8 @@ package tasks
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"strings"
-
-	"github.com/jackc/pgx/v5"
 
 	"github.com/oldsj/mainloop/server/internal/agentcontext"
 	"github.com/oldsj/mainloop/server/internal/db/dbq"
@@ -91,7 +88,7 @@ const StandingGuidance = "## Standing supervisor\n" +
 // project also carries the project's instructions and active memory as of the version and memory
 // sequence pinned the same way, so a resend of the brief carries the same text. A retry's or
 // reassign's attempt also gets a continuation note after the brief; see [continuation].
-func attemptBrief(ctx context.Context, q *dbq.Queries, a dbq.TaskAttempt, t dbq.Task) (string, error) {
+func (s *Service) attemptBrief(ctx context.Context, q *dbq.Queries, a dbq.TaskAttempt, t dbq.Task) (string, error) {
 	instructions, err := ownerinstructions.ForAttempt(ctx, q, a.ID, t.OwnerID)
 	if err != nil {
 		return "", err
@@ -119,10 +116,17 @@ func attemptBrief(ctx context.Context, q *dbq.Queries, a dbq.TaskAttempt, t dbq.
 		}
 	}
 	brief := t.Brief
-	if line, err := checkoutLine(ctx, q, a, t, brief); err != nil {
-		return "", err
-	} else if line != "" {
-		brief = line + "\n\n" + brief
+	if t.Mode == dbstate.TaskModeCode && t.ProjectID != nil && t.CheckoutBranch != nil {
+		p, err := q.GetProject(ctx, *t.ProjectID)
+		if err != nil {
+			return "", err
+		}
+		base := p.DefaultBranch
+		if t.CheckoutRef != nil && *t.CheckoutRef != "" {
+			base = *t.CheckoutRef
+		}
+		exempt := s.RulesetExempt != nil && s.RulesetExempt(p.Owner, p.Name)
+		brief += "\n\n" + CheckoutSection(p.HTMLURL, *t.CheckoutBranch, base, p.DefaultBranch, exempt)
 	}
 	if t.Standing {
 		brief += "\n\n" + StandingGuidance
@@ -144,29 +148,23 @@ func ownerSections(instructions, memory string) string {
 	return instructions + memory
 }
 
-// CheckoutLine is the brief's instruction that makes the agent set up its own checkout: kagent's
-// Session carries no workspace, so the agent clones the repository and creates or checks out its
-// branch on its first turn.
-func CheckoutLine(repo, branch string) string {
-	return "Clone " + repo + " and create or check out branch " + branch + " on your first turn."
-}
-
-// checkoutLine is [CheckoutLine] for a code attempt's workspace, "" when the attempt has none yet or
-// the brief already says so.
-func checkoutLine(ctx context.Context, q *dbq.Queries, a dbq.TaskAttempt, t dbq.Task, brief string) (string, error) {
-	if t.Mode != dbstate.TaskModeCode || a.WorkspaceID == nil {
-		return "", nil
+// CheckoutSection tells a code task's agent to clone the repository and make its branch on its
+// first turn (docs/specs/agent-git.md). Git reaches GitHub with the App installation token infra's
+// egress adds, so the agent sets up no credentials; the default branch's ruleset refuses a direct
+// push, so the work lands only through a pull request. A ruleset-exempt project (exempt) has no
+// such ruleset, and its agent may push straight to its default branch.
+func CheckoutSection(repoURL, branch, base, defaultBranch string, exempt bool) string {
+	land := "Commit and push only to that branch; the default branch takes changes only through a pull request. "
+	refused := "A push refused for permission means the project's Git is read-only until its default branch has a ruleset; report it as a blocker.\n"
+	if exempt {
+		land = "This project is exempt from the default-branch ruleset: you may push straight to `" + defaultBranch +
+			"` when the task asks for it; otherwise commit and push to that branch. "
+		refused = "Report a push refused for permission as a blocker.\n"
 	}
-	w, err := q.GetWorkspaceForOp(ctx, *a.WorkspaceID)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return "", nil
-	}
-	if err != nil {
-		return "", err
-	}
-	line := CheckoutLine(w.RepoURL, w.Branch)
-	if strings.Contains(brief, line) {
-		return "", nil
-	}
-	return line, nil
+	return "## Repository\n" +
+		"On your first turn, clone `" + repoURL + ".git` into `/data/workspace` unless it is already checked out there, " +
+		"then check out branch `" + branch + "`: fetch it if it exists on GitHub, otherwise create it from `" + base + "`. " +
+		land +
+		"Git reaches GitHub with a token the workspace's egress adds: do not configure credentials or remotes for it. " +
+		refused
 }

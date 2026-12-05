@@ -65,11 +65,10 @@ func (s *Service) lifecycle(ctx context.Context, w wsRow) api.WorkspaceLifecycle
 	if s.Deliveries != nil {
 		delivery, _ = s.Deliveries.LastActivity(ctx, w.ID)
 	}
-	mode, reason := s.publication(ctx, w)
 	if sess == nil {
-		return project(w, nil, create, delivery, mode, reason)
+		return project(w, nil, create, delivery)
 	}
-	return project(w, sess.s, create, delivery, mode, reason)
+	return project(w, sess.s, create, delivery)
 }
 
 // Get returns one workspace.
@@ -113,11 +112,10 @@ func (s *Service) List(ctx context.Context) ([]api.WorkspaceLifecycle, error) {
 			if s.Deliveries != nil {
 				delivery, _ = s.Deliveries.LastActivity(ctx, w.ID)
 			}
-			mode, reason := s.publication(ctx, w)
 			if sess == nil {
-				out[i] = project(w, nil, create, delivery, mode, reason)
+				out[i] = project(w, nil, create, delivery)
 			} else {
-				out[i] = project(w, sess.s, create, delivery, mode, reason)
+				out[i] = project(w, sess.s, create, delivery)
 			}
 			return nil
 		})
@@ -163,11 +161,6 @@ var errRaced = errors.New("workspaces: lost the operation insert race")
 func (s *Service) insertOp(ctx context.Context, q *dbq.Queries, workspaceID string, kind dbstate.WorkspaceOpKind, quietSince *time.Time) (dbq.WorkspaceOp, error) {
 	if kind == dbstate.OpDelete {
 		if _, err := q.CancelOpenWorkspaceOps(ctx, workspaceID); err != nil {
-			return dbq.WorkspaceOp{}, err
-		}
-		// Push authority ends with the durable delete intent, in the same transaction: a delayed or
-		// failing native delete must not leave a window for a new upstream push.
-		if err := revokePush(ctx, q, workspaceID); err != nil {
 			return dbq.WorkspaceOp{}, err
 		}
 	}
@@ -510,8 +503,7 @@ func (s *Service) create(ctx context.Context, body api.CreateWorkspaceRequest, r
 			Branch: w.Branch, Depth: w.Depth, AgentKind: w.AgentKind, Ports: w.Ports,
 			IdleTimeoutMinutes: w.IdleTimeoutMinutes, RequestID: w.RequestID,
 			CreatedAt: w.CreatedAt, UpdatedAt: w.UpdatedAt}
-		mode, reason := publicationOf(ctx, q, s.GitPush.enabled(), row)
-		lc := project(row, nil, &op, time.Time{}, mode, reason)
+		lc := project(row, nil, &op, time.Time{})
 		return []events.Draft{{UserID: s.OwnerID, Type: events.TypeWorkspaceUpdated, Payload: api.EventWorkspaceUpdated{Workspace: lc}}}, nil
 	})
 	if err != nil {
@@ -570,17 +562,13 @@ func (s *Service) dropRejected(ctx context.Context, id string, create dbq.Worksp
 			return nil, err
 		}
 		// The session row first, so an Issue holding it FOR SHARE finishes before the revoke runs.
-		if err := revokePush(ctx, q, id); err != nil {
-			return nil, err
-		}
 		if _, err := q.DeleteSession(ctx, id); err != nil {
 			return nil, err
 		}
 		if _, err := agentauth.RevokeInTx(ctx, q, id); err != nil {
 			return nil, err
 		}
-		mode, reason := publicationOf(ctx, q, s.GitPush.enabled(), wsRow(row))
-		lc := project(wsRow(row), nil, &create, time.Time{}, mode, reason)
+		lc := project(wsRow(row), nil, &create, time.Time{})
 		return []events.Draft{{UserID: row.UserID, Type: events.TypeWorkspaceUpdated, Payload: api.EventWorkspaceUpdated{Workspace: lc}}}, nil
 	})
 }

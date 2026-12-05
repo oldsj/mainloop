@@ -96,32 +96,14 @@ func statusServer(t *testing.T, status int, body string) string {
 	return srv.URL
 }
 
-// gitStub answers a git discovery request. A request for the other service is a 400, so a probe that
-// asks for the wrong service fails its check instead of passing by accident.
-func gitStub(t *testing.T, service string, status int, body string) string {
-	t.Helper()
-	answer := statusHandler(status, body)
-	srv := httptest.NewServer(guardMethods(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Query().Get("service") != service {
-			statusHandler(http.StatusBadRequest, "wrong service")(w, r)
-			return
-		}
-		answer(w, r)
-	})))
-	t.Cleanup(srv.Close)
-	return srv.URL
-}
-
 // healthyOptions is a set of options where every read-only check passes. A case changes one field to
 // make one check fail or skip.
 func healthyOptions(t *testing.T) ReadOptions {
 	t.Helper()
 	return ReadOptions{
 		Endpoints: Endpoints{
-			API:     stubAPI(t, nil),
-			MCP:     statusServer(t, http.StatusUnauthorized, ""),
-			GitRead: gitStub(t, "git-upload-pack", http.StatusUnauthorized, ""),
-			GitPush: gitStub(t, "git-receive-pack", http.StatusUnauthorized, "authentication_required req-1"),
+			API: stubAPI(t, nil),
+			MCP: statusServer(t, http.StatusUnauthorized, ""),
 		},
 		Timeout: 5 * time.Second,
 	}
@@ -151,7 +133,7 @@ func TestReadOnlyAllHealthy(t *testing.T) {
 		status Status
 	}{
 		{"health", OK}, {"projects", OK}, {"sessions", OK}, {"workspaces", OK}, {"attention", OK},
-		{"main-thread", OK}, {"events", OK}, {"mcp", OK}, {"git-read", OK}, {"git-push", OK},
+		{"main-thread", OK}, {"events", OK}, {"mcp", OK},
 		{"kagent", Skip},
 	}
 	if len(checks) != len(want) {
@@ -200,42 +182,6 @@ func TestReadOnlyChecks(t *testing.T) {
 		{"mcp accepts a request with no bearer", "mcp", func(t *testing.T, o *ReadOptions) {
 			o.MCP = statusServer(t, http.StatusOK, "")
 		}, Fail, "status 200 without a bearer"},
-		{"git read is off", "git-read", func(t *testing.T, o *ReadOptions) {
-			o.GitRead = gitStub(t, "git-upload-pack", http.StatusNotImplemented, "")
-		}, Skip, "transport off"},
-		{"git read serves without a capability", "git-read", func(t *testing.T, o *ReadOptions) {
-			o.GitRead = gitStub(t, "git-upload-pack", http.StatusOK, "")
-		}, Fail, "status 200 without a capability"},
-		{"git read refuses with 403", "git-read", func(t *testing.T, o *ReadOptions) {
-			o.GitRead = gitStub(t, "git-upload-pack", http.StatusForbidden, "")
-		}, OK, "403 without a capability"},
-		{"git push is off", "git-push", func(t *testing.T, o *ReadOptions) {
-			o.GitPush = gitStub(t, "git-receive-pack", http.StatusForbidden, "git_transport_disabled req-1")
-		}, Skip, "transport off"},
-		{"git push refuses a missing capability with 401", "git-push", func(t *testing.T, o *ReadOptions) {
-			o.GitPush = gitStub(t, "git-receive-pack", http.StatusUnauthorized, "authentication_required req-1")
-		}, OK, "401 authentication_required"},
-		{"git push refuses with a bare 403", "git-push", func(t *testing.T, o *ReadOptions) {
-			o.GitPush = gitStub(t, "git-receive-pack", http.StatusForbidden, "forbidden")
-		}, Fail, "status 403"},
-		{"git push refused by the host check", "git-push", func(t *testing.T, o *ReadOptions) {
-			o.GitPush = gitStub(t, "git-receive-pack", http.StatusForbidden, "host_denied req-1")
-		}, Fail, "host_denied"},
-		{"git push refused by the path check", "git-push", func(t *testing.T, o *ReadOptions) {
-			o.GitPush = gitStub(t, "git-receive-pack", http.StatusForbidden, "path_invalid req-1")
-		}, Fail, "path_invalid"},
-		{"git push refused by the route check", "git-push", func(t *testing.T, o *ReadOptions) {
-			o.GitPush = gitStub(t, "git-receive-pack", http.StatusForbidden, "route_denied req-1")
-		}, Fail, "route_denied"},
-		{"git push fails authentication instead of refusing it", "git-push", func(t *testing.T, o *ReadOptions) {
-			o.GitPush = gitStub(t, "git-receive-pack", http.StatusUnauthorized, "authentication_failed req-1")
-		}, Fail, "authentication_failed"},
-		{"git push answers 500", "git-push", func(t *testing.T, o *ReadOptions) {
-			o.GitPush = gitStub(t, "git-receive-pack", http.StatusInternalServerError, "")
-		}, Fail, "status 500"},
-		{"git push probes the wrong service", "git-push", func(t *testing.T, o *ReadOptions) {
-			o.GitPush = gitStub(t, "git-upload-pack", http.StatusUnauthorized, "")
-		}, Fail, "status 400"},
 		{"kagent is not requested", "kagent", func(t *testing.T, o *ReadOptions) {}, Skip, "not requested"},
 		{"kagent probe fails", "kagent", func(t *testing.T, o *ReadOptions) {
 			o.Kagent = func(context.Context) (string, error) { return "", errors.New("agent UNAVAILABLE") }
@@ -276,7 +222,7 @@ func TestCheckLineFormat(t *testing.T) {
 	if got := okCheck("health", "status=healthy").String(); got != "ok health status=healthy" {
 		t.Errorf("ok line = %q", got)
 	}
-	if got := skipCheck("git-read", "transport off").String(); got != "skip git-read transport off" {
+	if got := skipCheck("kagent", "not requested").String(); got != "skip kagent not requested" {
 		t.Errorf("skip line = %q", got)
 	}
 	if got := failCheck("mcp", errors.New("status 200")).String(); got != "fail mcp status 200" {
@@ -307,23 +253,7 @@ func TestFailedCheckStaysOnOneLine(t *testing.T) {
 	}
 }
 
-// Only a plain code word is echoed from a refusal body; anything else stays out of the check line.
-func TestRefusalCodeIsOnlyAPlainWord(t *testing.T) {
-	tests := map[string]string{
-		"host_denied req-1\n":           "host_denied",
-		"authentication_required req-1": "authentication_required",
-		"":                              "",
-		"<b>hi</b> req-1":               "",
-		"Host: evil.example":            "",
-	}
-	for body, want := range tests {
-		if got := refusalCode(body); got != want {
-			t.Errorf("refusalCode(%q) = %q, want %q", body, got, want)
-		}
-	}
-}
-
-// hostRecorder answers a git discovery or MCP request the way a healthy gate does, and records the Host
+// hostRecorder answers an MCP request the way a healthy listener does, and records the Host
 // header of each request it gets.
 type hostRecorder struct {
 	srv   *httptest.Server
@@ -351,13 +281,9 @@ func (r *hostRecorder) seen() []string {
 }
 
 func TestProbesSendTheConfiguredHost(t *testing.T) {
-	push := newHostRecorder(t, http.StatusUnauthorized, "authentication_required req-1")
-	read := newHostRecorder(t, http.StatusUnauthorized, "")
 	mcp := newHostRecorder(t, http.StatusUnauthorized, "")
 	opts := healthyOptions(t)
-	opts.GitPush, opts.GitRead, opts.MCP = push.srv.URL, read.srv.URL, mcp.srv.URL
-	opts.GitPushHost = "mainloop-git-push.ns.svc.cluster.local"
-	opts.GitReadHost = "mainloop-git-read.ns.svc.cluster.local"
+	opts.MCP = mcp.srv.URL
 	opts.MCPHost = "mainloop-mcp.ns.svc.cluster.local"
 
 	checks := runReadOnly(opts)
@@ -365,9 +291,7 @@ func TestProbesSendTheConfiguredHost(t *testing.T) {
 		rec  *hostRecorder
 		host string
 	}{
-		"git-push": {push, opts.GitPushHost},
-		"git-read": {read, opts.GitReadHost},
-		"mcp":      {mcp, opts.MCPHost},
+		"mcp": {mcp, opts.MCPHost},
 	} {
 		if c := findCheck(t, checks, name); c.Status != OK {
 			t.Errorf("%s = %v, want ok", name, c)
@@ -379,14 +303,12 @@ func TestProbesSendTheConfiguredHost(t *testing.T) {
 }
 
 func TestProbesKeepTheURLHostWhenNoneIsConfigured(t *testing.T) {
-	push := newHostRecorder(t, http.StatusUnauthorized, "authentication_required req-1")
-	read := newHostRecorder(t, http.StatusUnauthorized, "")
 	mcp := newHostRecorder(t, http.StatusUnauthorized, "")
 	opts := healthyOptions(t)
-	opts.GitPush, opts.GitRead, opts.MCP = push.srv.URL, read.srv.URL, mcp.srv.URL
+	opts.MCP = mcp.srv.URL
 
 	runReadOnly(opts)
-	for name, rec := range map[string]*hostRecorder{"git-push": push, "git-read": read, "mcp": mcp} {
+	for name, rec := range map[string]*hostRecorder{"mcp": mcp} {
 		want := strings.TrimPrefix(rec.srv.URL, "http://")
 		if got := rec.seen(); len(got) != 1 || got[0] != want {
 			t.Errorf("%s listener saw Host %q, want exactly [%q]", name, got, want)

@@ -76,8 +76,10 @@ In production (infrastructure repository, `k8s/apps/kagent/base/`):
 - The main harnesses run on gVisor and the workspace and coordination harnesses on microVMs.
   Main and workspace harnesses set `sessionIdleTTL: 0s` (never expire). CPU and memory are
   deployment values that change; they are not repeated here.
-- The workspace harnesses set `git.origins: [github.com]` with read and push proxy origins
-  pointing at Mainloop's `mainloop-git-read` and `mainloop-git-push` Services.
+- The workspace harnesses' Git read and push proxy origins pointed at Mainloop's
+  `mainloop-git-read` and `mainloop-git-push` Services, which are removed. Agent Git instead needs
+  the infrastructure repository's EgressPolicy `github` that injects the agent Git token for
+  `github.com` and `api.github.com`; see [Agent Git](../specs/agent-git.md).
 - The Claude harnesses run upstream kagent's `claude -p` process driver (since 2026-12-05; before,
   the Agent SDK driver, which the removed live view and steering needed).
 - Every Mainloop Agent has the `package-registries` egress policy (npm, PyPI, the Go proxy).
@@ -89,7 +91,7 @@ There are two models, chosen by what the agent can reach.
 
 ### Coding agents: the sandbox is the boundary (implemented)
 
-Superseded (2026-12-05): the Git read proxy, push gate and `ml_` bearers below are replaced by a gateway-injected GitHub App token, a ruleset on each default branch and the kagent Actor JWT; the sandbox stays the boundary, per the [safety baseline](../../ROADMAP.md#safety-baseline). See [re-scope decisions](../../ROADMAP.md#decisions).
+Partly superseded (2026-12-05): the MCP `ml_` bearer below is being replaced by the kagent Actor JWT; the sandbox stays the boundary, per the [safety baseline](../../ROADMAP.md#safety-baseline). See [re-scope decisions](../../ROADMAP.md#decisions). The Git read proxy and push gate are removed.
 
 ```mermaid
 flowchart TB
@@ -98,20 +100,15 @@ flowchart TB
   end
 
   subgraph ml["Mainloop"]
-    read["Git read proxy :8003<br/>upload-pack, one repository"]
-    push["Push gate :8004<br/>one branch: create or fast-forward"]
     mcp["MCP :8002<br/>open_pull_request, merge_pull_request,<br/>report, dev_*"]
     policy{"Project merge policy<br/>auto or approval"}
   end
 
-  gh["GitHub"]
+  gh["GitHub<br/>default branch: ruleset"]
   you["You<br/>approval card"]
 
-  cli -->|"ml_ read bearer"| read
-  cli -->|"ml_ push bearer"| push
+  cli -->|"git clone, push<br/>App token injected by the gateway"| gh
   cli -->|"kagent Actor JWT"| mcp
-  read -->|"App token, contents:read"| gh
-  push -->|"App token, contents:write"| gh
   mcp --> policy
   policy -->|auto| gh
   policy -->|approval| you
@@ -121,18 +118,21 @@ flowchart TB
 - kagent's managed Claude profile runs the SDK with `permissionMode: "bypassPermissions"`
   (`go/harness/claude/internal/driver/sdk.go` in the kagent fork). Codex runs with native approvals
   off.
-- The actor holds no GitHub credential. It reaches MCP with the Substrate Actor JWT and holds two `ml_` bearers, one each for Git read and
-  Git push. kagent injects them by origin from Secrets Mainloop publishes; Mainloop stores only
-  their hashes. See [credentials](../specs/credentials.md).
-- The push gate accepts exactly one update to the task's own branch per push. See
-  [Git publication authority](../specs/push-gate.md).
+- The actor sees no GitHub credential. Git to GitHub carries a GitHub App installation token that
+  Mainloop refreshes into one Secret and the gateway injects. The token can write only while every
+  covered project's default branch has a ruleset requiring a pull request and status checks (or is
+  explicitly exempt), so the ruleset, not Mainloop, keeps pushes off the default branch. See
+  [Agent Git](../specs/agent-git.md).
+- The actor reaches MCP with the Substrate Actor JWT and holds no `ml_` bearer. See
+  [credentials](../specs/credentials.md).
 - Merges go through `merge_pull_request`, which applies the project's merge policy (`auto` or
   `approval`) and squash-merges only when the CI checks on the exact head SHA are green. Under
   `approval` the agent calls `merge_pull_request_with_approval`, which is served alone on
   `/mcp/merge-approval` and bound with `requireApproval: true`, so kagent shows the owner an
   ordinary approval card; Mainloop relies on that card and keeps no consent record of its own.
   See [merge policy](../specs/merge-policy.md).
-- The workspace cannot reach the GitHub API; egress is the package registries plus Mainloop.
+- Egress is the package registries, Mainloop, and GitHub (`github.com` and `api.github.com`, with
+  the injected token).
 
 ### Ops agents: the model decides, the tool server says no
 

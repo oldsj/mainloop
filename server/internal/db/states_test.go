@@ -138,17 +138,8 @@ func TestStateConstantsMatchChecks(t *testing.T) {
 			string(dbstate.AttentionProblem), string(dbstate.AttentionReview))},
 		{"attention_items", "state", strs(
 			string(dbstate.AttentionOpen), string(dbstate.AttentionResolved), string(dbstate.AttentionDismissed))},
-		{"git_enrollments", "state", strs(
-			string(dbstate.GitEnrollmentPlanned), string(dbstate.GitEnrollmentPublished), string(dbstate.GitEnrollmentRevoked))},
-		{"git_push_grants", "state", strs(
-			string(dbstate.GitGrantPlanned), string(dbstate.GitGrantPublished), string(dbstate.GitGrantRevoked))},
-		{"workspace_push_reservations", "state", strs(
-			string(dbstate.GitGrantPlanned), string(dbstate.GitGrantPublished), string(dbstate.GitGrantRevoked))},
 		{"health_collection", "state", strs(
 			string(dbstate.HealthPending), string(dbstate.HealthCollected), string(dbstate.HealthUnavailable))},
-		{"git_publications", "state", strs(
-			string(dbstate.PublicationPending), string(dbstate.PublicationDispatching), string(dbstate.PublicationConfirmed),
-			string(dbstate.PublicationRejected), string(dbstate.PublicationUnknown))},
 		{"scheduled_run_schedules", "state", strs(string(dbstate.ScheduleIntent), string(dbstate.ScheduleCreated))},
 		{"pr_creations", "state", strs(
 			string(dbstate.PRPending), string(dbstate.PRDispatching), string(dbstate.PRUncertain),

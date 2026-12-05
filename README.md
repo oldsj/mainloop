@@ -24,13 +24,12 @@ been proven live):
 - **Inbox.** One Needs-you list of questions, plan reviews and approvals, answered in place, with
   push to the owner's phone through ntfy or Apple push ([inbox](docs/specs/inbox.md),
   [push notifications](docs/specs/push-notifications.md)).
-- **Publishing.** Agents hold no GitHub credential. They fetch and push through Mainloop's Git
-  proxy, and open and merge pull requests through tools that apply the project's merge policy
-  ([git transport](docs/specs/git-transport.md), [push gate](docs/specs/push-gate.md),
+- **Publishing.** Agents clone and push their own branch straight to GitHub with a GitHub App
+  token that kagent's gateway injects, so they never see it. Each project's default-branch ruleset
+  is the guard. Agents open and merge pull requests through tools that apply the project's merge
+  policy ([agent Git](docs/specs/agent-git.md),
   [pull requests](docs/specs/pull-requests.md), [merge policy](docs/specs/merge-policy.md),
-  [CI checks](docs/specs/ci.md)). Superseded: agents will push with a gateway-injected GitHub App
-  token under a branch ruleset, with no Git proxy or push gate
-  ([re-scope decisions](ROADMAP.md#decisions)).
+  [CI checks](docs/specs/ci.md)).
 - **Wake-ups.** Loops wake an agent on a task, pull request, quiet or time trigger, and scheduled
   runs start sessions on a cron line ([loops](docs/specs/loops.md),
   [scheduled runs](docs/specs/scheduled-runs.md)).
@@ -57,7 +56,7 @@ flowchart LR
   web --> api
 
   subgraph cp["Mainloop control plane (namespace mainloop)"]
-    api["Go server<br/>REST API, MCP tools,<br/>Git proxy, reconcilers"]
+    api["Go server<br/>REST API, MCP tools,<br/>reconcilers"]
     db[("PostgreSQL<br/>the ledger")]
     api <--> db
   end
@@ -72,11 +71,12 @@ flowchart LR
   kagent --> main
   kagent --> ws
   main -. "MCP tools" .-> api
-  ws -. "MCP tools, git fetch/push" .-> api
-  api -->|"GitHub App tokens"| gh["GitHub"]
+  ws -. "MCP tools" .-> api
+  ws -. "git clone/push<br/>(injected token)" .-> gh["GitHub"]
+  api -->|"GitHub App tokens"| gh
 ```
 
-Mainloop is the control plane: it records every message, delivery, task and approval in PostgreSQL, then hands each turn to kagent over A2A. kagent runs each native Claude Code or Codex session in its own Substrate actor, and the agents call back into Mainloop only through its MCP tools and Git proxy.
+Mainloop is the control plane: it records every message, delivery, task and approval in PostgreSQL, then hands each turn to kagent over A2A. kagent runs each native Claude Code or Codex session in its own Substrate actor, and the agents call back into Mainloop only through its MCP tools. Workspace agents use Git straight against GitHub.
 
 State lives in three places, and none of them is the actor's memory:
 
@@ -128,22 +128,20 @@ flowchart LR
     cli["Claude Code<br/>permissions skipped"]
     repo["/data/workspace<br/>checkout"]
   end
-  cli -->|"ml_ bearer<br/>(no GitHub token)"| git["Mainloop Git proxy<br/>read: one repo<br/>push: own branch only"]
+  cli -->|"git clone, push<br/>(token injected by the gateway)"| gh["GitHub<br/>default branch: ruleset"]
   cli -->|"kagent Actor JWT"| tools["Mainloop MCP<br/>open PR, merge, report"]
   cli -->|"allowlist"| reg["Package registries"]
-  git -->|"GitHub App token"| gh["GitHub"]
   tools -->|"merge policy:<br/>auto or approval"| gh
 ```
 
-A coding agent runs with Claude Code's permission prompts skipped (kagent's managed profile uses `bypassPermissions`), because the sandbox is the boundary. The actor holds no GitHub credential: it fetches and pushes through Mainloop's Git proxy, which lets it push only its own branch, and it opens and merges pull requests through MCP tools that apply the project's merge policy.
+A coding agent runs with Claude Code's permission prompts skipped (kagent's managed profile uses `bypassPermissions`), because the sandbox is the boundary. The agent clones and pushes straight to GitHub; kagent's gateway injects a GitHub App token that Mainloop refreshes, so the agent never sees it. The default branch's ruleset (pull request plus status checks) keeps pushes off it; a project without one gets read-only Git ([agent Git](docs/specs/agent-git.md)). The agent opens and merges pull requests through MCP tools that apply the project's merge policy.
 
 Mainloop runs no credentialed actions for an agent: the privileged executor is gone. Ops writes
 become `requireApproval` tools on the ops-tools MCP server ([re-scope decisions](ROADMAP.md#decisions)).
 
-This is the implementation today. The [re-scope onto kagent](ROADMAP.md#re-scope-onto-kagent-2026-12-05)
-replaces the Git proxy and push gate with the [safety baseline](ROADMAP.md#safety-baseline):
-a gateway-injected GitHub App token, a ruleset on each default branch, and approval cards for tools
-marked `requireApproval`.
+This follows the [safety baseline](ROADMAP.md#safety-baseline) of the
+[re-scope onto kagent](ROADMAP.md#re-scope-onto-kagent-2026-12-05): a gateway-injected GitHub App
+token, a ruleset on each default branch, and approval cards for tools marked `requireApproval`.
 
 ### A turn's life
 
@@ -261,7 +259,7 @@ workspace environment images under `images/`) have their own workflows; see
 ```text
 mainloop/
 ├── api/           # OpenAPI contract shared by server/, web/ and ios/, and the MCP tool manifest
-├── server/        # Go server: API, MCP, Git transport and migrations (one binary)
+├── server/        # Go server: API, MCP and migrations (one binary)
 ├── web/           # React app and design system
 ├── ios/           # iPhone app (SwiftUI); its API client is generated from the contract
 ├── charts/        # Helm chart (charts/mainloop)

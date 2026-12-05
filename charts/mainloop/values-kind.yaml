@@ -41,6 +41,9 @@ frontend:
     - name: ORIGIN
       value: http://localhost:5173
 
+# kind has no kagent namespace for the agent Git token Role.
+gitToken:
+  enabled: false
 # kind has no Substrate servicedns trust bundle to mount.
 mcpActorJwt:
   substrateTrustBundle: false

@@ -15,7 +15,6 @@ import (
 	"github.com/oldsj/mainloop/server/internal/db/dbq"
 	"github.com/oldsj/mainloop/server/internal/db/dbstate"
 	"github.com/oldsj/mainloop/server/internal/events"
-	"github.com/oldsj/mainloop/server/internal/gittransport"
 	"github.com/oldsj/mainloop/server/internal/kagent"
 	"github.com/oldsj/mainloop/server/internal/reconcile"
 	kagentapi "github.com/oldsj/mainloop/server/third_party/kagentproto/kagent/api/v1"
@@ -44,8 +43,6 @@ func (s *Service) Loop() reconcile.Loop {
 // Register adds the lifecycle loop and the periodic sweeps to the runner.
 func (s *Service) Register(r *reconcile.Runner) {
 	r.Add(s.Loop())
-	r.Add(s.pushEnrollmentLoop())
-	r.AddSweep(reconcile.Sweep{Name: "workspace-push-release", Every: time.Minute, Run: s.releaseEndedPush})
 	for _, sw := range s.sweeps() {
 		r.AddSweep(sw)
 	}
@@ -173,11 +170,6 @@ func (s *Service) finalize(ctx context.Context, c reconcile.Claim, op dbq.Worksp
 		if err != nil || n == 0 {
 			return false, err
 		}
-		if kind == dbstate.OpCreate && (res.state == dbstate.OpRejected || res.state == dbstate.OpGaveUp || res.state == dbstate.OpCancelled) {
-			if err := revokePush(ctx, q, w.ID); err != nil {
-				return false, err
-			}
-		}
 		if res.bind != "" {
 			if n, err := q.BindWorkspaceSession(ctx, dbq.BindWorkspaceSessionParams{SessionID: w.ID, KagentSessionID: &res.bind}); err != nil {
 				return false, err
@@ -191,9 +183,6 @@ func (s *Service) finalize(ctx context.Context, c reconcile.Claim, op dbq.Worksp
 			}
 		}
 		if res.purge {
-			if err := revokePush(ctx, q, w.ID); err != nil {
-				return false, err
-			}
 			// The session row goes first: an Issue that planned a credential holds it FOR SHARE, so the
 			// delete waits for that plan to commit and the revoke after it sees the row.
 			if _, err := q.DeleteSession(ctx, w.ID); err != nil {
@@ -234,8 +223,7 @@ func (s *Service) settle(ctx context.Context, w wsRow, sess *kagentapi.Session, 
 		} else if !errors.Is(err, pgx.ErrNoRows) {
 			return nil, err
 		}
-		mode, reason := publicationOf(ctx, q, s.GitPush.enabled(), w)
-		lc := project(w, sess, create, time.Time{}, mode, reason)
+		lc := project(w, sess, create, time.Time{})
 		return []events.Draft{{UserID: w.UserID, Type: events.TypeWorkspaceUpdated, Payload: api.EventWorkspaceUpdated{Workspace: lc}}}, nil
 	})
 }
@@ -273,8 +261,6 @@ func classify(err error) (permanent bool, reason string) {
 	var ou *kagent.OutcomeUnknown
 	var uc *unconfirmed
 	switch {
-	case errors.Is(err, gittransport.ErrWorkspaceEnded):
-		return true, "the workspace has ended"
 	case errors.Is(err, agentauth.ErrBindingEnded):
 		return true, "the workspace's agent credential cannot be issued"
 	case errors.Is(err, agentauth.ErrCleanupPending), errors.Is(err, agentauth.ErrRevoked):
@@ -364,24 +350,9 @@ func (s *Service) doCreate(ctx context.Context, w wsRow) result {
 	if w.KagentSessionID != nil {
 		return result{state: dbstate.OpSucceeded, sess: s.observe(ctx, w.sessionID())}
 	}
-	// The git credentials are published first, outside any transaction. Issue is idempotent, so a
-	// retried create sends the same references. The agent reaches MCP with its kagent Actor JWT and
-	// carries no MCP credential.
+	// The create carries no credential: the agent reaches MCP with its kagent Actor JWT, and GitHub
+	// through the egress gateway's injected App token (docs/specs/agent-git.md).
 	req := w.createRequest()
-	ref, err := s.gitReadForCreate(ctx, w)
-	if err != nil {
-		return result{err: err}
-	}
-	if ref != nil {
-		req.Credentials = append(req.Credentials, ref)
-	}
-	ref, err = s.gitPushForCreate(ctx, w)
-	if err != nil {
-		return result{err: err}
-	}
-	if ref != nil {
-		req.Credentials = append(req.Credentials, ref)
-	}
 	sess, err := s.Kagent.CreateSession(ctx, req)
 	if err != nil {
 		return result{err: err}
@@ -435,23 +406,8 @@ func (s *Service) doDelete(ctx context.Context, w wsRow) result {
 		}
 		// A create may have reached kagent without the reply being recorded. The idempotent
 		// create returns that Session, so the delete removes it rather than leaking it.
-		// The replay carries the credential references the original create did (kagent refuses a
-		// replay that differs), whether or not the credentials are still live; it makes none.
+		// The replay carries no credential, like the original create.
 		req := w.createRequest()
-		ref, err := gitReadForReplay(w)
-		if err != nil {
-			return result{err: &transient{err}}
-		}
-		if ref != nil {
-			req.Credentials = append(req.Credentials, ref)
-		}
-		ref, err = frozenReference(w.GitPushCredential)
-		if err != nil {
-			return result{err: &transient{err}}
-		}
-		if ref != nil {
-			req.Credentials = append(req.Credentials, ref)
-		}
 		sess, err := s.Kagent.CreateSession(ctx, req)
 		if replayFoundNoSession(err) {
 			// No Session holds the request id, or the orphan sweep reclaims it if a kagent-side

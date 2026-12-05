@@ -655,7 +655,7 @@ func (s *Service) sendBrief(ctx context.Context, c reconcile.Claim, op dbq.TaskO
 	}
 	mid := briefMessageID(a.ID)
 	if _, err := q.GetDelivery(ctx, mid); errors.Is(err, pgx.ErrNoRows) {
-		brief, err := attemptBrief(ctx, q, a, t)
+		brief, err := s.attemptBrief(ctx, q, a, t)
 		if err != nil {
 			return reconcile.Outcome{}, err
 		}

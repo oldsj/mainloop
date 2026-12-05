@@ -21,7 +21,6 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	networkingv1 "k8s.io/api/networking/v1"
 	rbacv1 "k8s.io/api/rbac/v1"
-	"k8s.io/apimachinery/pkg/util/intstr"
 	utilyaml "k8s.io/apimachinery/pkg/util/yaml"
 )
 
@@ -61,6 +60,7 @@ type rendered struct {
 	policies     []networkingv1.NetworkPolicy
 	clusterRoles []rbacv1.ClusterRole
 	bindings     []rbacv1.ClusterRoleBinding
+	roles        []rbacv1.Role
 	roleBindings []rbacv1.RoleBinding
 	cronJobs     map[string]batchv1.CronJob
 	accounts     map[string]corev1.ServiceAccount
@@ -155,6 +155,10 @@ func render(t *testing.T, path string) rendered {
 			var b rbacv1.ClusterRoleBinding
 			mustUnmarshal(t, raw, &b)
 			r.bindings = append(r.bindings, b)
+		case "Role":
+			var ro rbacv1.Role
+			mustUnmarshal(t, raw, &ro)
+			r.roles = append(r.roles, ro)
 		case "RoleBinding":
 			var b rbacv1.RoleBinding
 			mustUnmarshal(t, raw, &b)
@@ -237,7 +241,7 @@ func TestServerContainersRunTheGoBinary(t *testing.T) {
 			for _, c := range pod.Containers {
 				got[c.Name] = true
 			}
-			for _, name := range []string{"backend", "mcp", "git"} {
+			for _, name := range []string{"backend", "mcp"} {
 				if !got[name] {
 					t.Errorf("missing container %s", name)
 				}
@@ -253,7 +257,6 @@ func TestServeSubcommandsAndPorts(t *testing.T) {
 	}{
 		"backend": {"serve-api", []int32{8000, 9100}},
 		"mcp":     {"serve-mcp", []int32{8002}},
-		"git":     {"serve-git", []int32{8003, 8004}},
 	}
 	for _, path := range installNames {
 		t.Run(path, func(t *testing.T) {
@@ -437,109 +440,10 @@ func TestGitHubAppKeysComeFromMainloopSecrets(t *testing.T) {
 	}
 }
 
-func TestGitListenersAreInternalAndShareTheBackendEnvironment(t *testing.T) {
-	for _, path := range installNames {
-		t.Run(path, func(t *testing.T) {
-			r := render(t, path)
-			pod := r.backend(t)
-			cs := containers(pod)
-			git, backend := cs["git"], cs["backend"]
-			if git.Image != backend.Image {
-				t.Errorf("git image %s != backend image %s", git.Image, backend.Image)
-			}
-			gitEnv, backendEnv := envByName(git), envByName(backend)
-			for _, name := range []string{"DB_USER", "DB_PASSWORD", "AGENT_TOKEN_KEY"} {
-				if !envEqual(gitEnv[name], backendEnv[name]) {
-					t.Errorf("git %s differs from backend", name)
-				}
-			}
-			if git.SecurityContext == nil || git.SecurityContext.RunAsNonRoot == nil || !*git.SecurityContext.RunAsNonRoot ||
-				git.SecurityContext.AllowPrivilegeEscalation == nil || *git.SecurityContext.AllowPrivilegeEscalation {
-				t.Error("git must run as non-root without privilege escalation")
-			}
-			if !slices.ContainsFunc(git.VolumeMounts, func(m corev1.VolumeMount) bool {
-				return m.Name == "git-spool" && m.MountPath == "/var/lib/mainloop/git" && !m.ReadOnly
-			}) {
-				t.Errorf("git spool mount: %+v", git.VolumeMounts)
-			}
-			var spool *corev1.Volume
-			for i := range pod.Volumes {
-				if pod.Volumes[i].Name == "git-spool" {
-					spool = &pod.Volumes[i]
-				}
-			}
-			if spool == nil || spool.EmptyDir == nil || spool.EmptyDir.SizeLimit == nil || spool.EmptyDir.SizeLimit.String() != "3Gi" {
-				t.Errorf("git-spool volume: %+v", spool)
-			}
-			if pod.SecurityContext == nil || pod.SecurityContext.FSGroup == nil || *pod.SecurityContext.FSGroup != 1000 {
-				t.Error("pod fsGroup must be 1000 so the git spool is writable")
-			}
-			for purpose, port := range map[string]int32{"read": 8003, "push": 8004} {
-				s, ok := r.services["mainloop-git-"+purpose]
-				if !ok {
-					t.Errorf("no mainloop-git-%s Service", purpose)
-					continue
-				}
-				if s.Spec.Type != "" && s.Spec.Type != corev1.ServiceTypeClusterIP {
-					t.Errorf("%s: type %s, want ClusterIP", s.Name, s.Spec.Type)
-				}
-				if len(s.Spec.Selector) != 1 || s.Spec.Selector["app"] != "mainloop-backend" {
-					t.Errorf("%s: selector %v", s.Name, s.Spec.Selector)
-				}
-				if len(s.Spec.Ports) != 1 || s.Spec.Ports[0].Port != 80 || s.Spec.Ports[0].TargetPort != intstr.FromInt32(port) {
-					t.Errorf("%s: ports %+v", s.Name, s.Spec.Ports)
-				}
-			}
-		})
-	}
-}
-
 func envEqual(a, b corev1.EnvVar) bool {
 	x, _ := json.Marshal(a)
 	y, _ := json.Marshal(b)
 	return bytes.Equal(x, y)
-}
-
-// The git ports accept traffic only from the egress proxy, and no NetworkPolicy adds another peer.
-func TestNoNetworkPolicyOpensGitPortsToAnotherPeer(t *testing.T) {
-	for _, path := range installNames {
-		t.Run(path, func(t *testing.T) {
-			allowed := map[intstr.IntOrString]bool{}
-			for _, policy := range render(t, path).policies {
-				sel := policy.Spec.PodSelector.MatchLabels["app"]
-				if sel != "" && sel != "mainloop-backend" {
-					continue
-				}
-				for _, rule := range policy.Spec.Ingress {
-					if len(rule.Ports) == 0 {
-						t.Errorf("%s: unbounded ingress opens both git listeners", policy.Name)
-					}
-					for _, p := range rule.Ports {
-						if p.Port == nil || !slices.Contains([]string{"8003", "8004", "git-read", "git-push"}, p.Port.String()) {
-							continue
-						}
-						allowed[*p.Port] = true
-						if len(rule.From) != 1 {
-							t.Errorf("%s: git port %s has %d peers", policy.Name, p.Port, len(rule.From))
-							continue
-						}
-						from := rule.From[0]
-						if from.NamespaceSelector == nil || from.PodSelector == nil ||
-							from.NamespaceSelector.MatchLabels["kubernetes.io/metadata.name"] != "ate-system" ||
-							from.PodSelector.MatchLabels["app"] != "atenet-egress" {
-							t.Errorf("%s: git port %s peer is %+v", policy.Name, p.Port, from)
-						}
-						if p.Protocol != nil && *p.Protocol != corev1.ProtocolTCP {
-							t.Errorf("%s: git port %s protocol %s", policy.Name, p.Port, *p.Protocol)
-						}
-					}
-				}
-			}
-			if len(allowed) != 2 {
-				t.Errorf("git ports allowed by policy: %v, want both listeners", allowed)
-			}
-		})
-	}
 }
 
 func TestNoClusterScopedSecretAccess(t *testing.T) {
@@ -576,11 +480,10 @@ func TestNoClusterScopedSecretAccess(t *testing.T) {
 }
 
 func TestFeatureFlagsDefaultOff(t *testing.T) {
-	flags := []string{"GIT_TRANSPORT_ENABLED", "PUSH_GATE_ENABLED", "MAINLOOP_MERGE_TOOLS_ENABLED", "MAINLOOP_OWNER_HITL_WRITES_ENABLED", "MAINLOOP_OWNER_POLICY_WRITES_ENABLED"}
-	// The live dev instance is a single-owner prototype, so it may turn HITL answers, Git transport
-	// and the push gate on (through its own proxies). Every other install keeps every flag off.
+	flags := []string{"MAINLOOP_MERGE_TOOLS_ENABLED", "MAINLOOP_OWNER_HITL_WRITES_ENABLED", "MAINLOOP_OWNER_POLICY_WRITES_ENABLED"}
+	// The live dev instance is a single-owner prototype, so it may turn HITL answers on. Every other install keeps every flag off.
 	allowed := map[string][]string{
-		"live-dev": {"GIT_TRANSPORT_ENABLED", "PUSH_GATE_ENABLED", "MAINLOOP_OWNER_HITL_WRITES_ENABLED"},
+		"live-dev": {"MAINLOOP_OWNER_HITL_WRITES_ENABLED"},
 	}
 	for _, path := range installNames {
 		t.Run(path, func(t *testing.T) {
@@ -685,7 +588,7 @@ func TestLiveDev(t *testing.T) {
 	})
 
 	t.Run("server containers watch and rebuild from /src", func(t *testing.T) {
-		for name, sub := range map[string]string{"backend": "serve-api", "mcp": "serve-mcp", "git": "serve-git"} {
+		for name, sub := range map[string]string{"backend": "serve-api", "mcp": "serve-mcp"} {
 			c := containers(pod)[name]
 			argv := strings.Join(slices.Concat(c.Command, c.Args), " ")
 			want := "watchexec --restart --exts go,sql --stop-timeout 5s -- go run ./cmd/mainloop " + sub
@@ -751,7 +654,7 @@ func TestLiveDev(t *testing.T) {
 	})
 
 	t.Run("control-auth is enabled without Python", func(t *testing.T) {
-		for _, name := range []string{"backend", "mcp", "git"} {
+		for _, name := range []string{"backend", "mcp"} {
 			env := envByName(containers(pod)[name])
 			if env["KAGENT_USER_ID"].Value != "mainloop" || env["KAGENT_CONTROL_TOKEN_FILE"].Value != "/run/kagent-control-auth/token" ||
 				env["SSL_CERT_FILE"].Value != "/run/kagent-control-ca/ca-bundle.crt" {
@@ -803,7 +706,7 @@ func TestKindBootsWithoutKagentOrGitHubApp(t *testing.T) {
 			t.Errorf("%s: the local stack must not depend on kagent or Substrate", o)
 		}
 	}
-	if n := len(r.clusterRoles) + len(r.bindings) + len(r.roleBindings); n != 0 {
+	if n := len(r.clusterRoles) + len(r.bindings) + len(r.roles) + len(r.roleBindings); n != 0 {
 		t.Errorf("Kind renders %d RBAC objects; the local stack needs none", n)
 	}
 
@@ -1152,6 +1055,40 @@ func TestTheAPNsKeyIsMountedIntoTheAPIOnly(t *testing.T) {
 				if want && env["MAINLOOP_APNS_TOPIC"].Value != "org.example.mainloop" {
 					t.Errorf("%s: MAINLOOP_APNS_TOPIC = %+v", name, env["MAINLOOP_APNS_TOPIC"])
 				}
+			}
+		})
+	}
+}
+
+// The backend may write the agent Git token into one Secret and touch nothing else in its namespace
+// (docs/specs/agent-git.md), and the server reads the same name, namespace and key.
+func TestGitTokenRoleIsLimitedToTheOneSecret(t *testing.T) {
+	for path, secret := range map[string]string{
+		"defaults": "mainloop-github-app-token", "production": "mainloop-github-app-token", "live-dev": "mainloop-dev-github-token",
+	} {
+		t.Run(path, func(t *testing.T) {
+			r := render(t, path)
+			ns := installs[path].namespace
+			data := r.configMaps["mainloop-config"].Data
+			if data["GIT_TOKEN_SECRET_NAME"] != secret || data["GIT_TOKEN_NAMESPACE"] != "kagent" || data["GIT_TOKEN_KEY"] != "token" || data["GIT_TOKEN_BASIC_KEY"] != "git-basic" {
+				t.Errorf("git token config = %q/%q/%q/%q", data["GIT_TOKEN_NAMESPACE"], data["GIT_TOKEN_SECRET_NAME"], data["GIT_TOKEN_KEY"], data["GIT_TOKEN_BASIC_KEY"])
+			}
+			if exempt, ok := data["GIT_RULESET_EXEMPT_REPOS"]; ok {
+				t.Errorf("GIT_RULESET_EXEMPT_REPOS = %q, want unset by default", exempt)
+			}
+			want := []rbacv1.PolicyRule{{APIGroups: []string{""}, Resources: []string{"secrets"}, ResourceNames: []string{secret}, Verbs: []string{"get", "update", "patch"}}}
+			if len(r.roles) != 1 || r.roles[0].Name != "mainloop-git-token-"+ns || r.roles[0].Namespace != "kagent" || !reflect.DeepEqual(r.roles[0].Rules, want) {
+				t.Fatalf("git token Role: %+v", r.roles)
+			}
+			bound := false
+			for _, b := range r.roleBindings {
+				if b.RoleRef.Kind == "Role" && b.RoleRef.Name == r.roles[0].Name {
+					bound = b.Namespace == "kagent" && len(b.Subjects) == 1 &&
+						b.Subjects[0] == rbacv1.Subject{Kind: "ServiceAccount", Name: "mainloop-backend", Namespace: ns}
+				}
+			}
+			if !bound {
+				t.Fatal("the git token Role is not bound to this release's mainloop-backend alone")
 			}
 		})
 	}

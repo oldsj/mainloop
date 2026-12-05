@@ -79,7 +79,7 @@ func (s *Service) sendNextBrief(ctx context.Context, a dbq.TaskAttempt, id strin
 	if err != nil {
 		return err
 	}
-	brief, err := attemptBrief(ctx, q, a, t)
+	brief, err := s.attemptBrief(ctx, q, a, t)
 	if err != nil {
 		return err
 	}

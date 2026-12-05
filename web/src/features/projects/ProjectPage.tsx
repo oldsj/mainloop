@@ -10,10 +10,7 @@ import { StatusBadge } from '@/components/shared/status-badge';
 import { cn } from '@/components/ui/cn';
 import { SessionRow } from '@/features/sessions/SessionRow';
 import { relativeTime, workspaceFor } from '@/features/sessions/model';
-import {
-  WorkspaceLifecycleBadge,
-  WorkspacePublicationBadge
-} from '@/features/sessions/WorkspaceBadges';
+import { WorkspaceLifecycleBadge } from '@/features/sessions/WorkspaceBadges';
 import { agentLabel } from '@/lib/agentLabel';
 import { avatarUrl, httpsUrl } from '@/lib/url';
 import type { StuckState } from '@/lib/taskState';
@@ -295,10 +292,6 @@ export function ProjectPage({ id, tasks, stuckSessions }: ProjectPageProps) {
                       {agentLabel(agentKindOf(workspace.manifest.agent_kind))}
                     </span>
                     <WorkspaceLifecycleBadge
-                      workspace={workspace}
-                      className="group-hover:text-accent-foreground"
-                    />
-                    <WorkspacePublicationBadge
                       workspace={workspace}
                       className="group-hover:text-accent-foreground"
                     />

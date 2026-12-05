@@ -501,3 +501,24 @@ func TestCancelledSupervisorCancelsChildren(t *testing.T) {
 		t.Fatalf("capacity held = %d", n)
 	}
 }
+
+// A code task's agent clones the repository and makes its branch itself (docs/specs/agent-git.md):
+// its brief names the repository, the branch and where to branch from; a coordination task's does not.
+func TestCodeBriefNamesTheRepositoryAndBranch(t *testing.T) {
+	r := newRig(t)
+	r.run()
+	r.exec(`UPDATE projects SET default_branch = 'trunk' WHERE id = 'p1'`)
+	root, sup := r.supervisor()
+	child := r.codeChild(sup, "feat")
+	r.eventually("child provisioned", func() bool { return r.opState(child) == "completed" })
+	_, session := r.attemptOf(child)
+	msg := r.str(`SELECT content FROM session_messages WHERE session_id = $1`, session)
+	url := r.str(`SELECT html_url FROM projects WHERE id = 'p1'`)
+	if want := tasks.CheckoutSection(url, "feat", "trunk", "trunk", false); !strings.Contains(msg, want) {
+		t.Fatalf("code brief lacks the checkout section %q:\n%s", want, msg)
+	}
+	_, rootSession := r.attemptOf(root)
+	if msg := r.str(`SELECT content FROM session_messages WHERE session_id = $1`, rootSession); strings.Contains(msg, "## Repository") {
+		t.Fatalf("a coordination brief got a checkout section:\n%s", msg)
+	}
+}

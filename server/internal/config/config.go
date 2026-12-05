@@ -23,7 +23,7 @@ type Config struct {
 	Tasks       Tasks
 	Workspaces  Workspaces
 	Main        MainThread
-	Git         Git
+	GitToken    GitToken
 	Preview     Preview
 	Health      Health
 	Transcripts Transcripts
@@ -199,19 +199,32 @@ type MainThread struct {
 	NativeChildKinds string `env:"NATIVE_CHILD_KINDS" envDefault:"claude,codex"`
 }
 
-// PushGateDiskBytes leaves room for filesystem overhead and the free-space reserve on the
-// gate's 3 GiB spool volume. It bounds both each quarantine and process-wide body reservations.
-const PushGateDiskBytes int64 = 2 << 30
+// GitToken names the one Secret the GitHub App installation token is refreshed into for agent Git.
+// infra's EgressPolicy injects it on github.com and api.github.com (docs/specs/agent-git.md).
+type GitToken struct {
+	SecretName string `env:"GIT_TOKEN_SECRET_NAME" envDefault:"mainloop-github-app-token"`
+	Namespace  string `env:"GIT_TOKEN_NAMESPACE" envDefault:"kagent"`
+	// Key holds the raw token, which the gateway sends to api.github.com as a Bearer credential.
+	Key string `env:"GIT_TOKEN_KEY" envDefault:"token"`
+	// BasicKey holds base64("x-access-token:<token>"), which the gateway sends to github.com as a
+	// Basic credential: the only form GitHub accepts for an App token over Git smart HTTP.
+	BasicKey string `env:"GIT_TOKEN_BASIC_KEY" envDefault:"git-basic"`
+	// RulesetExempt lists repositories, as comma-separated owner/name, whose default branch needs no
+	// ruleset: they count as guarded, get no attention item and keep a writable token, and their
+	// agents may push straight to the default branch. For a repository whose GitHub plan has no
+	// rulesets (a private repository on the free plan); every other project still needs one.
+	RulesetExempt []string `env:"GIT_RULESET_EXEMPT_REPOS" envSeparator:","`
+}
 
-// Git configures the push gate and git transport.
-type Git struct {
-	PushGateEnabled         bool  `env:"PUSH_GATE_ENABLED"`
-	TransportEnabled        bool  `env:"GIT_TRANSPORT_ENABLED"`
-	PushGateMaxCommandBytes int64 `env:"PUSH_GATE_MAX_COMMAND_BYTES" envDefault:"262144"`
-	PushGateMaxBodyBytes    int64 `env:"PUSH_GATE_MAX_BODY_BYTES" envDefault:"268435456"`
-	// ReadOrigin and PushOrigin are derived from the namespace; any other value is rejected.
-	ReadOrigin string `env:"GIT_READ_ORIGIN"`
-	PushOrigin string `env:"GIT_PUSH_ORIGIN"`
+// Exempt reports whether owner/name is in [GitToken.RulesetExempt], ignoring case.
+func (g GitToken) Exempt(owner, name string) bool {
+	full := owner + "/" + name
+	for _, r := range g.RulesetExempt {
+		if strings.EqualFold(strings.TrimSpace(r), full) {
+			return true
+		}
+	}
+	return false
 }
 
 // Preview configures workspace previews: the wildcard base URL and the Substrate router the
@@ -446,6 +459,12 @@ func environ() map[string]string {
 
 var dnsLabel = regexp.MustCompile(`^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$`)
 
+// dnsSubdomain is a Kubernetes object name; secretKey is a Secret data key.
+var (
+	dnsSubdomain = regexp.MustCompile(`^[a-z0-9]([-a-z0-9.]{0,251}[a-z0-9])?$`)
+	secretKey    = regexp.MustCompile(`^[-._a-zA-Z0-9]{1,253}$`)
+)
+
 // validate checks cross-field rules and fills the derived origins.
 func (c *Config) validate() error {
 	var errs []error
@@ -466,9 +485,9 @@ func (c *Config) validate() error {
 	c.GitHub.AppID = strings.TrimSpace(c.GitHub.AppID)
 	if !dnsLabel.MatchString(c.Namespace) {
 		fail("MAINLOOP_NAMESPACE must be a DNS label")
-	} else if strings.Contains(c.Namespace, "-mcp") || strings.Contains(c.Namespace, "-git") {
-		// Secret names are <ns>-mcp-* and <ns>-git-{read,push}-*; such a namespace could put its
-		// names inside another instance's patterns.
+	} else if strings.Contains(c.Namespace, "-mcp") {
+		// Secret names are <ns>-mcp-*; such a namespace could put its names inside another
+		// instance's pattern.
 		fail("MAINLOOP_NAMESPACE collides with credential Secret names")
 	}
 	errs = append(errs, c.Auth.validate(c.IsDev())...)
@@ -484,24 +503,23 @@ func (c *Config) validate() error {
 			fail("MAINLOOP_NTFY_TOPIC must be 1-64 letters, digits, '-' or '_'")
 		}
 	}
+	if !dnsSubdomain.MatchString(c.GitToken.SecretName) || !dnsLabel.MatchString(c.GitToken.Namespace) ||
+		!secretKey.MatchString(c.GitToken.Key) || !secretKey.MatchString(c.GitToken.BasicKey) || c.GitToken.Key == c.GitToken.BasicKey {
+		fail("GIT_TOKEN_SECRET_NAME, GIT_TOKEN_NAMESPACE, GIT_TOKEN_KEY and GIT_TOKEN_BASIC_KEY must name a Kubernetes Secret, namespace and two different keys")
+	}
+	for _, r := range c.GitToken.RulesetExempt {
+		if strings.TrimSpace(r) == "" {
+			continue
+		}
+		if owner, name, ok := strings.Cut(strings.TrimSpace(r), "/"); !ok || owner == "" || name == "" || strings.Contains(name, "/") {
+			fail("GIT_RULESET_EXEMPT_REPOS must be comma-separated owner/name repositories")
+			break
+		}
+	}
 	c.APNs.CredentialsDir = strings.TrimSpace(c.APNs.CredentialsDir)
 	c.APNs.Topic = strings.TrimSpace(c.APNs.Topic)
 	if c.APNs.CredentialsDir != "" && !bundleID.MatchString(c.APNs.Topic) {
 		fail("MAINLOOP_APNS_TOPIC must be the app's bundle ID when MAINLOOP_APNS_CREDENTIALS_DIR is set")
-	}
-	for _, name := range []string{"read", "push"} {
-		field, label := &c.Git.ReadOrigin, "GIT_READ_ORIGIN"
-		if name == "push" {
-			field, label = &c.Git.PushOrigin, "GIT_PUSH_ORIGIN"
-		}
-		want := c.ServiceOrigin("mainloop-git-" + name)
-		switch *field {
-		case "":
-			*field = want
-		case want:
-		default:
-			fail("%s is not sanctioned", label)
-		}
 	}
 	if c.Server.FrontendScheme != "http" && c.Server.FrontendScheme != "https" {
 		fail("FRONTEND_SCHEME must be http or https")
@@ -559,12 +577,6 @@ func (c *Config) validate() error {
 	}
 	if c.Sessions.CarryOverMessages < 0 || c.Sessions.CarryOverMessages > 100 {
 		fail("MAIN_CARRY_OVER_MESSAGES must be between 0 and 100")
-	}
-	if c.Git.PushGateMaxCommandBytes < 1 || c.Git.PushGateMaxBodyBytes < 1 {
-		fail("PUSH_GATE_MAX_COMMAND_BYTES and PUSH_GATE_MAX_BODY_BYTES must be at least 1")
-	}
-	if c.Git.PushGateMaxBodyBytes > PushGateDiskBytes {
-		fail("PUSH_GATE_MAX_BODY_BYTES must not exceed the 2 GiB scratch disk budget")
 	}
 	if c.Health.EventRetentionDays < 1 || c.Health.EventRetentionDays > 365 {
 		fail("HEALTH_EVENT_RETENTION_DAYS must be between 1 and 365")
@@ -725,17 +737,6 @@ func checkControlTokenFile(path string) error {
 		}
 	}
 	return nil
-}
-
-// GitReadHosts returns the lower-case host names the git read listener serves besides loopback:
-// the instance's in-cluster Service name, which is the origin agents' git is pointed at.
-func (c *Config) GitReadHosts() map[string]bool {
-	return hostSet([]string{"mainloop-git-read." + c.Namespace + ".svc.cluster.local"})
-}
-
-// GitPushHosts is [Config.GitReadHosts] for the push listener.
-func (c *Config) GitPushHosts() map[string]bool {
-	return hostSet([]string{"mainloop-git-push." + c.Namespace + ".svc.cluster.local"})
 }
 
 // APITokenFile is MAINLOOP_API_TOKEN_FILE: the file holding the bearer a machine caller (`mainloop

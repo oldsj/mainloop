@@ -2497,14 +2497,6 @@ paths:
           schema:
             type: string
             title: Project Id
-        - name: branch
-          in: query
-          required: false
-          schema:
-            anyOf:
-              - type: string
-              - type: 'null'
-            title: Branch
       responses:
         '200':
           description: Successful Response
@@ -9754,25 +9746,6 @@ components:
           type: string
           minLength: 1
           title: Session Id
-        publication_mode:
-          type: string
-          enum:
-            - read_only
-            - branch
-          title: Publication Mode
-          default: read_only
-        publication_reason:
-          anyOf:
-            - type: string
-              enum:
-                - default_branch
-                - protected_branch
-                - missing_metadata
-                - no_grant
-                - disabled
-            - type: 'null'
-          title: Publication Reason
-          default: disabled
         observed_state:
           $ref: '#/components/schemas/WorkspaceObservedState'
         detail:
@@ -9800,8 +9773,6 @@ components:
         - observed_state
         - manifest
         - updated_at
-        - publication_mode
-        - publication_reason
         - detail
         - last_activity_at
       title: WorkspaceLifecycle
@@ -10787,20 +10758,6 @@ components:
         - command_container
         - sync_paths
       additionalProperties: false
-    SmokePush:
-      type: object
-      properties:
-        request_id:
-          type: string
-        state:
-          type: string
-        branch:
-          type: string
-      required:
-        - request_id
-        - state
-        - branch
-      additionalProperties: false
     SmokeObservations:
       type: object
       properties:
@@ -10822,15 +10779,6 @@ components:
           items:
             $ref: '#/components/schemas/SmokeDelivery'
           maxItems: 100
-        push_confirmed:
-          type: boolean
-        pushes_truncated:
-          type: boolean
-        pushes:
-          type: array
-          items:
-            $ref: '#/components/schemas/SmokePush'
-          maxItems: 100
       required:
         - parent_capacity
         - capacity_holders
@@ -10838,9 +10786,6 @@ components:
         - deliveries_busy
         - deliveries_truncated
         - deliveries
-        - push_confirmed
-        - pushes_truncated
-        - pushes
       additionalProperties: false
       description: Sanitized ledger facts for an operator smoke run.
     OwnerDecision:

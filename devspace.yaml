@@ -239,10 +239,6 @@ profiles:
             <<: *server
             container: mcp
             args: [serve-mcp]
-          git:
-            <<: *server
-            container: git
-            args: [serve-git]
           frontend:
             labelSelector:
               app: mainloop-frontend

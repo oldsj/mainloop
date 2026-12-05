@@ -24,9 +24,9 @@ const (
 )
 
 // Each mode refuses the flags that only the other mode uses, so a live-only option cannot look like it
-// applied to a read-only run. Flags both modes use (base-url, git-push-url, api-host, git-push-host, timeout, token-file) are not listed.
+// applied to a read-only run. Flags both modes use (base-url, api-host, timeout, token-file) are not listed.
 var (
-	smokeReadOnlyFlags = []string{"mcp-url", "git-url", "mcp-host", "git-read-host", "kagent", "namespace"}
+	smokeReadOnlyFlags = []string{"mcp-url", "mcp-host", "kagent", "namespace"}
 	smokeLiveFlags     = []string{"budget", "project-id", "repo", "app-login", "provider", "merge-tools", "deadline", "step-deadline", "poll-interval"}
 )
 
@@ -39,14 +39,10 @@ func runSmoke(ctx context.Context, args []string, stdout, stderr io.Writer) int 
 	budget := fs.Int("budget", 0, "ceiling on full live runs, 1 to 3; a run's outcome ends the budget, so one run starts; required with --live")
 	namespace := fs.String("namespace", defaultNamespace(), "read-only: namespace for the in-cluster default URLs")
 	baseURL := fs.String("base-url", "", "owner API base URL (read-only default: in-cluster mainloop-backend)")
-	gitPushURL := fs.String("git-push-url", "", "git push listener base URL (read-only default: in-cluster mainloop-git-push)")
 	mcpURL := fs.String("mcp-url", "", "read-only: MCP listener base URL (default: in-cluster mainloop-mcp)")
-	gitURL := fs.String("git-url", "", "read-only: git read listener base URL (default: in-cluster mainloop-git-read)")
 	kagentProbeFlag := fs.Bool("kagent", false, "read-only: also run the kagent probe; only meaningful in the cluster")
 	apiHost := fs.String("api-host", "", "Host header for owner API requests, for a port-forward")
-	gitPushHost := fs.String("git-push-host", "", "Host header for git push probes, for a port-forward")
 	mcpHost := fs.String("mcp-host", "", "read-only: Host header for the MCP probe, for a port-forward")
-	gitReadHost := fs.String("git-read-host", "", "read-only: Host header for the git read probe, for a port-forward")
 	timeout := fs.Duration("timeout", 15*time.Second, "deadline for each request")
 	tokenFile := fs.String("token-file", config.APITokenFile(), "file holding the owner API bearer, re-read per request (default $MAINLOOP_API_TOKEN_FILE: the backend pod's read-scoped token)")
 	projectID := fs.String("project-id", "", "live: the project to run in")
@@ -83,7 +79,7 @@ func runSmoke(ctx context.Context, args []string, stdout, stderr io.Writer) int 
 
 	if *live {
 		return runSmokeLive(ctx, stdout, stderr, liveFlags{
-			baseURL: *baseURL, gitPushURL: *gitPushURL, apiHost: *apiHost, gitPushHost: *gitPushHost, timeout: *timeout, token: auth.TokenFile(*tokenFile),
+			baseURL: *baseURL, apiHost: *apiHost, timeout: *timeout, token: auth.TokenFile(*tokenFile),
 			projectID: *projectID, repo: *repo, appLogin: *appLogin, provider: *provider, mergeTools: *mergeTools,
 			budget: *budget, deadline: *deadline, stepDeadline: *stepDeadline, pollInterval: *pollInterval,
 		})
@@ -98,8 +94,6 @@ func runSmoke(ctx context.Context, args []string, stdout, stderr io.Writer) int 
 	}{
 		{baseURL, "mainloop-backend", 8000},
 		{mcpURL, "mainloop-mcp", 80},
-		{gitURL, "mainloop-git-read", 80},
-		{gitPushURL, "mainloop-git-push", 80},
 	} {
 		if *ep.flag == "" {
 			*ep.flag = inClusterURL(*namespace, ep.service, ep.port)
@@ -113,8 +107,6 @@ func runSmoke(ctx context.Context, args []string, stdout, stderr io.Writer) int 
 	}{
 		{"--base-url", *baseURL, &endpoints.API},
 		{"--mcp-url", *mcpURL, &endpoints.MCP},
-		{"--git-url", *gitURL, &endpoints.GitRead},
-		{"--git-push-url", *gitPushURL, &endpoints.GitPush},
 	} {
 		normalized, err := normalizeURL(ep.name, ep.raw)
 		if err != nil {
@@ -130,14 +122,12 @@ func runSmoke(ctx context.Context, args []string, stdout, stderr io.Writer) int 
 	}
 	var checks []smoke.Check
 	smoke.ReadOnly(ctx, smoke.ReadOptions{
-		Endpoints:   endpoints,
-		APIHost:     *apiHost,
-		Token:       auth.TokenFile(*tokenFile),
-		MCPHost:     *mcpHost,
-		GitReadHost: *gitReadHost,
-		GitPushHost: *gitPushHost,
-		Timeout:     *timeout,
-		Kagent:      kagentCheck,
+		Endpoints: endpoints,
+		APIHost:   *apiHost,
+		Token:     auth.TokenFile(*tokenFile),
+		MCPHost:   *mcpHost,
+		Timeout:   *timeout,
+		Kagent:    kagentCheck,
 	}, func(c smoke.Check) {
 		checks = append(checks, c)
 		_, _ = fmt.Fprintln(stdout, c)
@@ -149,10 +139,10 @@ func runSmoke(ctx context.Context, args []string, stdout, stderr io.Writer) int 
 }
 
 type liveFlags struct {
-	baseURL, gitPushURL, apiHost, gitPushHost, projectID, repo, appLogin, provider, mergeTools string
-	timeout, deadline, stepDeadline, pollInterval                                              time.Duration
-	budget                                                                                     int
-	token                                                                                      auth.TokenSource
+	baseURL, apiHost, projectID, repo, appLogin, provider, mergeTools string
+	timeout, deadline, stepDeadline, pollInterval                     time.Duration
+	budget                                                            int
+	token                                                             auth.TokenSource
 }
 
 // runSmokeLive refuses unless every target is named, then runs the budgeted live path. It has no
@@ -167,16 +157,10 @@ func runSmokeLive(ctx context.Context, stdout, stderr io.Writer, f liveFlags) in
 		_, _ = fmt.Fprintf(stderr, "smoke: %v\n", err)
 		return exitUsage
 	}
-	gitPush, err := normalizeURL("--git-push-url", f.gitPushURL)
-	if err != nil {
-		_, _ = fmt.Fprintf(stderr, "smoke: %v\n", err)
-		return exitUsage
-	}
 	opts := smoke.LiveOptions{
-		Endpoints:    smoke.Endpoints{API: api, GitPush: gitPush},
+		Endpoints:    smoke.Endpoints{API: api},
 		APIHost:      f.apiHost,
 		Token:        f.token,
-		GitPushHost:  f.gitPushHost,
 		ProjectID:    f.projectID,
 		Repo:         f.repo,
 		AppLogin:     f.appLogin,

@@ -5,8 +5,6 @@ import (
 	"context"
 	"fmt"
 	"net/http"
-	"regexp"
-	"strings"
 	"time"
 
 	"github.com/oldsj/mainloop/server/internal/api"
@@ -22,9 +20,7 @@ type ReadOptions struct {
 	Token auth.TokenSource
 
 	// Host headers for the probes, for port-forwards to a non-dev instance. Empty keeps the URL's host.
-	MCPHost     string
-	GitReadHost string
-	GitPushHost string
+	MCPHost string
 
 	Timeout time.Duration
 	Kagent  func(ctx context.Context) (string, error)
@@ -36,10 +32,6 @@ type ReadOptions struct {
 // eventsDeadline bounds the wait for the SSE connected frame. The server sends it at once, so a longer
 // wait means the stream is not working.
 const eventsDeadline = 10 * time.Second
-
-// probeRepo is a repository that need not exist: the transport refuses an unauthenticated request
-// before it looks the repository up, so the probe never names a real one.
-const probeRepo = "/smoke/probe"
 
 // ReadOnly runs the read-only checks in order and passes each result to emit as it completes. It sends
 // no writes and needs no credentials: the owner API has no per-request auth, and the capability-gated
@@ -76,8 +68,6 @@ func ReadOnly(ctx context.Context, opts ReadOptions, emit func(Check)) {
 		},
 		func() Check { return checkEvents(ctx, c, base, eventsWait) },
 		func() Check { return checkMCP(ctx, c, opts.MCP, opts.MCPHost) },
-		func() Check { return checkGitRead(ctx, c, opts.GitRead, opts.GitReadHost) },
-		func() Check { return checkGitPush(ctx, c, opts.GitPush, opts.GitPushHost) },
 		func() Check { return checkKagent(ctx, opts.Kagent) },
 	} {
 		emit(check())
@@ -155,57 +145,6 @@ func checkMCP(ctx context.Context, c caller, base, host string) Check {
 		return failCheck(name, fmt.Errorf("status %d without a bearer, want 401", status))
 	}
 	return okCheck(name, "401 without a bearer")
-}
-
-// checkGitRead asks for upload-pack discovery with no capability. A disabled transport answers 501 on
-// every path except /health, which is how the probe tells "off" from "broken".
-func checkGitRead(ctx context.Context, c caller, base, host string) Check {
-	const name = "git-read"
-	status, _, err := c.probe(ctx, http.MethodGet, base+probeRepo+".git/info/refs?service=git-upload-pack", host, nil)
-	if err != nil {
-		return failCheck(name, err)
-	}
-	switch status {
-	case http.StatusNotImplemented:
-		return skipCheck(name, "transport off")
-	case http.StatusUnauthorized, http.StatusForbidden:
-		return okCheck(name, fmt.Sprintf("%d without a capability", status))
-	}
-	return failCheck(name, fmt.Errorf("status %d without a capability, want 401 or 403", status))
-}
-
-// checkGitPush asks for receive-pack discovery with no capability. A disabled gate refuses with 403 and
-// git_transport_disabled. An enabled gate refuses the missing capability with 401 authentication_required.
-// Any other refusal means the request stopped before that check (a Host, path or route refusal), so the
-// check fails and names the code.
-func checkGitPush(ctx context.Context, c caller, base, host string) Check {
-	const name = "git-push"
-	status, body, err := c.probe(ctx, http.MethodGet, base+probeRepo+".git/info/refs?service=git-receive-pack", host, nil)
-	if err != nil {
-		return failCheck(name, err)
-	}
-	code := refusalCode(body)
-	switch {
-	case status == http.StatusForbidden && code == "git_transport_disabled":
-		return skipCheck(name, "transport off")
-	case status == http.StatusUnauthorized && code == "authentication_required":
-		return okCheck(name, "401 authentication_required without a capability")
-	}
-	got := strings.TrimSpace(fmt.Sprintf("%d %s", status, code))
-	return failCheck(name, fmt.Errorf("status %s, want 401 authentication_required", got))
-}
-
-// refusalCodePattern matches the code the push gate writes first in a refusal body.
-var refusalCodePattern = regexp.MustCompile(`^[a-z_]{1,64}$`)
-
-// refusalCode returns the first word of a refusal body when it is a plain code. Anything else is not
-// echoed, so a stray body cannot put text into the check line.
-func refusalCode(body string) string {
-	word, _, _ := strings.Cut(strings.TrimSpace(body), " ")
-	if !refusalCodePattern.MatchString(word) {
-		return ""
-	}
-	return word
 }
 
 func checkKagent(ctx context.Context, probe func(context.Context) (string, error)) Check {

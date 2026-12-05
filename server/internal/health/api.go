@@ -66,7 +66,7 @@ func (a *DataAPI) HealthEvents(ctx context.Context, r api.HealthEventsRequestObj
 
 // GetProjectSmokeObservations implements api.StrictServerInterface.
 func (a *DataAPI) GetProjectSmokeObservations(ctx context.Context, r api.GetProjectSmokeObservationsRequestObject) (api.GetProjectSmokeObservationsResponseObject, error) {
-	out, err := a.Svc.Smoke(ctx, r.ProjectId, r.Params.Branch)
+	out, err := a.Svc.Smoke(ctx, r.ProjectId)
 	if errors.Is(err, ErrNotFound) {
 		return nil, apierr.NotFound("Project not found")
 	}

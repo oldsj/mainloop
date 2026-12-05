@@ -13,8 +13,7 @@ import (
 // Schema is the PostgreSQL schema that holds Mainloop's tables.
 const Schema = "mainloop"
 
-// DefaultMaxConns is the pool ceiling of every process but the API: serve-mcp, serve-git's read
-// pool and its push pool.
+// DefaultMaxConns is the pool ceiling of every process but the API: serve-mcp.
 const DefaultMaxConns = 10
 
 // APIMaxConns is serve-api's pool ceiling. Nothing holds a connection across network I/O: reconcile
@@ -25,10 +24,9 @@ const DefaultMaxConns = 10
 // that cannot get a connection waits only until its own context ends, and sweep runs carry a
 // deadline.
 //
-// Ceilings are per process and pools open lazily, so only a burst reaches them. A pod that runs all
-// four pools (API 30, MCP 10, git read 10, git push 10) tops out at 60 connections, 120 during a
-// rolling update, against Postgres' default max_connections of 100. Size Postgres for that, or
-// lower the ceilings, if the processes share a pod.
+// Ceilings are per process and pools open lazily, so only a burst reaches them. The pod's two pools
+// (API 30, MCP 10) top out at 40 connections, 80 during a rolling update, under Postgres' default
+// max_connections of 100.
 const APIMaxConns = 30
 
 // PoolOption adjusts a pool before it opens.

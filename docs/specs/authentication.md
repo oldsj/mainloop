@@ -104,7 +104,7 @@ else, bound to the release's `mainloop-backend`. Extra entries (another instance
 `mainloop canary` and `mainloop smoke` send the bearer from `--token-file` (default
 `$MAINLOOP_API_TOKEN_FILE`, which the chart sets to the mounted token). They re-read it on every
 request, so a token the kubelet rotates is picked up. They send it only to the owner API, never to
-the MCP or Git listeners, and they send `X-Mainloop-Client`.
+the MCP listener, and they send `X-Mainloop-Client`.
 
 **Break-glass**, when Pocket ID is down or the gateway login is broken: port-forward the backend and
 call it with an operator token.
@@ -166,7 +166,7 @@ gets `401` rather than a `422` that describes the contract. A path no operation 
 
 ## Out of scope
 
-- The MCP (`:8002`) and Git (`:8003`/`:8004`) listeners keep their own per-binding credentials
-  ([credentials](credentials.md), [git transport](git-transport.md)).
+- The MCP listener (`:8002`) keeps its own per-binding credentials ([credentials](credentials.md)).
+  Mainloop serves no Git; agents use Git straight against GitHub ([Agent Git](agent-git.md)).
 - kagent never calls the owner API.
 - There are no GitHub webhooks.

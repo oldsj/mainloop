@@ -34,7 +34,7 @@ func (q *Queries) GetCurrentProjectInstructions(ctx context.Context, projectID s
 }
 
 const getOwnedProject = `-- name: GetOwnedProject :one
-SELECT id, user_id, owner, name, full_name, description, default_branch, avatar_url, html_url, merge_policy, merge_policy_version, open_pr_count, open_issue_count, metadata_updated_at, created_at, last_used_at, verification_mode, ci_detection, ci_detected_at, preview_ports, max_workers, supervisor_profile_id, supervisor_model, supervisor_effort FROM projects WHERE id = $1 AND user_id = $2
+SELECT id, user_id, owner, name, full_name, description, default_branch, avatar_url, html_url, merge_policy, merge_policy_version, open_pr_count, open_issue_count, metadata_updated_at, created_at, last_used_at, verification_mode, ci_detection, ci_detected_at, preview_ports, max_workers, supervisor_profile_id, supervisor_model, supervisor_effort, default_branch_guarded FROM projects WHERE id = $1 AND user_id = $2
 `
 
 type GetOwnedProjectParams struct {
@@ -70,6 +70,7 @@ func (q *Queries) GetOwnedProject(ctx context.Context, arg GetOwnedProjectParams
 		&i.SupervisorProfileID,
 		&i.SupervisorModel,
 		&i.SupervisorEffort,
+		&i.DefaultBranchGuarded,
 	)
 	return i, err
 }
@@ -100,7 +101,7 @@ const importProject = `-- name: ImportProject :one
 INSERT INTO projects (id, user_id, owner, name, full_name, default_branch, html_url)
 VALUES ($1, $2, $3, $4, $5, $6, $7)
 ON CONFLICT (user_id, lower(full_name)) DO UPDATE SET last_used_at = now()
-RETURNING id, user_id, owner, name, full_name, description, default_branch, avatar_url, html_url, merge_policy, merge_policy_version, open_pr_count, open_issue_count, metadata_updated_at, created_at, last_used_at, verification_mode, ci_detection, ci_detected_at, preview_ports, max_workers, supervisor_profile_id, supervisor_model, supervisor_effort
+RETURNING id, user_id, owner, name, full_name, description, default_branch, avatar_url, html_url, merge_policy, merge_policy_version, open_pr_count, open_issue_count, metadata_updated_at, created_at, last_used_at, verification_mode, ci_detection, ci_detected_at, preview_ports, max_workers, supervisor_profile_id, supervisor_model, supervisor_effort, default_branch_guarded
 `
 
 type ImportProjectParams struct {
@@ -151,6 +152,7 @@ func (q *Queries) ImportProject(ctx context.Context, arg ImportProjectParams) (P
 		&i.SupervisorProfileID,
 		&i.SupervisorModel,
 		&i.SupervisorEffort,
+		&i.DefaultBranchGuarded,
 	)
 	return i, err
 }
@@ -204,8 +206,47 @@ func (q *Queries) InsertProjectInstructionVersion(ctx context.Context, arg Inser
 	return i, err
 }
 
+const listAgentGitProjects = `-- name: ListAgentGitProjects :many
+SELECT id, owner, name, default_branch_guarded FROM projects
+WHERE user_id = $1
+ORDER BY lower(owner), lower(name)
+`
+
+type ListAgentGitProjectsRow struct {
+	ID                   string
+	Owner                string
+	Name                 string
+	DefaultBranchGuarded *bool
+}
+
+// The owner's projects the agent Git token covers, and whether each default branch is guarded.
+func (q *Queries) ListAgentGitProjects(ctx context.Context, userID string) ([]ListAgentGitProjectsRow, error) {
+	rows, err := q.db.Query(ctx, listAgentGitProjects, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListAgentGitProjectsRow{}
+	for rows.Next() {
+		var i ListAgentGitProjectsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Owner,
+			&i.Name,
+			&i.DefaultBranchGuarded,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listOwnedProjects = `-- name: ListOwnedProjects :many
-SELECT id, user_id, owner, name, full_name, description, default_branch, avatar_url, html_url, merge_policy, merge_policy_version, open_pr_count, open_issue_count, metadata_updated_at, created_at, last_used_at, verification_mode, ci_detection, ci_detected_at, preview_ports, max_workers, supervisor_profile_id, supervisor_model, supervisor_effort FROM projects WHERE user_id = $1 ORDER BY last_used_at DESC, id LIMIT $2
+SELECT id, user_id, owner, name, full_name, description, default_branch, avatar_url, html_url, merge_policy, merge_policy_version, open_pr_count, open_issue_count, metadata_updated_at, created_at, last_used_at, verification_mode, ci_detection, ci_detected_at, preview_ports, max_workers, supervisor_profile_id, supervisor_model, supervisor_effort, default_branch_guarded FROM projects WHERE user_id = $1 ORDER BY last_used_at DESC, id LIMIT $2
 `
 
 type ListOwnedProjectsParams struct {
@@ -247,6 +288,7 @@ func (q *Queries) ListOwnedProjects(ctx context.Context, arg ListOwnedProjectsPa
 			&i.SupervisorProfileID,
 			&i.SupervisorModel,
 			&i.SupervisorEffort,
+			&i.DefaultBranchGuarded,
 		); err != nil {
 			return nil, err
 		}
@@ -389,7 +431,7 @@ func (q *Queries) ListProjectSessions(ctx context.Context, arg ListProjectSessio
 }
 
 const listProjectsNeedingMetadata = `-- name: ListProjectsNeedingMetadata :many
-SELECT id, user_id, owner, name, full_name, description, default_branch, avatar_url, html_url, merge_policy, merge_policy_version, open_pr_count, open_issue_count, metadata_updated_at, created_at, last_used_at, verification_mode, ci_detection, ci_detected_at, preview_ports, max_workers, supervisor_profile_id, supervisor_model, supervisor_effort FROM projects
+SELECT id, user_id, owner, name, full_name, description, default_branch, avatar_url, html_url, merge_policy, merge_policy_version, open_pr_count, open_issue_count, metadata_updated_at, created_at, last_used_at, verification_mode, ci_detection, ci_detected_at, preview_ports, max_workers, supervisor_profile_id, supervisor_model, supervisor_effort, default_branch_guarded FROM projects
 WHERE user_id = $1
   AND (default_branch = '' OR html_url = '' OR metadata_updated_at IS NULL OR metadata_updated_at < $2)
 ORDER BY (default_branch = '' OR html_url = '') DESC, metadata_updated_at NULLS FIRST, id
@@ -438,6 +480,7 @@ func (q *Queries) ListProjectsNeedingMetadata(ctx context.Context, arg ListProje
 			&i.SupervisorProfileID,
 			&i.SupervisorModel,
 			&i.SupervisorEffort,
+			&i.DefaultBranchGuarded,
 		); err != nil {
 			return nil, err
 		}
@@ -450,7 +493,7 @@ func (q *Queries) ListProjectsNeedingMetadata(ctx context.Context, arg ListProje
 }
 
 const lockOwnedProject = `-- name: LockOwnedProject :one
-SELECT id, user_id, owner, name, full_name, description, default_branch, avatar_url, html_url, merge_policy, merge_policy_version, open_pr_count, open_issue_count, metadata_updated_at, created_at, last_used_at, verification_mode, ci_detection, ci_detected_at, preview_ports, max_workers, supervisor_profile_id, supervisor_model, supervisor_effort FROM projects WHERE id = $1 AND user_id = $2 FOR NO KEY UPDATE
+SELECT id, user_id, owner, name, full_name, description, default_branch, avatar_url, html_url, merge_policy, merge_policy_version, open_pr_count, open_issue_count, metadata_updated_at, created_at, last_used_at, verification_mode, ci_detection, ci_detected_at, preview_ports, max_workers, supervisor_profile_id, supervisor_model, supervisor_effort, default_branch_guarded FROM projects WHERE id = $1 AND user_id = $2 FOR NO KEY UPDATE
 `
 
 type LockOwnedProjectParams struct {
@@ -487,6 +530,7 @@ func (q *Queries) LockOwnedProject(ctx context.Context, arg LockOwnedProjectPara
 		&i.SupervisorProfileID,
 		&i.SupervisorModel,
 		&i.SupervisorEffort,
+		&i.DefaultBranchGuarded,
 	)
 	return i, err
 }
@@ -497,7 +541,7 @@ SET owner = $2, name = $3, full_name = $4, html_url = $5, description = $6, defa
     avatar_url = $8, open_pr_count = $9, open_issue_count = $10, metadata_updated_at = now()
 WHERE id = $1 AND user_id = $11
   AND metadata_updated_at IS NOT DISTINCT FROM $12::timestamptz
-RETURNING id, user_id, owner, name, full_name, description, default_branch, avatar_url, html_url, merge_policy, merge_policy_version, open_pr_count, open_issue_count, metadata_updated_at, created_at, last_used_at, verification_mode, ci_detection, ci_detected_at, preview_ports, max_workers, supervisor_profile_id, supervisor_model, supervisor_effort
+RETURNING id, user_id, owner, name, full_name, description, default_branch, avatar_url, html_url, merge_policy, merge_policy_version, open_pr_count, open_issue_count, metadata_updated_at, created_at, last_used_at, verification_mode, ci_detection, ci_detected_at, preview_ports, max_workers, supervisor_profile_id, supervisor_model, supervisor_effort, default_branch_guarded
 `
 
 type RefreshProjectMetadataParams struct {
@@ -559,6 +603,7 @@ func (q *Queries) RefreshProjectMetadata(ctx context.Context, arg RefreshProject
 		&i.SupervisorProfileID,
 		&i.SupervisorModel,
 		&i.SupervisorEffort,
+		&i.DefaultBranchGuarded,
 	)
 	return i, err
 }
@@ -567,7 +612,7 @@ const setOwnedProjectMergePolicy = `-- name: SetOwnedProjectMergePolicy :one
 UPDATE projects
 SET merge_policy = $2, merge_policy_version = merge_policy_version + 1
 WHERE id = $1
-RETURNING id, user_id, owner, name, full_name, description, default_branch, avatar_url, html_url, merge_policy, merge_policy_version, open_pr_count, open_issue_count, metadata_updated_at, created_at, last_used_at, verification_mode, ci_detection, ci_detected_at, preview_ports, max_workers, supervisor_profile_id, supervisor_model, supervisor_effort
+RETURNING id, user_id, owner, name, full_name, description, default_branch, avatar_url, html_url, merge_policy, merge_policy_version, open_pr_count, open_issue_count, metadata_updated_at, created_at, last_used_at, verification_mode, ci_detection, ci_detected_at, preview_ports, max_workers, supervisor_profile_id, supervisor_model, supervisor_effort, default_branch_guarded
 `
 
 type SetOwnedProjectMergePolicyParams struct {
@@ -603,6 +648,7 @@ func (q *Queries) SetOwnedProjectMergePolicy(ctx context.Context, arg SetOwnedPr
 		&i.SupervisorProfileID,
 		&i.SupervisorModel,
 		&i.SupervisorEffort,
+		&i.DefaultBranchGuarded,
 	)
 	return i, err
 }
@@ -610,7 +656,7 @@ func (q *Queries) SetOwnedProjectMergePolicy(ctx context.Context, arg SetOwnedPr
 const setOwnedProjectPreviewPorts = `-- name: SetOwnedProjectPreviewPorts :one
 UPDATE projects SET preview_ports = $3
 WHERE id = $1 AND user_id = $2
-RETURNING id, user_id, owner, name, full_name, description, default_branch, avatar_url, html_url, merge_policy, merge_policy_version, open_pr_count, open_issue_count, metadata_updated_at, created_at, last_used_at, verification_mode, ci_detection, ci_detected_at, preview_ports, max_workers, supervisor_profile_id, supervisor_model, supervisor_effort
+RETURNING id, user_id, owner, name, full_name, description, default_branch, avatar_url, html_url, merge_policy, merge_policy_version, open_pr_count, open_issue_count, metadata_updated_at, created_at, last_used_at, verification_mode, ci_detection, ci_detected_at, preview_ports, max_workers, supervisor_profile_id, supervisor_model, supervisor_effort, default_branch_guarded
 `
 
 type SetOwnedProjectPreviewPortsParams struct {
@@ -648,6 +694,54 @@ func (q *Queries) SetOwnedProjectPreviewPorts(ctx context.Context, arg SetOwnedP
 		&i.SupervisorProfileID,
 		&i.SupervisorModel,
 		&i.SupervisorEffort,
+		&i.DefaultBranchGuarded,
+	)
+	return i, err
+}
+
+const setProjectDefaultBranchGuarded = `-- name: SetProjectDefaultBranchGuarded :one
+UPDATE projects SET default_branch_guarded = $3
+WHERE id = $1 AND user_id = $2
+RETURNING id, user_id, owner, name, full_name, description, default_branch, avatar_url, html_url, merge_policy, merge_policy_version, open_pr_count, open_issue_count, metadata_updated_at, created_at, last_used_at, verification_mode, ci_detection, ci_detected_at, preview_ports, max_workers, supervisor_profile_id, supervisor_model, supervisor_effort, default_branch_guarded
+`
+
+type SetProjectDefaultBranchGuardedParams struct {
+	ID                   string
+	UserID               string
+	DefaultBranchGuarded *bool
+}
+
+// Records what the default branch's ruleset was read as; the attention sweep and the agent Git
+// token follow it.
+func (q *Queries) SetProjectDefaultBranchGuarded(ctx context.Context, arg SetProjectDefaultBranchGuardedParams) (Project, error) {
+	row := q.db.QueryRow(ctx, setProjectDefaultBranchGuarded, arg.ID, arg.UserID, arg.DefaultBranchGuarded)
+	var i Project
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.Owner,
+		&i.Name,
+		&i.FullName,
+		&i.Description,
+		&i.DefaultBranch,
+		&i.AvatarURL,
+		&i.HTMLURL,
+		&i.MergePolicy,
+		&i.MergePolicyVersion,
+		&i.OpenPRCount,
+		&i.OpenIssueCount,
+		&i.MetadataUpdatedAt,
+		&i.CreatedAt,
+		&i.LastUsedAt,
+		&i.VerificationMode,
+		&i.CiDetection,
+		&i.CiDetectedAt,
+		&i.PreviewPorts,
+		&i.MaxWorkers,
+		&i.SupervisorProfileID,
+		&i.SupervisorModel,
+		&i.SupervisorEffort,
+		&i.DefaultBranchGuarded,
 	)
 	return i, err
 }

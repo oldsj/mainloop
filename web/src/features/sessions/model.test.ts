@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import { ApiError } from '@/api';
-import { workspaceFixture } from '@/test/fixtures';
 import { CLAUDE_PROFILE, CODEX_PROFILE, profile } from '@/test/fixtures/tasks';
 import { delivery, native, session } from './test/fixtures';
 import {
@@ -12,7 +11,6 @@ import {
   NATIVE_POLL_MS,
   nativePollInterval,
   nativeProviderFor,
-  publicationText,
   relativeTime,
   sessionCounts,
   sessionTone,
@@ -264,20 +262,6 @@ describe('relativeTime', () => {
 });
 
 describe('workspace helpers', () => {
-  it('describes publication as branch, or read only with its reason', () => {
-    expect(publicationText(workspaceFixture({ publication_mode: 'branch' }))).toBe(
-      'Branch publication'
-    );
-    expect(
-      publicationText(
-        workspaceFixture({ publication_mode: 'read_only', publication_reason: 'protected_branch' })
-      )
-    ).toBe('Read only · protected branch');
-    expect(
-      publicationText(workspaceFixture({ publication_mode: 'read_only', publication_reason: null }))
-    ).toBe('Read only · no grant');
-  });
-
   it('tones the observed state', () => {
     // Up is at rest; in motion is working; a failure needs the owner.
     expect(workspaceTone('running')).toBe('muted');

@@ -39,16 +39,6 @@ server:
       limits:
         memory: 1Gi
         cpu: 500m
-  git:
-    resources:
-      requests:
-        memory: 128Mi
-        cpu: 100m
-        ephemeral-storage: 1Gi
-      limits:
-        memory: 2Gi
-        cpu: 1000m
-        ephemeral-storage: 3Gi
 
 frontend:
   env:

@@ -1,6 +1,6 @@
 # Mainloop chart
 
-Deploys Mainloop's Go server (the REST, MCP and Git listeners in one pod) and the React app, with
+Deploys Mainloop's Go server (the REST and MCP listeners in one pod) and the React app, with
 an optional database: a CloudNativePG `Cluster` (`database.cnpg.enabled`) or a single local
 PostgreSQL StatefulSet (`database.local.enabled`).
 
@@ -25,13 +25,22 @@ until it exists, see `docs/specs/push-notifications.md`). The kagent bearer is a
 (audience `kagent-invocation`), not a Secret. Routes, gateway network policy peers and kagent
 objects belong to the deployment.
 
+With `gitToken.enabled` (the default), the chart renders a Role `mainloop-git-token-<release
+namespace>` in `gitToken.namespace` (default `kagent`) that lets the backend `get`, `update` and
+`patch` the one agent Git token Secret, `gitToken.secretName` (default `mainloop-github-app-token`, keys
+`gitToken.key`, default `token`, and `gitToken.basicKey`, default `git-basic`). The chart does not
+create that Secret; the infrastructure repository does, with the `mainloop.dev/actor-egress: "true"`
+label the egress gateway needs. `gitToken.rulesetExempt` lists `owner/name` repositories whose
+default branch needs no ruleset (`GIT_RULESET_EXEMPT_REPOS`). See [Agent Git](../../docs/specs/agent-git.md).
+
 ## Kind
 
 - Images `mainloop-backend:kind` and `mainloop-frontend:kind`, loaded into Kind; no pull secret.
 - Settings for `http://localhost:5173` and `MAINLOOP_ALLOW_RESET=1`, which lets `make dev-reset`
   wipe the database. The frontend `ORIGIN`, `FRONTEND_SCHEME` and `FRONTEND_DOMAIN` must match the
   port forward, so change them together.
-- Works without kagent: the web app, the owner API and the MCP and Git listeners (Git transport
-  off). Native sessions, workspaces and schedules need kagent, so `GET /schedules` returns 502.
+- Works without kagent: the web app, the owner API and the MCP listener. Native sessions,
+  workspaces and schedules need kagent, so `GET /schedules` returns 502.
+- `gitToken.enabled: false`: no agent Git token Role is rendered.
 - No GitHub App, and Kind's default CNI does not enforce the network policies. The secrets are
   random values created on your machine; do not reuse them.

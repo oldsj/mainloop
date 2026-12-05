@@ -114,8 +114,8 @@ file an issue or comment ([issue writes](issue-writes.md)), and Dependabot alert
 that registration permission is not included in their tokens.
 
 PR/project monitoring uses the same repository-scoped transport and App auth.
-The separate default-off Git publication transport has its own
-credential contract in [Git authority](push-gate.md).
+Agents push with a separate installation token that the gateway injects
+([Agent Git](agent-git.md)).
 
 Requests go only to `https://api.github.com`,
 with bounded timeouts, response sizes, and pagination; redirects and environment proxies

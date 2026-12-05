@@ -10,7 +10,7 @@ import (
 )
 
 // Header and idle limits apply to every listener. Body and write timeouts are not set: the API
-// streams (SSE) and git transport moves large bodies.
+// streams (SSE) and uploads move large bodies.
 const (
 	readHeaderTimeout = 10 * time.Second
 	idleTimeout       = 120 * time.Second

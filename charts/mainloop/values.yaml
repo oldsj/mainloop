@@ -129,16 +129,6 @@ server:
       limits:
         memory: 2Gi
         cpu: 1000m
-  git:
-    resources:
-      requests:
-        memory: 256Mi
-        cpu: 100m
-        ephemeral-storage: 1Gi
-      limits:
-        memory: 2Gi
-        cpu: 1000m
-        ephemeral-storage: 3Gi
   # Brings the schema to the latest version before any listener starts. `migrate up` takes the
   # migrator lock, so a restart racing another pod waits instead of failing.
   migrate:
@@ -264,8 +254,7 @@ screenshots:
       cpu: 1000m
 
 networkPolicy:
-  # Ingress to the REST and MCP listeners. The git listeners have their own fixed policy, open only
-  # to the actor egress proxy.
+  # Ingress to the REST and MCP listeners.
   backendIngress:
     - from:
         - namespaceSelector:
@@ -287,3 +276,20 @@ networkPolicy:
   # Peers (NetworkPolicy "from" entries) let in to the metrics listener on 9100, such as the
   # cluster's Prometheus scraper. Empty, the default, adds no policy, so no one is let in.
   metricsIngress: []
+
+# The one Secret the backend refreshes the GitHub App installation token into, about every 30
+# minutes, for agent Git (docs/specs/agent-git.md). The infrastructure repository's EgressPolicy
+# injects it on https://github.com and api.github.com, and creates the Secret: the chart's Role
+# grants get, update and patch on that one name only, since Kubernetes cannot limit create to a name.
+gitToken:
+  # Off renders no Role (a local stack with no kagent namespace).
+  enabled: true
+  secretName: mainloop-github-app-token
+  namespace: kagent
+  # key holds the raw token (Bearer, api.github.com); basicKey holds base64("x-access-token:<token>")
+  # (Basic, Git on github.com). Both are written in one update.
+  key: token
+  basicKey: git-basic
+  # Repositories (owner/name) whose default branch needs no ruleset, for a plan without rulesets.
+  # Each counts as guarded and its agents may push straight to the default branch.
+  rulesetExempt: []

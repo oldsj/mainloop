@@ -136,9 +136,3 @@ func TestStandingSupervisorActsOnItsWorkersPlans(t *testing.T) {
 
 // kagent's Session carries no workspace, so a code task's brief tells the agent to set up its own
 // checkout, naming the repository and the branch.
-func TestCheckoutLineNamesTheRepositoryAndTheBranch(t *testing.T) {
-	got := tasks.CheckoutLine("https://github.com/oldsj/mainloop", "mainloop/task-1")
-	if got != "Clone https://github.com/oldsj/mainloop and create or check out branch mainloop/task-1 on your first turn." {
-		t.Fatalf("checkout line = %q", got)
-	}
-}

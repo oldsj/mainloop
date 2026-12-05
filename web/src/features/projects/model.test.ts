@@ -104,14 +104,8 @@ describe('boundary schemas', () => {
     expect(providerRowSchema.safeParse({ ...row, aliases: [7] }).success).toBe(false);
   });
 
-  it('needs the publication mode, the manifest repository, branch and agent to show a workspace', () => {
+  it('needs the manifest repository, branch and agent to show a workspace', () => {
     expect(workspaceRowSchema.safeParse(workspace()).success).toBe(true);
-    expect(workspaceRowSchema.safeParse({ ...workspace(), publication_mode: 'push' }).success).toBe(
-      false
-    );
-    const noMode: Record<string, unknown> = { ...workspace() };
-    delete noMode.publication_mode;
-    expect(workspaceRowSchema.safeParse(noMode).success).toBe(false);
     expect(
       workspaceRowSchema.safeParse({
         ...workspace(),

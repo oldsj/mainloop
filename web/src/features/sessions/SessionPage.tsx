@@ -36,7 +36,7 @@ import {
   useWorkspaces
 } from './queries';
 import { SessionChatSlot } from './SessionChatSlot';
-import { WorkspaceLifecycleBadge, WorkspacePublicationBadge } from './WorkspaceBadges';
+import { WorkspaceLifecycleBadge } from './WorkspaceBadges';
 
 /** A session can be cancelled while it runs. Finished sessions cannot be cancelled again. */
 const CANCELLABLE: SessionStatus[] = ['active', 'pending', 'idle', 'waiting_on_user'];
@@ -353,7 +353,6 @@ export function SessionPage({
             >
               <div className="gap-sm flex flex-wrap items-center">
                 <WorkspaceLifecycleBadge workspace={workspace} />
-                <WorkspacePublicationBadge workspace={workspace} />
               </div>
               <div>
                 <Button asChild variant="outline" size="sm">

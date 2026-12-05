@@ -63,7 +63,7 @@ func Deps(t testing.TB, cfg *config.Config, log *slog.Logger, pool *pgxpool.Pool
 	d := app.Deps{
 		Config: cfg, Log: log, Pool: pool,
 		Providers: reg,
-		Projects:  projects.NewService(cfg, pool, o.remote, nil, attn.NeedsOwner, log),
+		Projects:  projects.NewService(cfg, pool, o.remote, attn.NeedsOwner, log),
 		Sessions:  sessSvc,
 		HITL:      hitl.NewService(cfg, pool, nil, sessSvc, sessSvc, sessSvc, log),
 		Attention: attn,

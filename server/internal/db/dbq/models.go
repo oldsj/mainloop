@@ -279,65 +279,6 @@ type EventFloor struct {
 	PrunedThrough int64
 }
 
-type GitBranchPolicy struct {
-	ProjectID string
-	Version   int64
-	Policy    json.RawMessage
-	UpdatedAt time.Time
-}
-
-type GitEnrollment struct {
-	WorkspaceID  string
-	Repository   string
-	State        dbstate.GitEnrollmentState
-	CredentialID *string
-	CreatedAt    time.Time
-	UpdatedAt    time.Time
-	RevokedAt    *time.Time
-}
-
-type GitPublication struct {
-	ID                string
-	WorkspaceID       string
-	RequestID         string
-	Repository        string
-	Branch            string
-	Attempt           json.RawMessage
-	State             dbstate.GitPublicationState
-	TransportEvidence json.RawMessage
-	TransportReceipt  json.RawMessage
-	Attempts          int32
-	NextAttemptAt     time.Time
-	LeaseOwner        *string
-	LeaseUntil        *time.Time
-	CreatedAt         time.Time
-	UpdatedAt         time.Time
-	OwnerID           string
-}
-
-type GitPushAdmission struct {
-	Repository string
-	Branch     string
-	ID         string
-	LeaseUntil time.Time
-}
-
-type GitPushGrant struct {
-	WorkspaceID      string
-	Branch           string
-	PolicyVersion    int64
-	CredentialID     *string
-	State            dbstate.GitGrantState
-	CreatedAt        time.Time
-	UpdatedAt        time.Time
-	RevokedAt        *time.Time
-	OwnerID          string
-	WriterGeneration int32
-	AttemptID        *string
-	NativeSessionID  string
-	Runtime          json.RawMessage
-}
-
 type HealthCollection struct {
 	OwnerID       string
 	Gateway       string
@@ -669,30 +610,31 @@ type PreviewScreenshotAttempt struct {
 }
 
 type Project struct {
-	ID                  string
-	UserID              string
-	Owner               string
-	Name                string
-	FullName            string
-	Description         *string
-	DefaultBranch       string
-	AvatarURL           *string
-	HTMLURL             string
-	MergePolicy         dbstate.MergePolicy
-	MergePolicyVersion  int64
-	OpenPRCount         int32
-	OpenIssueCount      int32
-	MetadataUpdatedAt   *time.Time
-	CreatedAt           time.Time
-	LastUsedAt          time.Time
-	VerificationMode    string
-	CiDetection         json.RawMessage
-	CiDetectedAt        *time.Time
-	PreviewPorts        json.RawMessage
-	MaxWorkers          *int32
-	SupervisorProfileID *string
-	SupervisorModel     *string
-	SupervisorEffort    *string
+	ID                   string
+	UserID               string
+	Owner                string
+	Name                 string
+	FullName             string
+	Description          *string
+	DefaultBranch        string
+	AvatarURL            *string
+	HTMLURL              string
+	MergePolicy          dbstate.MergePolicy
+	MergePolicyVersion   int64
+	OpenPRCount          int32
+	OpenIssueCount       int32
+	MetadataUpdatedAt    *time.Time
+	CreatedAt            time.Time
+	LastUsedAt           time.Time
+	VerificationMode     string
+	CiDetection          json.RawMessage
+	CiDetectedAt         *time.Time
+	PreviewPorts         json.RawMessage
+	MaxWorkers           *int32
+	SupervisorProfileID  *string
+	SupervisorModel      *string
+	SupervisorEffort     *string
+	DefaultBranchGuarded *bool
 }
 
 type ProjectHarness struct {
@@ -1268,10 +1210,6 @@ type Workspace struct {
 	AgentName          string
 	Ports              json.RawMessage
 	IdleTimeoutMinutes int32
-	GitReadDecided     bool
-	GitReadCredential  json.RawMessage
-	GitPushDecided     bool
-	GitPushCredential  json.RawMessage
 	RequestID          string
 	LastActiveAt       *time.Time
 	IdleSuspendedAt    *time.Time
@@ -1293,21 +1231,6 @@ type WorkspaceOp struct {
 	FirstFailedAt  *time.Time
 	LastError      *string
 	QuietSince     *time.Time
-	CreatedAt      time.Time
-}
-
-type WorkspacePushReservation struct {
-	ID             string
-	IdempotencyKey string
-	WorkspaceID    string
-	AttemptID      string
-	Reference      json.RawMessage
-	State          string
-	ExpiresAt      time.Time
-	Attempts       int32
-	NextAttemptAt  time.Time
-	LeaseOwner     *string
-	LeaseUntil     *time.Time
 	CreatedAt      time.Time
 }
 

@@ -71,17 +71,14 @@ func seedMainloopTarget(t *testing.T, d *testdb.DB, projectID string) devloop.Ta
 	}
 	migrateCmd := "go run ./cmd/mainloop migrate up"
 	healthCmd := "curl -fsS --max-time 3 -o /dev/null http://127.0.0.1:8000/health" +
-		" && curl -fsS --max-time 3 -o /dev/null http://127.0.0.1:8002/health" +
-		" && curl -fsS --max-time 3 -o /dev/null http://127.0.0.1:8003/health"
-	smokeCmd := "go run ./cmd/mainloop smoke --read-only --base-url http://127.0.0.1:8000 --mcp-url http://127.0.0.1:8002" +
-		" --git-url http://127.0.0.1:8003 --git-push-url http://127.0.0.1:8004"
+		" && curl -fsS --max-time 3 -o /dev/null http://127.0.0.1:8002/health"
+	smokeCmd := "go run ./cmd/mainloop smoke --read-only --base-url http://127.0.0.1:8000 --mcp-url http://127.0.0.1:8002"
 	target, err := (&devloop.TargetService{Pool: d.Pool}).Set(ctx, projectID, devloop.Target{
 		Kind: devloop.TargetNamespace, Namespace: "mainloop-dev",
 		Workload: "app=mainloop-backend", CommandContainer: "backend",
 		SyncPaths: []devloop.SyncPath{
 			{Selector: "app=mainloop-backend", Container: "backend", Prefix: "server", Dest: "/src", Exclude: mainloopExcludes},
 			{Selector: "app=mainloop-backend", Container: "mcp", Prefix: "server", Dest: "/src", Exclude: mainloopExcludes},
-			{Selector: "app=mainloop-backend", Container: "git", Prefix: "server", Dest: "/src", Exclude: mainloopExcludes},
 			{Selector: "app=mainloop-frontend", Container: "frontend", Prefix: "web", Dest: "/app/web", Exclude: webExcludes},
 		},
 		MigrateCmd: &migrateCmd, HealthCmd: &healthCmd, SmokeCmd: &smokeCmd,
@@ -427,7 +424,7 @@ func TestSyncMigratesAfterTheCopiesAndSmokesAfterHealth(t *testing.T) {
 		t.Fatalf("sync = %s (%v), want succeeded", row.State, row.Detail)
 	}
 	got := strings.Join(pods.Seen(), ",")
-	if want := "tar:backend,tar:mcp,tar:git,tar:frontend,marker,migrate,health,smoke"; got != want {
+	if want := "tar:backend,tar:mcp,tar:frontend,marker,migrate,health,smoke"; got != want {
 		t.Errorf("exec order = %s, want %s", got, want)
 	}
 }
@@ -553,7 +550,6 @@ func TestReviewOlderUncertainSyncOverwritesNewerOne(t *testing.T) {
 	pods := syncPods()
 	pods.QueueCopyResult("backend", nil)
 	pods.QueueCopyResult("mcp", nil)
-	pods.QueueCopyResult("git", nil)
 	pods.QueueCopyResult("frontend", devlooptest.ErrStreamReset)
 	c1, c2, pack := scratchRepoTwoCommits(t)
 	svc := newOperationsService(d, pods, &devlooptest.Seeder{Payload: pack})
@@ -998,9 +994,9 @@ func TestSyncDetailStaysValidUTF8WhenTheTailIsCutMidCharacter(t *testing.T) {
 	}
 }
 
-// TestSyncWaitsForTheMCPAndGitListeners proves a backend that answers while mcp or git still does
-// not is not yet healthy: the health probe covers all three, so smoke cannot race their rebuilds.
-func TestSyncWaitsForTheMCPAndGitListeners(t *testing.T) {
+// TestSyncWaitsForTheMCPListener proves a backend that answers while mcp still does not is not
+// yet healthy: the health probe covers both, so smoke cannot race their rebuilds.
+func TestSyncWaitsForTheMCPListener(t *testing.T) {
 	t.Parallel()
 	d := testdb.New(t)
 	seedMainloopTarget(t, d, "proj-1")
@@ -1015,7 +1011,7 @@ func TestSyncWaitsForTheMCPAndGitListeners(t *testing.T) {
 	if row.State != dbstate.DevloopSucceeded || pods.HealthCalls != 3 {
 		t.Fatalf("sync = %s (%v) after %d probes, want succeeded on the third", row.State, row.Detail, pods.HealthCalls)
 	}
-	for _, port := range []string{":8000/health", ":8002/health", ":8003/health"} {
+	for _, port := range []string{":8000/health", ":8002/health"} {
 		if !strings.Contains(pods.HealthScripts[0], port) {
 			t.Errorf("health probe %q does not ask %s", pods.HealthScripts[0], port)
 		}
@@ -1078,8 +1074,8 @@ func TestSyncReadsPreviousLogsOnlyForContainersThatRestarted(t *testing.T) {
 	pod := func(backend int32) []devloop.PodStatus {
 		return []devloop.PodStatus{{
 			Name: "backend-0", Phase: "Running", Ready: true, RestartCount: backend + 1,
-			Containers:        []string{"backend", "mcp", "git"},
-			ContainerRestarts: map[string]int32{"backend": backend, "mcp": 1, "git": 0},
+			Containers:        []string{"backend", "mcp"},
+			ContainerRestarts: map[string]int32{"backend": backend, "mcp": 1},
 		}}
 	}
 	pods.SetPods("app=mainloop-backend", pod(0))

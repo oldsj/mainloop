@@ -219,7 +219,7 @@ func TestHealthRoutesRejectAndHideOthersRecords(t *testing.T) {
 func TestSmokeObservationsRoute(t *testing.T) {
 	t.Parallel()
 	h := healthServer(t)
-	r := send(h, "GET", "/projects/project-1/smoke-observations?branch=mainloop/x", "", nil)
+	r := send(h, "GET", "/projects/project-1/smoke-observations", "", nil)
 	if r.status != 200 {
 		t.Fatalf("%d %s", r.status, r.body)
 	}
@@ -230,8 +230,8 @@ func TestSmokeObservationsRoute(t *testing.T) {
 		t.Fatal(err)
 	}
 	sameKeys(t, "smoke", raw, "deliveries", "deliveries_busy", "deliveries_truncated", "capacity_holders", "global_capacity_available",
-		"parent_capacity", "pushes", "pushes_truncated", "push_confirmed")
-	if typed.DeliveriesBusy || len(typed.Pushes) != 0 || typed.PushConfirmed || !typed.GlobalCapacityAvailable {
+		"parent_capacity")
+	if typed.DeliveriesBusy || !typed.GlobalCapacityAvailable {
 		t.Errorf("smoke = %+v", typed)
 	}
 }

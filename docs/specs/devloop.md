@@ -14,7 +14,7 @@ same as if `VClusters` were still nil.
 
 A task agent of a project with a staging target configured can iterate on it the way an operator's
 `make dev-live` does for oldsj/mainloop and mainloop-dev: acquire the target's lease, push its
-branch through the existing git push transport, sync the pushed commit into the target and read
+branch to GitHub ([Agent Git](agent-git.md)), sync the pushed commit into the target and read
 pod status. oldsj/mainloop's own target is mainloop-dev
 (`docs/dev-environment.md#live-dev-instance`), expressed as that project's configured target,
 seeded by migration (`00310_devloop_targets.sql`) onto the lease and sync lock rows the original
@@ -22,7 +22,7 @@ devloop migration already created — dev_sync for Mainloop behaves exactly as b
 task's workspace never receives a Kubernetes credential or kubeconfig: every devloop MCP tool is
 served by `serve-mcp`, which reaches only Mainloop's own database, never Kubernetes. The
 Kubernetes- and GitHub-reaching work runs in `serve-api`'s reconcile loop, the same process and
-credential that already issue the MCP and git capability Secrets (`server/internal/k8ssecrets`).
+credential that already issue the MCP credential Secrets (`server/internal/k8ssecrets`).
 
 **The boundary this does not give you.** The code a task syncs runs inside the target's own pods,
 with the target's credentials, not in the task's workspace. For mainloop-dev today those pods share
@@ -90,6 +90,13 @@ replaces a target wholesale and validates it (every field required for its kind 
 lives); replacing an existing target keeps its id, so an edit never orphans a lease already held or
 queued for it.
 
+mainloop-dev's target, as described below, syncs the backend, mcp and frontend containers,
+probes `:8000` and `:8002`, and runs the smoke with no Git flags. The row migration
+`00310_devloop_targets.sql` seeded still names the removed `git` container, a `:8003` health probe
+and the removed `--git-url`/`--git-push-url` smoke flags, and no later migration rewrites it, so a
+database seeded that way needs the target replaced through `PUT .../devloop-target` before
+`dev_sync` can pass.
+
 ## Tools
 
 Four MCP tools, visible only when `MAINLOOP_DEVLOOP_ENABLED=true` (exactly that string) and only to
@@ -101,7 +108,7 @@ refused every project but oldsj/mainloop; a project with a configured target is 
 population allowed, oldsj/mainloop included.)
 
 - `dev_lease_acquire`, `dev_lease_release`: the one lease on the session's project's target.
-- `dev_sync(commit_sha)`: sync a commit already pushed through the git push transport into the
+- `dev_sync(commit_sha)`: sync a commit already pushed to GitHub into the
   target, run its migrate command (if configured), and check it is healthy (its commit marker, and
   its health command if configured) and passes its smoke command (if configured). Requires holding
   the lease. Its description starts "Use after pushing and before open_pull_request." and says it
@@ -158,12 +165,11 @@ UI component: a known gap, see Not implemented below.
 `dev_sync` requires the lease and reads `devloop_operations`'s durable intent for the reconcile
 loop to drive (`server/internal/reconcile`):
 
-1. The agent has already pushed its branch through the existing git push transport
-   (`docs/specs/push-gate.md`); `dev_sync` takes the resulting commit, not the push itself.
+1. The agent has already pushed its branch straight to GitHub ([Agent Git](agent-git.md));
+   `dev_sync` takes the resulting commit, not the push itself.
 2. `OperationsService`'s loop (run only by `serve-api`) fetches `commit_sha`'s packfile from
-   GitHub through the same seeder the git transport already uses to seed a new workspace
-   (`pushgate.GitHubUpstream.Seed`, a `want <sha> / done` upload-pack request with no `have`
-   lines), unpacks it into a scratch bare repository with a local `git index-pack --stdin`, and
+   GitHub with the GitHub App's seeder (`github.App.Seed`, a `want <sha> / done` upload-pack
+   request with no `have` lines, under a repository-scoped `contents: read` token), unpacks it into a scratch bare repository with a local `git index-pack --stdin`, and
    runs `git archive` for every distinct `prefix` the target's `sync_paths` name (`server` and
    `web` for mainloop-dev). No GitHub call other than this read is made; nothing is pushed.
 3. The archive is filtered and re-rooted per `sync_paths` entry (`FilterTar`), with that entry's
@@ -171,7 +177,7 @@ loop to drive (`server/internal/reconcile`):
    `.git/`, `bin/`, `tmp/`, `testdata/`, `*_test.go`, `*.test` for `server/`; `node_modules/`,
    `dist/`, `e2e/`, `playwright-report/`, `test-results/` for `web/`), and mirrored onto its
    `selector`/`container`/`dest` by piping a tar stream to a short `sh` script over a Kubernetes
-   exec (`k8s.io/client-go/tools/remotecommand`): for mainloop-dev, the backend, mcp and git
+   exec (`k8s.io/client-go/tools/remotecommand`): for mainloop-dev, the backend and mcp
    containers' `/src`, and the frontend container's `/app/web`. mainloop-dev's existing
    `watchexec` and Vite reload pick up the change; devloop restarts nothing itself (its own
    `restart_cmd` is unset, since nothing needs it there — a target without a file watcher would
@@ -222,18 +228,16 @@ loop to drive (`server/internal/reconcile`):
       of the output (25 lines, 3000 bytes, cut on a character boundary) is attached on failure.
    2. After a short settle delay (default 3s, because the old backend process keeps answering until
       `watchexec` restarts it), one exec per second, for up to `HealthTimeout` (default 180s: a stale
-      instance rebuilds all three Go containers under `go run`), that first checks the commit marker
-      and then runs `curl` against `127.0.0.1:8000`, `:8002` and `:8003` `/health` (API, MCP, git
-      read), so the smoke cannot race the mcp and git rebuilds. It does not call mainloop-dev over
+      instance rebuilds both Go containers under `go run`), that first checks the commit marker
+      and then runs `curl` against `127.0.0.1:8000` and `:8002` `/health` (API, MCP), so the smoke
+      cannot race the mcp rebuild. It does not call mainloop-dev over
       HTTP: the namespace's NetworkPolicy admits port 8000 only from the frontend pod and the
       tailscale gateway, so a call from the production backend would be dropped. On a miss the detail
       carries the backend's last 20 log lines, which is where a compile error shows.
    3. `go run ./cmd/mainloop smoke --read-only` against the pod's loopback listeners (API `:8000`,
-      MCP `:8002`, git read `:8003`, git push `:8004`; mainloop-dev runs with `DEV_MODE`, so the
-      Host guard accepts loopback). On mainloop-dev, where git transport and the push gate are off,
-      it proves the owner-API reads against the real database, an MCP listener that is up and
-      refusing unauthenticated calls, and two git listeners that are up but off (their checks are
-      reported as skipped). It sends no chat turn, writes nothing and spends no quota. Bounded by `SmokeTimeout` (default 90s). A
+      MCP `:8002`; mainloop-dev runs with `DEV_MODE`, so the Host guard accepts loopback). It
+      proves the owner-API reads against the real database and an MCP listener that is up and
+      refusing unauthenticated calls. It passes no Git flags: Mainloop has no Git listeners. It sends no chat turn, writes nothing and spends no quota. Bounded by `SmokeTimeout` (default 90s). A
       passing run's summary line is kept; a failing run's output tail is attached.
 
    Only a sync that passes every configured step is `succeeded`. `health_ok: false` is `failed`,
@@ -405,7 +409,7 @@ and none is required to use it):
 - The mainloop-dev ServiceAccount has no broad Secret access in the kagent namespace.
 - An egress NetworkPolicy for mainloop-dev, so synced code cannot reach arbitrary destinations.
 - The Role and RoleBinding applied by the `mainloop-dev-config` Application (see the RBAC row).
-- The production backend pod's mcp and git containers still mount the `mainloop-backend`
+- The production backend pod's mcp container still mounts the `mainloop-backend`
   ServiceAccount token, which the RoleBinding would give `pods/exec` in mainloop-dev (and which
   holds the kagent Secret grant). Splitting them from the container that runs the reconcile loop
   is deferred until those grants are reconsidered.

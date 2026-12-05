@@ -119,8 +119,11 @@ type Commit struct {
 // Repository is a repository in the fake. Issues counts open issues that are not pull requests;
 // GitHub's own open_issues_count adds the pull requests, and so does the fake.
 type Repository struct {
-	Owner         string
-	Name          string
+	Owner string
+	Name  string
+	// Installation, when set, is the App installation id the repository is in, so several
+	// repositories can share one as on GitHub; zero derives one from the name.
+	Installation  int64
 	Description   *string
 	DefaultBranch string
 	AvatarURL     string
@@ -389,6 +392,13 @@ func (s *Server) appJWT(w http.ResponseWriter, r *http.Request) bool {
 	return true
 }
 
+func installationOf(r *Repository) int64 {
+	if r.Installation != 0 {
+		return r.Installation
+	}
+	return installationID(r.Owner, r.Name)
+}
+
 func installationID(owner, name string) int64 {
 	var sum int64
 	for _, c := range lower(owner, name) {
@@ -409,7 +419,7 @@ func (s *Server) installation(w http.ResponseWriter, r *http.Request, owner, nam
 		writeJSON(w, http.StatusNotFound, map[string]string{"message": "Not Found"})
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"id": installationID(owner, name), "app_id": AppID})
+	writeJSON(w, http.StatusOK, map[string]any{"id": installationOf(repo), "app_id": AppID})
 }
 
 func (s *Server) mint(w http.ResponseWriter, r *http.Request, id string) {
@@ -420,16 +430,27 @@ func (s *Server) mint(w http.ResponseWriter, r *http.Request, id string) {
 		Repositories []string          `json:"repositories"`
 		Permissions  map[string]string `json:"permissions"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || len(body.Repositories) != 1 {
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || len(body.Repositories) == 0 {
 		writeJSON(w, http.StatusUnprocessableEntity, map[string]string{"message": "Validation Failed"})
 		return
 	}
 	n, _ := strconv.ParseInt(id, 10, 64)
 	s.mu.Lock()
+	// Every named repository must be in the installation; the token is recorded against the first.
 	var found *Repository
-	for _, repo := range s.repos {
-		if strings.EqualFold(repo.Name, body.Repositories[0]) && installationID(repo.Owner, repo.Name) == n && !repo.NotInstalled {
-			found = repo
+	for i, name := range body.Repositories {
+		var this *Repository
+		for _, repo := range s.repos {
+			if strings.EqualFold(repo.Name, name) && installationOf(repo) == n && !repo.NotInstalled {
+				this = repo
+			}
+		}
+		if this == nil {
+			found = nil
+			break
+		}
+		if i == 0 {
+			found = this
 		}
 	}
 	if found == nil {

@@ -11,6 +11,12 @@ removed: a project now picks a kagent Harness, and the measurements below that n
 environment" are a record of that earlier setup. Where the design says `base_environment`, read the
 project's Harness.
 
+Note (2026-12-05): the `git_transport_required` refusal and the `GIT_TRANSPORT_ENABLED` and
+`PUSH_GATE_ENABLED` settings cited below belong to the Git read transport and push gate, which are
+removed ([Agent Git](agent-git.md)). The measurements describe that removed code. An environment
+workspace is now held up instead by the kagent fork's Git reference check
+([gaps](agent-git.md#gaps)).
+
 One piece is implemented, experimental and owner-only, ahead of the rest: a checkpoint and fork API
 directly over kagent's `CheckpointService`, built so the owner can run the live fork-vs-cache-image
 measurement this spec's choice of mechanism depends on. See "Checkpoint and fork API (implemented,
