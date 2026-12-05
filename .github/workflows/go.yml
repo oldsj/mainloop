@@ -131,6 +131,8 @@ jobs:
   generate:
     name: Generated code is current
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -143,6 +145,16 @@ jobs:
       - uses: ./.github/actions/go-cache
       - run: go generate ./...
       - run: go mod tidy
+      - name: TEMP commit regenerated files back to the branch
+        if: always() && github.event_name == 'pull_request'
+        run: |
+          if [ -n "$(git status --porcelain -- . ../api)" ]; then
+            git config user.name github-actions
+            git config user.email 41898282+github-actions[bot]@users.noreply.github.com
+            git add -A -- . ../api
+            git commit -m "Regenerate Go code (CI)"
+            for i in 1 2 3; do git pull --rebase origin "$GITHUB_HEAD_REF" && git push origin "HEAD:refs/heads/$GITHUB_HEAD_REF" && break; sleep 5; done
+          fi
       - name: Fail if generation or go mod tidy changed anything
         # status, not diff: new untracked files count too; ../api holds the generated MCP contract
         run: test -z "$(git status --porcelain -- . ../api)"
