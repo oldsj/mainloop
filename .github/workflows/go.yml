@@ -145,7 +145,10 @@ jobs:
       - name: go test -race (excluding the sharded-out packages)
         run: |
           pkgs=$(go list ./... | grep -vE '/internal/(tasks|sessions|workspaces|deploytest)$')
-          go test -race $pkgs
+          go test -race $pkgs 2>&1 | tee "$RUNNER_TEMP/go-test.log"; status=${PIPESTATUS[0]}
+          # TEMP: surface failures as annotations; revert before merge.
+          grep -E -- '^(--- FAIL|FAIL|panic:|\s+\S+_test\.go:[0-9]+:)' "$RUNNER_TEMP/go-test.log" | head -40 | while IFS= read -r l; do echo "::error::${l}"; done
+          exit "$status"
       # deploytest renders charts/mainloop with a helm subprocess, outside the Go module, so Go's
       # test cache does not see chart changes; run it uncached. It skips without helm, so check
       # helm is there first.
