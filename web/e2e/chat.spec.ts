@@ -77,7 +77,10 @@ test.describe('main thread', () => {
     const list = page.getByTestId('message-list');
     if (!deployed) {
       await expect(
-        page.getByTestId('thread-requests').getByRole('button', { name: /approve/i }).first()
+        page
+          .getByTestId('thread-requests')
+          .getByRole('button', { name: /approve/i })
+          .first()
       ).toBeVisible();
       // The conversation is long enough to scroll, or this proves nothing.
       expect(await list.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeGreaterThan(200);

@@ -1,5 +1,3 @@
-  // The header is one row on the transcript, so a phone keeps the screen for the log.
-  const compact = transcript;
 import { Link, useNavigate } from '@tanstack/react-router';
 import { ArrowLeft } from 'lucide-react';
 import { useLayoutEffect, useRef, useState, type RefObject } from 'react';
