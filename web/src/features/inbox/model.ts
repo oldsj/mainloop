@@ -166,8 +166,7 @@ export function prLink(item: QueueItem): string | null {
 /** A free-text reply is offered for questions and plan reviews that are still open. */
 export function takesTextReply(item: QueueItem): boolean {
   return (
-    (item.item_type === 'question' || item.item_type === 'plan_review') &&
-    item.status === 'pending'
+    (item.item_type === 'question' || item.item_type === 'plan_review') && item.status === 'pending'
   );
 }
 
