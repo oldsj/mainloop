@@ -5,7 +5,7 @@ longer reads a dotfiles repository, pins or serves bundles, or sends dotfiles on
 `CreateSession`. The `/dotfiles`, `/projects/{project_id}/dotfiles`, `/sessions/{session_id}/dotfiles`
 and `/sessions/{session_id}/dotfiles/refresh` routes, the MCP listener's `GET /dotfiles/{digest}`,
 the Settings and project-page sections, the "dotfiles changed" hint and the session page's pin are
-gone, and their tables are dropped (migration `01170`). Sessions created before keep whatever
+gone, and their tables are dropped (migration `01181`). Sessions created before keep whatever
 kagent already laid out for them; nothing new arrives.
 
 Agent dotfiles carried the owner's standing context into agents as native user-level files, from

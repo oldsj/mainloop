@@ -36,7 +36,7 @@ export function SettingsPage() {
           </h2>
           <div className="gap-sm flex flex-wrap items-center">
             <span className="text-muted-foreground text-body">
-              Its keys, Touch ID approvals, notifications and Sign out.
+              Its key, notifications and Sign out.
             </span>
             <button
               type="button"

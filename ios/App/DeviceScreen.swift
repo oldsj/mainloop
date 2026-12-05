@@ -2,8 +2,8 @@ import MainloopCore
 import SwiftUI
 import UIKit
 
-/// This iPhone, opened from the web app's Settings: the device, how it approves, notifications,
-/// and Sign out (which ends its web sessions, revokes it and deletes both keys).
+/// This iPhone, opened from the web app's Settings: the device, notifications,
+/// and Sign out (which ends its web sessions, revokes it and deletes its key).
 struct DeviceScreen: View {
     @Environment(AppModel.self) private var app
     @Environment(AccountModel.self) private var account
@@ -45,9 +45,6 @@ struct DeviceScreen: View {
             FactRow(label: "name", value: UIDevice.current.name)
             FactRow(label: "server", value: app.origin?.host() ?? "")
             FactRow(label: "request key", value: account.requestKey ?? "Missing")
-        }
-        Panel(title: "approvals") {
-            FactRow(label: "approval key", value: account.approvals ?? "Not set up: sign out and in again")
         }
         Panel(title: "notifications") {
             FactRow(label: "permission", value: permission, tint: push.permission == .on ? Theme.green : Theme.foreground)

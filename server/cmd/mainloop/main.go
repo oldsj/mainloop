@@ -30,7 +30,6 @@ import (
 	"github.com/oldsj/mainloop/server/internal/metrics"
 	"github.com/oldsj/mainloop/server/internal/notify"
 	"github.com/oldsj/mainloop/server/internal/preview"
-	"github.com/oldsj/mainloop/server/internal/privileged"
 	"github.com/oldsj/mainloop/server/internal/progress"
 	"github.com/oldsj/mainloop/server/internal/projects"
 	"github.com/oldsj/mainloop/server/internal/providers"
@@ -71,24 +70,6 @@ func run(args []string, stdout, stderr io.Writer) int {
 			return exitFailure
 		}
 		return 0
-	case "exec-kube-proxy":
-		log := slog.New(slog.NewJSONHandler(stdout, nil))
-		ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
-		defer stop()
-		if err := execKubeProxy(ctx); err != nil {
-			log.Error("exiting", "command", cmd, "error", err.Error())
-			return exitFailure
-		}
-		return 0
-	case "serve-executor":
-		log := slog.New(slog.NewJSONHandler(stdout, nil))
-		ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
-		defer stop()
-		if err := serveExecutor(ctx, log); err != nil {
-			log.Error("exiting", "command", cmd, "error", err.Error())
-			return exitFailure
-		}
-		return 0
 	case "migrate":
 		return runMigrate(args[1:], stdout, stderr)
 	case "kagent-probe":
@@ -120,8 +101,6 @@ commands:
   serve-api       owner API on :8000, Prometheus metrics on :9100 (MAINLOOP_METRICS_ADDR)
   serve-mcp       MCP listener on :8002
   serve-git       git transport: upload-pack on :8003, validated receive-pack on :8004
-  exec-kube-proxy the kube API proxy beside a command.exec run with cluster reach (a sidecar)
-  serve-executor  privileged actions that need the executor's credentials (no listener)
   migrate         up | status | reset the database schema
   sweep-orphans   list kagent Sessions Mainloop created and no longer references (--delete removes them;
                   --forget-agent ns/name drops an Agent from the swept set)
@@ -148,9 +127,6 @@ func serve(ctx context.Context, cmd string, log *slog.Logger) error {
 }
 
 func serveAPI(ctx context.Context, cfg *config.Config, log *slog.Logger) error {
-	if cfg.PrivilegedActionsEnabled && cfg.Auth.Mode != "enforce" {
-		return errors.New("MAINLOOP_PRIVILEGED_ACTIONS_ENABLED needs MAINLOOP_AUTH_MODE=enforce: an approval must be attributable to the owner")
-	}
 	pool, err := db.NewPool(ctx, cfg, db.WithMaxConns(db.APIMaxConns))
 	if err != nil {
 		return err
@@ -180,9 +156,6 @@ func serveAPI(ctx context.Context, cfg *config.Config, log *slog.Logger) error {
 		return err
 	}
 	attn := attention.NewService(cfg, pool, log)
-	if attn.Approvals, err = newApprovals(cfg, log); err != nil {
-		return err
-	}
 
 	// The one push gate of this process. A renamed default branch advances the push policy whether or
 	// not the gate is on: the policy is database state that outlives a gate-off period, and advancing
@@ -274,11 +247,6 @@ func serveAPI(ctx context.Context, cfg *config.Config, log *slog.Logger) error {
 	}
 	runner.AddSweep(projectSvc.MetadataSweep())
 	runner.AddSweep(newProposalApplier(cfg, pool, projectSvc, ciSvc, gh, log).Sweep())
-	if p := newPrivileged(cfg, pool, gh, log); p != nil {
-		// Slice 1's executor: GitHub merges and closes through the App key this process already
-		// holds. Later credentials run in their own no-ingress executor (docs/specs/privileged-actions.md).
-		runner.AddSweep((&privileged.Runner{Service: p, Sender: svc}).Sweep())
-	}
 	runner.AddSweep(events.PruneSweep(pool, time.Duration(cfg.Events.RetentionHours)*time.Hour))
 	runner.AddSweep(screenshot.RetainSweep(pool))
 	wsSvc.Register(runner)

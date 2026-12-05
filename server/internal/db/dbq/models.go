@@ -339,12 +339,6 @@ type EventFloor struct {
 	PrunedThrough int64
 }
 
-type ExecutorApprovalUse struct {
-	Jti      string
-	ActionID string
-	UsedAt   time.Time
-}
-
 type GitBranchPolicy struct {
 	ProjectID string
 	Version   int64
@@ -658,22 +652,19 @@ type MessageImage struct {
 }
 
 type OwnerDevice struct {
-	ID                    string
-	OwnerID               string
-	Name                  string
-	Platform              string
-	RequestKeyX           string
-	RequestKeyY           string
-	KeyThumbprint         string
-	RegisteredBy          string
-	RegistrationJti       *string
-	RegistrationAuthTime  time.Time
-	CreatedAt             time.Time
-	LastSeenAt            *time.Time
-	RevokedAt             *time.Time
-	ApprovalKeyX          *string
-	ApprovalKeyY          *string
-	ApprovalKeyThumbprint *string
+	ID                   string
+	OwnerID              string
+	Name                 string
+	Platform             string
+	RequestKeyX          string
+	RequestKeyY          string
+	KeyThumbprint        string
+	RegisteredBy         string
+	RegistrationJti      *string
+	RegistrationAuthTime time.Time
+	CreatedAt            time.Time
+	LastSeenAt           *time.Time
+	RevokedAt            *time.Time
 }
 
 type OwnerInstructionPin struct {
@@ -793,58 +784,6 @@ type PreviewScreenshotAttempt struct {
 	ID        int64
 	SessionID string
 	Captures  int32
-	CreatedAt time.Time
-}
-
-type PrivilegedAction struct {
-	ID                 string
-	OwnerID            string
-	RequestID          string
-	RequesterRole      string
-	RequesterSessionID string
-	RequesterTaskID    *string
-	Type               string
-	Version            int32
-	Args               json.RawMessage
-	ArgsKey            string
-	Reason             string
-	State              string
-	ExpiresAt          time.Time
-	PreflightAttempts  int32
-	FrozenFacts        json.RawMessage
-	Digest             *string
-	DecidedAt          *time.Time
-	DecisionNote       *string
-	ApprovedDigest     *string
-	Attempts           int32
-	ClaimedUntil       *time.Time
-	NextAttemptAt      *time.Time
-	Result             json.RawMessage
-	LastError          *string
-	FinishedAt         *time.Time
-	DeliveryState      string
-	DeliveryAttempts   int32
-	DeliveryNextAt     *time.Time
-	DeliveryDetail     *string
-	CreatedAt          time.Time
-	UpdatedAt          time.Time
-	ApprovalChannel    *string
-}
-
-type PrivilegedActionEvent struct {
-	ID        int64
-	ActionID  string
-	Step      string
-	Detail    string
-	CreatedAt time.Time
-}
-
-type PrivilegedApproval struct {
-	ActionID  string
-	DeviceID  string
-	Jti       string
-	Token     string
-	SignedAt  time.Time
 	CreatedAt time.Time
 }
 

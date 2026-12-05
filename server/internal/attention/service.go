@@ -56,7 +56,6 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/oldsj/mainloop/server/internal/api"
-	"github.com/oldsj/mainloop/server/internal/auth"
 	"github.com/oldsj/mainloop/server/internal/config"
 	"github.com/oldsj/mainloop/server/internal/db/dbq"
 	"github.com/oldsj/mainloop/server/internal/db/dbstate"
@@ -97,18 +96,6 @@ var (
 	ErrForbidden = errors.New("forbidden")
 )
 
-// PrivilegedDigestKey is the context key a privileged action's card carries its digest under
-// (privileged.ContextDigest). Approving such a card is checked by PrivilegedApprovals; without
-// one, a device can't approve it (docs/specs/devices.md).
-const PrivilegedDigestKey = "privileged_action_digest"
-
-// PrivilegedApprovals checks an Approve of a privileged action's card, inside the answer's
-// transaction, given the card's context and the answer's metadata. ctx carries the caller's
-// principal. An error refuses the answer; wrap ErrForbidden to say why.
-type PrivilegedApprovals interface {
-	CheckApprove(ctx context.Context, tx pgx.Tx, card map[string]any, metadata []byte) error
-}
-
 // AnswerHook checks, and acts on, the owner's answer to a queue item another slice opened, inside
 // the answer's transaction. ctx carries the caller's principal. An error refuses the answer and
 // undoes the hook's writes; wrap ErrForbidden or ErrInvalid to say why.
@@ -121,8 +108,6 @@ type Service struct {
 	Log     *slog.Logger
 	// SweepEvery is the period of the task-decision sweep. Zero means 3 seconds.
 	SweepEvery time.Duration
-	// Approvals checks an Approve of a privileged action's card. Nil refuses a device's.
-	Approvals PrivilegedApprovals
 	// Now is the clock owner memory is aged by; nil means time.Now.
 	Now func() time.Time
 
@@ -606,7 +591,7 @@ func (s *Service) Respond(ctx context.Context, itemID string, body api.QueueItem
 	}
 	return events.InTxPublish(ctx, s.Pool, func(tx pgx.Tx) ([]events.Draft, error) {
 		q := dbq.New(tx)
-		if err := s.checkAnswer(ctx, tx, q, itemID, body.Response, meta); err != nil {
+		if err := s.checkAnswer(ctx, tx, q, itemID, body.Response); err != nil {
 			return nil, err
 		}
 		id, err := q.RespondQueueAttention(ctx, dbq.RespondQueueAttentionParams{
@@ -624,7 +609,7 @@ func (s *Service) Respond(ctx context.Context, itemID string, body api.QueueItem
 
 // checkAnswer refuses an answer the caller may not give, and runs the item's hook, before an open
 // item records it. An item that isn't open is left to whyNotAnswered.
-func (s *Service) checkAnswer(ctx context.Context, tx pgx.Tx, q *dbq.Queries, itemID, response string, metadata []byte) error {
+func (s *Service) checkAnswer(ctx context.Context, tx pgx.Tx, q *dbq.Queries, itemID, response string) error {
 	row, err := q.GetAttentionBySource(ctx, dbq.GetAttentionBySourceParams{OwnerID: s.OwnerID, SourceKind: SourceQueue, SourceID: itemID})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil
@@ -634,21 +619,6 @@ func (s *Service) checkAnswer(ctx context.Context, tx pgx.Tx, q *dbq.Queries, it
 	}
 	if row.State != dbstate.AttentionOpen {
 		return nil
-	}
-	if strings.EqualFold(strings.TrimSpace(response), "Approve") {
-		var d queueDetail
-		if err := json.Unmarshal(row.Detail, &d); err != nil {
-			return err
-		}
-		if _, privileged := d.Context[PrivilegedDigestKey]; privileged {
-			if s.Approvals != nil {
-				if err := s.Approvals.CheckApprove(ctx, tx, d.Context, metadata); err != nil {
-					return err
-				}
-			} else if p, ok := auth.FromContext(ctx); ok && p.Kind == auth.KindDevice {
-				return fmt.Errorf("%w: a privileged action is approved from the web app, not a device", ErrForbidden)
-			}
-		}
 	}
 	for prefix, h := range s.hooks {
 		if strings.HasPrefix(itemID, prefix) {

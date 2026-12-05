@@ -33,7 +33,6 @@ final class ShellModel {
     var outside: OutsideLink?
 
     let origin: URL
-    let approvals: ApprovalModel
     /// Called when the server no longer knows this device.
     var onNotPaired: (() -> Void)?
 
@@ -53,11 +52,10 @@ final class ShellModel {
     @ObservationIgnored private lazy var bridge = ShellBridge(shell: self)
     @ObservationIgnored private lazy var navigation = ShellNavigationDelegate(shell: self)
 
-    init(origin: URL, client: Client, account: DeviceAccount, approvals: ApprovalModel) {
+    init(origin: URL, client: Client, account: DeviceAccount) {
         self.origin = origin
         self.client = client
         self.account = account
-        self.approvals = approvals
     }
 
     var isPaired: Bool { account.credential?.origin == origin }
@@ -236,8 +234,7 @@ final class ShellModel {
 
     // MARK: Bridge
 
-    /// Answers a message from the page. Only the main frame on Mainloop's origin is answered; the
-    /// approval is read and hashed here, never taken from the page.
+    /// Answers a message from the page. Only the main frame on Mainloop's origin is answered.
     fileprivate func receive(_ message: WKScriptMessage) async -> (Any?, String?) {
         let frame = message.frameInfo
         let source = frame.securityOrigin
@@ -246,8 +243,6 @@ final class ShellModel {
               let url = frame.request.url, ShellNavigation.isSameOrigin(url, origin)
         else { return (nil, "Not available here.") }
         switch ShellMessage(body: message.body) {
-        case .approve(let request):
-            return (await approvals.request(request).reply, nil)
         case .sessionExpired:
             await sessionExpired()
             return (nil, nil)
@@ -356,7 +351,6 @@ private struct WebView: UIViewRepresentable {
 /// The web app, with the native sheets it opens.
 struct ShellScreen: View {
     @Bindable var shell: ShellModel
-    @Bindable var approvals: ApprovalModel
     @Environment(AppModel.self) private var app
     @Environment(\.scenePhase) private var scenePhase
 
@@ -386,12 +380,6 @@ struct ShellScreen: View {
         }
         .sheet(item: $shell.outside) { SafariView(url: $0.url).ignoresSafeArea() }
         .sheet(isPresented: $shell.showDevice) { DeviceScreen() }
-        .background {
-            // A separate host, so the approval sheet can open over the device screen's.
-            Color.clear.sheet(item: Binding(get: { approvals.reviewing }, set: { if $0 == nil { approvals.cancel() } })) {
-                ApprovalSheet(review: $0)
-            }
-        }
     }
 }
 
