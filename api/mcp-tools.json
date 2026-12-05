@@ -592,43 +592,6 @@
             "minLength": 1,
             "type": "string"
           },
-          "workspace_service": {
-            "additionalProperties": false,
-            "properties": {
-              "command": {
-                "items": {
-                  "maxLength": 4096,
-                  "minLength": 1,
-                  "type": "string"
-                },
-                "maxItems": 61,
-                "type": "array"
-              },
-              "ports": {
-                "items": {
-                  "additionalProperties": false,
-                  "properties": {
-                    "name": {
-                      "maxLength": 32,
-                      "minLength": 1,
-                      "type": "string"
-                    },
-                    "number": {
-                      "maximum": 65535,
-                      "minimum": 1,
-                      "type": "integer"
-                    }
-                  },
-                  "required": ["name", "number"],
-                  "type": "object"
-                },
-                "maxItems": 16,
-                "type": "array"
-              }
-            },
-            "required": ["command"],
-            "type": "object"
-          },
           "workspace_size": {
             "maxLength": 40,
             "minLength": 1,
