@@ -22,6 +22,7 @@ import (
 	"github.com/oldsj/mainloop/server/internal/environments"
 	"github.com/oldsj/mainloop/server/internal/events"
 	"github.com/oldsj/mainloop/server/internal/github"
+	"github.com/oldsj/mainloop/server/internal/gittoken"
 	"github.com/oldsj/mainloop/server/internal/health"
 	"github.com/oldsj/mainloop/server/internal/hitl"
 	"github.com/oldsj/mainloop/server/internal/httpx"
@@ -229,6 +230,14 @@ func serveAPI(ctx context.Context, cfg *config.Config, log *slog.Logger) error {
 	}
 	runner := reconcile.NewRunner(pool, log, notifier)
 	runner.AddSweep(projectSvc.MetadataSweep())
+	if gh != nil && cfg.InCluster() {
+		// Agent Git: the installation token in the one Secret infra's egress injects (docs/specs/agent-git.md).
+		store, err := gittoken.NewInCluster(cfg.GitToken)
+		if err != nil {
+			return err
+		}
+		runner.AddSweep((&gittoken.Refresher{Pool: pool, OwnerID: cfg.Identity.OwnerID, Minter: gh, Store: store, Log: log}).Sweep())
+	}
 	runner.AddSweep(newProposalApplier(cfg, pool, projectSvc, ciSvc, gh, log).Sweep())
 	runner.AddSweep(events.PruneSweep(pool, time.Duration(cfg.Events.RetentionHours)*time.Hour))
 	runner.AddSweep(screenshot.RetainSweep(pool))

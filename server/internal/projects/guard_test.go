@@ -65,7 +65,10 @@ func TestGuardWithoutRulesAndOnAFailedRead(t *testing.T) {
 		t.Fatalf("no rules: guarded = %v, want false", g)
 	}
 
-	fake.Update("oldsj", "mainloop", func(r *githubtest.Repository) { r.Rules = guardingRules(); r.RulesStatus = http.StatusInternalServerError })
+	fake.Update("oldsj", "mainloop", func(r *githubtest.Repository) {
+		r.Rules = guardingRules()
+		r.RulesStatus = http.StatusInternalServerError
+	})
 	if _, err := svc.Pool.Exec(ctx, `UPDATE projects SET metadata_updated_at = now() - interval '1 hour' WHERE id = $1`, p.ID); err != nil {
 		t.Fatal(err)
 	}

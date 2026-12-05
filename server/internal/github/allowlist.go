@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -151,6 +152,9 @@ var rules = []rule{
 type Scope struct {
 	Repo        Repo
 	Permissions Permissions
+	// Repositories, when set, are the repository names a token mint must name instead of Repo's
+	// alone, all in Repo's installation: the agent Git token (AgentToken) covers several.
+	Repositories []string
 }
 
 // Allowlist is the RoundTripper every GitHub request passes through. It forwards a request to
@@ -366,7 +370,7 @@ func walkObject(dec *json.Decoder, each func(key string) error) error {
 }
 
 // checkMint reads the token request and refuses it unless it names exactly the scoped
-// repository and permissions. The body is restored for sending.
+// repository (or Scope.Repositories, in that order) and permissions. The body is restored for sending.
 func (a *Allowlist) checkMint(req *http.Request) (*http.Request, error) {
 	if req.Body == nil {
 		return nil, a.deny(req, "token request must be scoped")
@@ -377,8 +381,11 @@ func (a *Allowlist) checkMint(req *http.Request) (*http.Request, error) {
 		return nil, a.deny(req, "token request unreadable")
 	}
 	body, err := decodeMint(raw)
-	if err != nil || len(body.Repositories) != 1 ||
-		body.Repositories[0] != a.Scope.Repo.Name || !Permissions(body.Permissions).equal(a.Scope.Permissions) {
+	want := a.Scope.Repositories
+	if len(want) == 0 {
+		want = []string{a.Scope.Repo.Name}
+	}
+	if err != nil || !slices.Equal(body.Repositories, want) || !Permissions(body.Permissions).equal(a.Scope.Permissions) {
 		return nil, a.deny(req, "token request is not scoped to the client's repository and permissions")
 	}
 	out := req.Clone(req.Context())
