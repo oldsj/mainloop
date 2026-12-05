@@ -2,8 +2,11 @@ package tasks
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
+
+	"github.com/jackc/pgx/v5"
 
 	"github.com/oldsj/mainloop/server/internal/agentcontext"
 	"github.com/oldsj/mainloop/server/internal/db/dbq"
@@ -110,6 +113,11 @@ func attemptBrief(ctx context.Context, q *dbq.Queries, a dbq.TaskAttempt, t dbq.
 		}
 	}
 	brief := t.Brief
+	if line, err := checkoutLine(ctx, q, a, t, brief); err != nil {
+		return "", err
+	} else if line != "" {
+		brief = line + "\n\n" + brief
+	}
 	if t.Standing {
 		brief += "\n\n" + StandingGuidance
 	}
@@ -119,4 +127,31 @@ func attemptBrief(ctx context.Context, q *dbq.Queries, a dbq.TaskAttempt, t dbq.
 		brief += "\n\n" + note
 	}
 	return DelegatedBrief(a.Role, t.Mode, brief, ownermemory.Section(lines), project), nil
+}
+
+// CheckoutLine is the brief's instruction that makes the agent set up its own checkout: kagent's
+// Session carries no workspace, so the agent clones the repository and creates or checks out its
+// branch on its first turn.
+func CheckoutLine(repo, branch string) string {
+	return "Clone " + repo + " and create or check out branch " + branch + " on your first turn."
+}
+
+// checkoutLine is [CheckoutLine] for a code attempt's workspace, "" when the attempt has none yet or
+// the brief already says so.
+func checkoutLine(ctx context.Context, q *dbq.Queries, a dbq.TaskAttempt, t dbq.Task, brief string) (string, error) {
+	if t.Mode != dbstate.TaskModeCode || a.WorkspaceID == nil {
+		return "", nil
+	}
+	w, err := q.GetWorkspaceForOp(ctx, *a.WorkspaceID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	line := CheckoutLine(w.RepoURL, w.Branch)
+	if strings.Contains(brief, line) {
+		return "", nil
+	}
+	return line, nil
 }
