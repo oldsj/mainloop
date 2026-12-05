@@ -22,10 +22,11 @@ An agent that runs `curl http://<tool server>/mcp/approval` gets the header adde
 runs `gmail_send` with no card. The same holds for every `*-approval` server whose credential is
 injected by host.
 
-`mainloop-merge-approval` does not have this hole: it is served by Mainloop on
-`/mcp/merge-approval`, and the merge service refuses a call that has no exact recorded consent
-([merge policy](merge-policy.md#frozen-merge-receipt-contract)). Approval gates apply the same rule
-to tools Mainloop does not implement.
+`mainloop-merge-approval`, served by Mainloop on `/mcp/merge-approval`, now relies on kagent's
+card in the same way: Mainloop checks no recorded consent before merging
+([merge policy](merge-policy.md#owner-policy)). When this proposal was written the merge service
+refused a call with no exact recorded consent, and approval gates would have applied that rule to
+tools Mainloop does not implement.
 
 ## Shape
 

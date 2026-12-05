@@ -1,37 +1,24 @@
 /** Display and response contracts. Only the server decides whether a request is answerable. */
 import { z } from 'zod';
-import type { components } from '@/api';
 import type {
   AskUserRequest,
   HITLQuestion,
   HITLResponse,
   HITLTool,
   HITLView,
-  MergeSummary,
   NestedHITLRequest,
-  ToolApprovalRequest,
-  VerifiedMergeContext
+  ToolApprovalRequest
 } from './contract';
-import { contractEnum } from './contractEnum';
 
 /** A request as the server sends it: a tool approval or a question. parseHITL checks it. */
 export type HITLPayload = ToolApprovalRequest | AskUserRequest;
 
-type Schemas = components['schemas'];
-
 /*
  * Each schema is declared against the generated type it names, so tsc fails when the contract drifts.
- * The checks here are the ones the approver needs: bounded text, digests, unique tool ids and one
+ * The checks here are the ones the approver needs: bounded text, unique tool ids and one
  * nested tool per question. A null passes only where the generated type allows null.
  */
-const record = (v: unknown): v is Record<string, unknown> =>
-  !!v && typeof v === 'object' && !Array.isArray(v);
 const bounded = (max = 2048) => z.string().min(1).max(max);
-const count = z.number().int();
-const positive = count.positive();
-const digest = z.string().regex(/^[a-f0-9]{64}$/);
-const sha = z.string().regex(/^[a-f0-9]{40}$/);
-const repo = z.string().regex(/^[\w.-]+\/[\w.-]+$/);
 const choiceList = z.array(z.string().max(4096)).max(100);
 
 const toolSchema = z.looseObject({
@@ -86,153 +73,10 @@ const askUserSchema = z
 
 const payloadSchema = z.union([approvalSchema, askUserSchema]);
 
-const reasonSchema = z.discriminatedUnion('type', [
-  z.looseObject({ type: z.literal('project_policy') }),
-  z.looseObject({ type: z.literal('protected_path'), glob: z.string(), path: z.string() })
-]) satisfies z.ZodType<Schemas['MergeApprovalReason']>;
-
-const ciSchema = z.looseObject({
-  complete: z.boolean(),
-  captured_at: z.string().nullable(),
-  result_count: count,
-  passed_count: count,
-  failed_count: count,
-  pending_count: count,
-  green_at_preparation: z.boolean(),
-  inventory_digest: digest,
-  ignored_suite_count: count.optional()
-}) satisfies z.ZodType<Schemas['MergeCISummary']>;
-
-const mappingSchema = z.looseObject({
-  template_name: bounded(),
-  provider: z.enum(
-    contractEnum<Schemas['TemplateMappingEvidence']['provider']>()(['claude', 'codex'])
-  ),
-  config_digest: z.string()
-}) satisfies z.ZodType<Schemas['TemplateMappingEvidence']>;
-
-/** The shape the generated type allows. Evidence is judged separately by isEvidenceSummary. */
-const summarySchema = z.looseObject({
-  version: z.literal(1),
-  proposal_id: bounded(),
-  repository: repo.nullable(),
-  pr_number: positive.nullable(),
-  title: z.string().nullable(),
-  description_excerpt: z.string(),
-  description_truncated: z.boolean(),
-  description_digest: digest.nullable(),
-  description_length: count.nullable(),
-  file_count: count.nullable(),
-  additions: count.nullable(),
-  deletions: count.nullable(),
-  paths_digest: digest.nullable(),
-  paths_preview: z.array(z.string()),
-  paths_preview_truncated: z.boolean(),
-  protected_matches: z.array(z.string()),
-  approval_reasons: z.array(reasonSchema),
-  policy: z
-    .enum(contractEnum<NonNullable<MergeSummary['policy']>>()(['auto', 'approval']))
-    .nullable(),
-  policy_version: count.nullable(),
-  globs_version: count.nullable(),
-  head: bounded().nullable(),
-  head_sha: sha.nullable(),
-  base: bounded().nullable(),
-  base_sha: sha.nullable(),
-  ci: ciSchema.nullable(),
-  mapping_evidence: mappingSchema.nullable(),
-  availability: z.enum(contractEnum<MergeSummary['availability']>()(['ready', 'unavailable'])),
-  unavailable_reasons: z.array(z.string()),
-  merge_file_count: count.optional(),
-  merge_only_file_count: count.optional(),
-  merge_paths_digest: digest.nullable().optional()
-}) satisfies z.ZodType<MergeSummary>;
-
-const contextSchema = z.looseObject({
-  tool_id: bounded().nullable(),
-  proposal_id: bounded().nullable(),
-  summary: summarySchema.nullable(),
-  summary_digest: digest.nullable(),
-  availability: z.enum(
-    contractEnum<VerifiedMergeContext['availability']>()(['ready', 'unavailable', 'stale'])
-  ),
-  freshness_reason: z.string().nullable(),
-  details_url: z.string().nullable(),
-  pr_url: z.string().optional(),
-  compare_url: z.string().optional(),
-  repository: repo.nullable(),
-  pr_number: positive.nullable(),
-  head: bounded().nullable(),
-  head_sha: sha.nullable(),
-  base: bounded().nullable(),
-  base_sha: sha.nullable(),
-  protected_matches: z.array(z.string()),
-  stale: z.boolean(),
-  state: z.string().nullable(),
-  deadline: z.string().nullable()
-}) satisfies z.ZodType<VerifiedMergeContext>;
-
-/**
- * Approval reads these summary fields. A null in any of them leaves the approver without proof.
- * ci, mapping_evidence and the merge_* counts may be null by design, so they are not required here.
- */
-function isEvidenceSummary(s: MergeSummary): boolean {
-  return (
-    s.repository !== null &&
-    s.pr_number !== null &&
-    s.title !== null &&
-    s.description_digest !== null &&
-    s.description_length !== null &&
-    s.file_count !== null &&
-    s.additions !== null &&
-    s.deletions !== null &&
-    s.paths_digest !== null &&
-    s.policy !== null &&
-    s.policy_version !== null &&
-    s.globs_version !== null &&
-    s.head !== null &&
-    s.head_sha !== null &&
-    s.base !== null &&
-    s.base_sha !== null
-  );
-}
-function isEvidence(v: VerifiedMergeContext): boolean {
-  const s = v.summary;
-  return (
-    v.tool_id !== null &&
-    v.proposal_id !== null &&
-    s !== null &&
-    s.proposal_id === v.proposal_id &&
-    v.summary_digest !== null &&
-    v.repository !== null &&
-    v.pr_number !== null &&
-    v.head !== null &&
-    v.head_sha !== null &&
-    v.base !== null &&
-    v.base_sha !== null &&
-    isEvidenceSummary(s)
-  );
-}
-
 export interface HITLDraft {
   decisions: Record<string, 'approve' | 'reject'>;
   reasons: Record<string, string>;
   answers: string[][];
-  reviewedContext?: Record<string, string>;
-}
-/** Missing, malformed or ambiguous resolver evidence must not look verified. */
-export function mergeContexts(view: HITLView) {
-  const payload = parseHITL(view.request.payload);
-  const entries: unknown[] = Array.isArray(view.merge) ? view.merge : [];
-  return (payload ? requestTools(payload) : []).flatMap((tool) => {
-    const matches = entries.filter((v) => record(v) && v.tool_id === tool.id);
-    // A public name is only a hint to show an unavailable notice, never evidence.
-    if (!matches.length && !tool.name.endsWith('merge_pull_request_with_approval')) return [];
-    const v: unknown = matches.length === 1 ? matches[0] : null;
-    const parsed = contextSchema.safeParse(v);
-    const facts = parsed.success && isEvidence(parsed.data) ? parsed.data : null;
-    return [{ toolId: tool.id, facts }];
-  });
 }
 export function parseHITL(payload: unknown): HITLPayload | null {
   try {
@@ -268,10 +112,7 @@ export function buildHITLResponse(payload: unknown, draft: HITLDraft): HITLRespo
           approved: decision === 'approve',
           ...(decision === 'reject' && reason ? { rejection_reason: reason } : {})
         };
-      }),
-      ...(Object.keys(draft.reviewedContext ?? {}).length
-        ? { reviewed_context: draft.reviewedContext }
-        : {})
+      })
     };
   }
   if (draft.answers.length !== p.questions.length) throw new Error('Answer every question.');

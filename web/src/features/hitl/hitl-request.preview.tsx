@@ -4,7 +4,6 @@ import { decisionReceipt, hitlView } from '@/test/fixtures/hitl';
 import { HITLRequest } from './hitl-request';
 
 const noop = () => {};
-const never = () => Promise.reject(new Error('Not available in the preview.'));
 
 function snapshot(view: HITLView | null, patch: Partial<HITLState> = {}): HITLState {
   return { view, busy: false, error: null, uncertain: false, stale: false, ...patch };
@@ -72,12 +71,7 @@ export default function HITLRequestPreview() {
         <section key={label} className="gap-sm grid">
           <h2 className="text-muted-foreground text-body">{label}</h2>
           <div className="border-border rounded-none border">
-            <HITLRequest
-              snapshot={state}
-              onRespond={noop}
-              onRefresh={noop}
-              onLoadMergeDetails={never}
-            />
+            <HITLRequest snapshot={state} onRespond={noop} onRefresh={noop} />
           </div>
         </section>
       ))}

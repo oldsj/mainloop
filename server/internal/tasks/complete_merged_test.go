@@ -20,17 +20,6 @@ func mergedPR(number int, branch string) tasks.Observation {
 	}
 }
 
-// merged records what the merge service leaves for a PR it merged on the session's call: a merged
-// candidate and its proposal.
-func (r *rig) merged(id, session string, number int) {
-	r.t.Helper()
-	r.exec(`INSERT INTO merge_candidates (id, idempotency_key, owner_id, project_id, repository_id, repository, pr_number,
-	        head_sha, route, state, merge_sha)
-	        VALUES ($1, 'merge:'||$1, $2, 'p1', 1, 'O/P1', $3, $4, 'auto', 'merged', repeat('c', 40))`, id, owner, number, mergedHead)
-	r.exec(`INSERT INTO merge_proposals (id, candidate_id, owner_id, session_id, facts, presentation, summary_digest)
-	        VALUES ('prop-'||$1, $1, $2, $3, '{}', '{}', repeat('d', 64))`, id, owner, session)
-}
-
 // reportedCode is a code task whose agent reported completed, with its PR observed merged.
 func (r *rig) reportedCode(branch string) (id, attempt, binding string) {
 	r.t.Helper()
@@ -50,12 +39,11 @@ func (r *rig) reportedCode(branch string) (id, attempt, binding string) {
 	return id, attempt, binding
 }
 
-// A code task whose own PR the merge service merged completes, and its attempt then settles: the
-// runtime is told to stop, the branch claim and the capacity slot are released.
+// A code task whose own PR is observed merged completes, whoever merged it, and its attempt then
+// settles: the runtime is told to stop, the branch claim and the capacity slot are released.
 func TestMergedPRCompletesTheCodeTaskAndFreesItsAttempt(t *testing.T) {
 	r := newRig(t)
 	id, attempt, binding := r.reportedCode("feat")
-	r.merged("m1", binding, 7)
 	// The child's credentials are live until it settles; another binding's must stay live.
 	for _, c := range []struct{ id, binding, hash string }{{"cred-kid", binding, "a"}, {"cred-other", "other-binding", "b"}} {
 		r.exec(`INSERT INTO credentials (id, kind, binding_id, token_hash, secret_name) VALUES ($1, 'mcp', $2, $3, $1)`,
@@ -67,11 +55,10 @@ func TestMergedPRCompletesTheCodeTaskAndFreesItsAttempt(t *testing.T) {
 	if v.Task.Status != "completed" || v.Task.Reason != nil {
 		t.Fatalf("task = %s / %v; want completed", v.Task.Status, v.Task.Reason)
 	}
-	if p := v.Projection; p.MergeState == nil || *p.MergeState != "merged" || p.PrState != "merged" ||
-		p.MergeProposalId == nil || *p.MergeProposalId != "prop-m1" {
-		t.Fatalf("projection = %+v; want merged with proposal prop-m1", p)
+	if p := v.Projection; p.MergeState == nil || *p.MergeState != "merged" || p.PrState != "merged" {
+		t.Fatalf("projection = %+v; want merged", p)
 	}
-	if r.updates(id) == 0 || r.str(`SELECT merge_proposal_id FROM tasks WHERE id = $1`, id) != "prop-m1" {
+	if r.updates(id) == 0 {
 		t.Fatal("completion was not stored and published")
 	}
 
@@ -115,55 +102,21 @@ func TestMergedPRCompletesTheCodeTaskAndFreesItsAttempt(t *testing.T) {
 	}
 }
 
-// Only the merge service's settlement of the task's own PR completes it. Anything else leaves the
-// task waiting, while the projection still shows what GitHub shows.
-func TestMergedPRWithoutTheMergeServicesSettlementDoesNotComplete(t *testing.T) {
-	for name, setup := range map[string]func(r *rig, binding string){
-		"no candidate: merged by someone else": func(r *rig, _ string) {},
-		"another session's candidate":          func(r *rig, _ string) { r.merged("m1", "someone-else", 7) },
-		"another PR number":                    func(r *rig, b string) { r.merged("m1", b, 8) },
-		"another head": func(r *rig, b string) {
-			r.merged("m1", b, 7)
-			r.exec(`UPDATE merge_candidates SET head_sha = repeat('e', 40)`)
-		},
-		"another repository": func(r *rig, b string) {
-			r.merged("m1", b, 7)
-			r.exec(`UPDATE merge_candidates SET repository = 'o/p2'`)
-		},
-		"another project": func(r *rig, b string) {
-			r.merged("m1", b, 7)
-			r.exec(`UPDATE merge_candidates SET project_id = 'p2'`)
-		},
-		"another owner": func(r *rig, b string) {
-			r.merged("m1", b, 7)
-			r.exec(`UPDATE merge_candidates SET owner_id = 'someone-else'`)
-		},
-		"candidate not merged": func(r *rig, b string) {
-			r.merged("m1", b, 7)
-			r.exec(`UPDATE merge_candidates SET state = 'blocked', merge_sha = NULL`)
-		},
-		"PR not observed merged": func(r *rig, b string) {
-			r.merged("m1", b, 7)
-			open := mergedPR(7, "feat")
-			open.PRState = "open"
-			r.obs.set(open, nil)
-			r.project()
-		},
-	} {
-		t.Run(name, func(t *testing.T) {
-			r := newRig(t)
-			id, _, binding := r.reportedCode("feat")
-			setup(r, binding)
-			r.sweep(r.svc.CompleteSweep())
-			v := r.view(r.own, id)
-			if v.Task.Status != "waiting" || v.Task.Reason == nil || *v.Task.Reason != "publication" ||
-				(v.Projection.MergeProposalId != nil) {
-				t.Fatalf("task = %s / %v, proposal %v; want waiting / publication", v.Task.Status, v.Task.Reason, v.Projection.MergeProposalId)
-			}
-			if got := r.attemptState(id); got != "active" {
-				t.Fatalf("attempt = %s", got)
-			}
-		})
+// A PR that is not observed merged leaves the task waiting on its publication.
+func TestUnmergedPRDoesNotComplete(t *testing.T) {
+	r := newRig(t)
+	id, _, _ := r.reportedCode("feat")
+	open := mergedPR(7, "feat")
+	open.PRState = "open"
+	r.obs.set(open, nil)
+	r.project()
+	r.sweep(r.svc.CompleteSweep())
+	v := r.view(r.own, id)
+	if v.Task.Status != "waiting" || v.Task.Reason == nil || *v.Task.Reason != "publication" {
+		t.Fatalf("task = %s / %v; want waiting / publication", v.Task.Status, v.Task.Reason)
+	}
+	if got := r.attemptState(id); got != "active" {
+		t.Fatalf("attempt = %s", got)
 	}
 }
 
@@ -180,9 +133,6 @@ func TestProjectionDerivesMergeStateFromTheObservedPR(t *testing.T) {
 		if (want == "") != (got.MergeState == nil) || (want != "" && *got.MergeState != want) {
 			t.Fatalf("pr %s: merge_state = %v; want %q", state, got.MergeState, want)
 		}
-		if got.MergeProposalId != nil {
-			t.Fatalf("pr %s: proposal = %v", state, got.MergeProposalId)
-		}
 	}
 }
 
@@ -194,10 +144,8 @@ func TestMergedPRDoesNotCompleteARunningTask(t *testing.T) {
 	_, sup := r.supervisor()
 	id := r.codeChild(sup, "feat")
 	r.eventually("child", func() bool { return r.opState(id) == "completed" })
-	_, binding := r.attemptOf(id)
 	r.obs.set(mergedPR(7, "feat"), nil)
 	r.project()
-	r.merged("m1", binding, 7)
 	r.sweep(r.svc.CompleteSweep())
 	if got := r.taskStatus(id); got != "running" {
 		t.Fatalf("status = %s; want running", got)

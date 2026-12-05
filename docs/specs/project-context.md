@@ -42,7 +42,7 @@ One Markdown text per project, written only by the owner. Agents read it and can
   instructions changed since then the save is refused with 409 and changes nothing, so an edit made
   from a stale read is never lost silently. Two saves from one read leave exactly one new version.
 - **Not gated:** saving does not need `MAINLOOP_OWNER_POLICY_WRITES_ENABLED`. Instructions are
-  guidance to agents, not policy; merge policy, protected paths and every other server-side check
+  guidance to agents, not policy; merge policy and every other server-side check
   apply whatever the instructions say.
 
 ### API

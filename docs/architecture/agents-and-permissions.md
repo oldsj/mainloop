@@ -123,8 +123,10 @@ flowchart TB
 - The push gate accepts exactly one update to the task's own branch per push. See
   [Git publication authority](../specs/push-gate.md).
 - Merges go through `merge_pull_request`, which applies the project's merge policy (`auto` or
-  `approval`). Under `approval` the agent calls `merge_pull_request_with_approval`, which is served
-  alone on `/mcp/merge-approval` and bound with `requireApproval: true`, so the owner approves it.
+  `approval`) and squash-merges only when the CI checks on the exact head SHA are green. Under
+  `approval` the agent calls `merge_pull_request_with_approval`, which is served alone on
+  `/mcp/merge-approval` and bound with `requireApproval: true`, so kagent shows the owner an
+  ordinary approval card; Mainloop relies on that card and keeps no consent record of its own.
   See [merge policy](../specs/merge-policy.md).
 - The workspace cannot reach the GitHub API; egress is the package registries plus Mainloop.
 

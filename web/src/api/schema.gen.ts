@@ -512,26 +512,6 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
-  '/hitl/{request_id}/merge/{proposal_id}/details': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /**
-     * Get Hitl Merge Details
-     * @description Read bounded, immutable proposal details for this owner's exact HITL card.
-     */
-    get: operations['getHITLMergeDetails'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
   '/hitl/{request_id}/respond': {
     parameters: {
       query?: never;
@@ -2252,13 +2232,12 @@ export interface components {
     /** AttentionItem */
     AttentionItem: {
       /**
-       * @description Closed reason for reconciliation or merge approval attention; absent for other sources.
+       * @description Closed reason for reconciliation and task liveness attention; absent for other sources.
        * @enum {string}
        */
       reason_code?:
         | 'reconciliation'
         | 'runtime_stop_unresolved'
-        | 'merge_approval'
         | 'session_lost'
         | 'stalled'
         | 'runtime_limit';
@@ -3065,23 +3044,6 @@ export interface components {
       merge_policy: components['schemas']['MergePolicy'];
       /** Merge Policy Version */
       merge_policy_version: number;
-      /**
-       * Protected Globs
-       * @default [
-       *       "k8s/**",
-       *       "charts/**",
-       *       ".github/**",
-       *       "**\/migrations/**",
-       *       "**\/Dockerfile*"
-       *     ]
-       */
-      protected_globs: string[];
-      /**
-       * Protected Globs Version
-       * @default 3
-       * @constant
-       */
-      protected_globs_version: 3;
     };
     /**
      * Message
@@ -5702,11 +5664,6 @@ export interface components {
        */
       merge_state: string | null;
       /**
-       * Merge Proposal Id
-       * @default null
-       */
-      merge_proposal_id: string | null;
-      /**
        * Publication State
        * @default null
        */
@@ -6051,151 +6008,6 @@ export interface components {
        * @default null
        */
       approved: boolean | null;
-      /**
-       * Configuration
-       * @default null
-       */
-      configuration:
-        | components['schemas']['TemplateMergeConfiguration']
-        | components['schemas']['VerifiedLeafConfiguration']
-        | null;
-      /**
-       * Mapping
-       * @default null
-       */
-      mapping:
-        | components['schemas']['TemplateMergeConfiguration']
-        | components['schemas']['TrustedToolMapping']
-        | null;
-      /** @default null */
-      mapping_evidence: components['schemas']['TemplateMappingEvidence'] | null;
-      /** @default null */
-      merge_key: components['schemas']['MergeReceiptKey'] | null;
-    };
-    /** MergeReceiptKey */
-    MergeReceiptKey: {
-      /** Owner Id */
-      owner_id: string;
-      /** Leaf Binding Id */
-      leaf_binding_id: string;
-      /** Leaf Runtime Session Id */
-      leaf_runtime_session_id: string;
-      /**
-       * Operation
-       * @default mainloop.merge_pull_request_with_approval.v1
-       * @constant
-       */
-      operation: 'mainloop.merge_pull_request_with_approval.v1';
-      /** Proposal Id */
-      proposal_id: string;
-      /** Invocation Request Id */
-      invocation_request_id: string;
-    };
-    /**
-     * TemplateMappingEvidence
-     * @description Server-computed reference included in an approval proposal snapshot.
-     */
-    TemplateMappingEvidence: {
-      /** Template Name */
-      template_name: string;
-      /**
-       * Provider
-       * @enum {string}
-       */
-      provider: 'claude' | 'codex';
-      /** Config Digest */
-      config_digest: string;
-    };
-    /**
-     * TemplateMergeConfiguration
-     * @description One operator-reviewed protected mapping for a named AgentTemplate/provider.
-     */
-    TemplateMergeConfiguration: {
-      /** Template Name */
-      template_name: string;
-      /**
-       * Provider
-       * @enum {string}
-       */
-      provider: 'claude' | 'codex';
-      /** Compiled Alias */
-      compiled_alias: string;
-      /** Endpoint */
-      endpoint: string;
-      /**
-       * Tool
-       * @constant
-       */
-      tool: 'merge_pull_request_with_approval';
-      /**
-       * Require Approval
-       * @constant
-       */
-      require_approval: true;
-      /**
-       * Operation
-       * @default mainloop.merge_pull_request_with_approval.v1
-       * @constant
-       */
-      operation: 'mainloop.merge_pull_request_with_approval.v1';
-    };
-    /**
-     * TrustedToolMapping
-     * @description Retained decoder for immutable receipts written before template mappings.
-     */
-    TrustedToolMapping: {
-      /**
-       * Provider
-       * @enum {string}
-       */
-      provider: 'claude' | 'codex';
-      /** Prepared Revision */
-      prepared_revision: string;
-      /** Compiled Alias */
-      compiled_alias: string;
-      /** Remote Server Id */
-      remote_server_id: string;
-      /** Endpoint */
-      endpoint: string;
-      /**
-       * Tool
-       * @constant
-       */
-      tool: 'merge_pull_request_with_approval';
-      /**
-       * Require Approval
-       * @constant
-       */
-      require_approval: true;
-      /**
-       * Operation
-       * @default mainloop.merge_pull_request_with_approval.v1
-       * @constant
-       */
-      operation: 'mainloop.merge_pull_request_with_approval.v1';
-    };
-    /**
-     * VerifiedLeafConfiguration
-     * @description Retained decoder for immutable per-session receipts; never accepted as config.
-     */
-    VerifiedLeafConfiguration: {
-      /** Owner Id */
-      owner_id: string;
-      /** Binding Id */
-      binding_id: string;
-      /** Runtime Session Id */
-      runtime_session_id: string;
-      /**
-       * Provider
-       * @enum {string}
-       */
-      provider: 'claude' | 'codex';
-      /** Prepared Revision */
-      prepared_revision: string;
-      /** Evidence Reference */
-      evidence_reference: string;
-      /** Mappings */
-      mappings: components['schemas']['TrustedToolMapping'][];
     };
     /** DecisionReceipt */
     DecisionReceipt: {
@@ -6554,97 +6366,7 @@ export interface components {
       role?: string | null;
       provider?: string | null;
     };
-    MergeApprovalProjectPolicy: {
-      /**
-       * @description discriminator enum property added by openapi-typescript
-       * @enum {string}
-       */
-      type: 'project_policy';
-    };
-    MergeApprovalProtectedPath: {
-      /**
-       * @description discriminator enum property added by openapi-typescript
-       * @enum {string}
-       */
-      type: 'protected_path';
-      glob: string;
-      path: string;
-    };
-    MergeApprovalReason:
-      | components['schemas']['MergeApprovalProjectPolicy']
-      | components['schemas']['MergeApprovalProtectedPath'];
-    MergeCISummary: {
-      complete: boolean;
-      captured_at: string | null;
-      result_count: number;
-      passed_count: number;
-      failed_count: number;
-      pending_count: number;
-      green_at_preparation: boolean;
-      inventory_digest: string;
-      /** @description Present only when the recorded CI facts list ignored suites. */
-      ignored_suite_count?: number;
-    };
-    /** @description Immutable proposal presentation. The three merge_* fields exist only on proposals that recorded merge-result files. */
-    MergeSummary: {
-      /** @enum {integer} */
-      version: 1;
-      proposal_id: string;
-      repository: string | null;
-      pr_number: number | null;
-      title: string | null;
-      description_excerpt: string;
-      description_truncated: boolean;
-      description_digest: string | null;
-      description_length: number | null;
-      file_count: number | null;
-      additions: number | null;
-      deletions: number | null;
-      paths_digest: string | null;
-      paths_preview: string[];
-      paths_preview_truncated: boolean;
-      protected_matches: string[];
-      approval_reasons: components['schemas']['MergeApprovalReason'][];
-      policy: ('auto' | 'approval') | null;
-      policy_version: number | null;
-      globs_version: number | null;
-      head: string | null;
-      head_sha: string | null;
-      base: string | null;
-      base_sha: string | null;
-      ci: components['schemas']['MergeCISummary'] | null;
-      mapping_evidence: components['schemas']['TemplateMappingEvidence'] | null;
-      /** @enum {string} */
-      availability: 'ready' | 'unavailable';
-      unavailable_reasons: string[];
-      merge_file_count?: number;
-      merge_only_file_count?: number;
-      merge_paths_digest?: string | null;
-    };
-    /** @description Server-resolved merge context for one native tool call. pr_url and compare_url appear only when the repository, number, head and base are well formed. */
-    VerifiedMergeContext: {
-      tool_id: string | null;
-      proposal_id: string | null;
-      summary: components['schemas']['MergeSummary'] | null;
-      summary_digest: string | null;
-      /** @enum {string} */
-      availability: 'ready' | 'unavailable' | 'stale';
-      freshness_reason: string | null;
-      details_url: string | null;
-      pr_url?: string;
-      compare_url?: string;
-      repository: string | null;
-      pr_number: number | null;
-      head: string | null;
-      head_sha: string | null;
-      base: string | null;
-      base_sha: string | null;
-      protected_matches: string[];
-      stale: boolean;
-      state: string | null;
-      deadline: string | null;
-    };
-    /** @description Owner-scoped native request with bounded merge summaries, bound by the runtime AgentTemplate and configured tool name. Full merge evidence uses getHITLMergeDetails paging. */
+    /** @description Owner-scoped native request, an approval or a question from a native agent, with the owner's latest decision. */
     HITLView: {
       request: components['schemas']['HITLProjection'];
       response: components['schemas']['DecisionReceipt'] | null;
@@ -6663,49 +6385,6 @@ export interface components {
       requested_at?: string;
       /** @description When the live decision was recorded. Absent or null while no decision stands, including after a response kagent never took. */
       decided_at?: string | null;
-      /** @description Server-resolved proposal, repository, PR, pinned commits, policy and summary for each configured merge tool call. No client interpretation of tool arguments grants authority. */
-      merge: components['schemas']['VerifiedMergeContext'][] | null;
-    };
-    /** @description One changed file (files section) or CI record (checks section); the GitHub fields beyond these pass through. */
-    MergeDetailItem: {
-      /**
-       * @description checks section only.
-       * @enum {string}
-       */
-      kind?: 'suite' | 'check_run' | 'commit_status' | 'required_check';
-      /** @description files section. */
-      filename?: string;
-      previous_filename?: string | null;
-      status?: string;
-      additions?: number;
-      deletions?: number;
-      context?: string;
-      app_id?: number | null;
-    } & {
-      [key: string]: unknown;
-    };
-    /** @description One page of an immutable merge proposal. The JSON body is capped at 64 KiB; a larger one fails with 409. */
-    HITLMergeDetails: {
-      request_id: string;
-      proposal_id: string;
-      /** @enum {string} */
-      section: 'description' | 'files' | 'checks';
-      summary_digest: string;
-      head: string | null;
-      head_sha: string | null;
-      base: string | null;
-      base_sha: string | null;
-      captured_at: string | null;
-      cursor: number;
-      next_cursor: string | null;
-      truncated: boolean;
-      /** @description description section only. */
-      description?: string;
-      description_digest?: string | null;
-      description_length?: number;
-      description_truncated?: boolean;
-      /** @description files and checks sections only; at most 50 per page. */
-      items?: components['schemas']['MergeDetailItem'][];
     };
     HealthTotals: {
       turns: number;
@@ -8480,79 +8159,6 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['HTTPValidationError'];
-        };
-      };
-    };
-  };
-  getHITLMergeDetails: {
-    parameters: {
-      query: {
-        section: 'description' | 'files' | 'checks';
-        cursor?: number;
-        limit?: number;
-      };
-      header?: never;
-      path: {
-        request_id: string;
-        proposal_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['HITLMergeDetails'];
-        };
-      };
-      401: components['responses']['Unauthorized'];
-      /** @description Forbidden */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['HTTPError'];
-        };
-      };
-      /** @description Not Found */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['HTTPError'];
-        };
-      };
-      /** @description Conflict */
-      409: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['HTTPError'];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['HTTPValidationError'];
-        };
-      };
-      /** @description Service Unavailable */
-      503: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['HTTPError'];
         };
       };
     };

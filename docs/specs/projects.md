@@ -3,9 +3,9 @@
 A project read (`GET /projects`, `GET /projects/{id}`, the detail) carries `supervisor`, the
 project's [standing supervisor](project-supervisor.md), or null until it is first used.
 
-The project detail page includes the current merge policy, a versioned selector and the server's
-read-only protected-path patterns. Policies are **Auto** and **Approval required**. Auto still
-requires server merge checks; protected-path changes always require owner approval.
+The project detail page includes the current merge policy and a versioned selector. Policies are
+**Auto** (the default: agents merge once the exact head SHA is green) and **Approval required**
+(every merge waits on the owner's kagent approval card).
 
 When policy writes are off (the default), the current policy stays visible and the selector and
 save action are disabled with an explicit “Editing disabled” explanation. No deployment setting
