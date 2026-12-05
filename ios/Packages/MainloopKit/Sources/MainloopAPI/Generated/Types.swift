@@ -64,13 +64,6 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `DELETE /devices/{device_id}`.
     /// - Remark: Generated from `#/paths//devices/{device_id}/delete(revokeDevice)`.
     func revokeDevice(_ input: Operations.RevokeDevice.Input) async throws -> Operations.RevokeDevice.Output
-    /// Get Privileged Action
-    ///
-    /// One privileged action with what was asked, the facts the owner approved, the outcome and every step taken.
-    ///
-    /// - Remark: HTTP `GET /privileged-actions/{action_id}`.
-    /// - Remark: Generated from `#/paths//privileged-actions/{action_id}/get(getPrivilegedAction)`.
-    func getPrivilegedAction(_ input: Operations.GetPrivilegedAction.Input) async throws -> Operations.GetPrivilegedAction.Output
     /// Respond To Queue Item
     ///
     /// Respond to a queue item.
@@ -166,21 +159,6 @@ extension APIProtocol {
         headers: Operations.RevokeDevice.Input.Headers = .init()
     ) async throws -> Operations.RevokeDevice.Output {
         try await revokeDevice(Operations.RevokeDevice.Input(
-            path: path,
-            headers: headers
-        ))
-    }
-    /// Get Privileged Action
-    ///
-    /// One privileged action with what was asked, the facts the owner approved, the outcome and every step taken.
-    ///
-    /// - Remark: HTTP `GET /privileged-actions/{action_id}`.
-    /// - Remark: Generated from `#/paths//privileged-actions/{action_id}/get(getPrivilegedAction)`.
-    public func getPrivilegedAction(
-        path: Operations.GetPrivilegedAction.Input.Path,
-        headers: Operations.GetPrivilegedAction.Input.Headers = .init()
-    ) async throws -> Operations.GetPrivilegedAction.Output {
-        try await getPrivilegedAction(Operations.GetPrivilegedAction.Input(
             path: path,
             headers: headers
         ))

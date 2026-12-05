@@ -45,7 +45,6 @@ final class AppModel {
     let origin: URL?
     let account: AccountModel
     let push: PushModel
-    let approvals: ApprovalModel
     let shell: ShellModel?
     let signInConfigured: Bool
 
@@ -54,11 +53,10 @@ final class AppModel {
 
     private let defaults: UserDefaults
 
-    init(origin: URL?, account: AccountModel, push: PushModel, approvals: ApprovalModel, shell: ShellModel?, signInConfigured: Bool, defaults: UserDefaults = .standard) {
+    init(origin: URL?, account: AccountModel, push: PushModel, shell: ShellModel?, signInConfigured: Bool, defaults: UserDefaults = .standard) {
         self.origin = origin
         self.account = account
         self.push = push
-        self.approvals = approvals
         self.shell = shell
         self.signInConfigured = signInConfigured
         self.defaults = defaults
@@ -90,19 +88,17 @@ final class AppModel {
             let push = PushModel(account: deviceAccount, origin: nil, client: nil, environment: nil)
             return AppModel(
                 origin: nil, account: AccountModel(account: deviceAccount, origin: nil, signIn: nil), push: push,
-                approvals: ApprovalModel(service: nil, approver: nil), shell: nil, signInConfigured: false, defaults: defaults
+                shell: nil, signInConfigured: false, defaults: defaults
             )
         }
         // A paired phone signs every request it makes itself (docs/specs/devices.md).
         let client = MainloopAPI.client(origin: url, middlewares: [AccountSigningMiddleware(account: deviceAccount, origin: url)])
         let push = PushModel(account: deviceAccount, origin: url, client: client, environment: apnsEnvironment)
-        let approvals = ApprovalModel(service: LiveApprovalService(client: client), approver: DeviceApprover(account: deviceAccount, origin: url))
         return AppModel(
             origin: url,
             account: AccountModel(account: deviceAccount, origin: url, signIn: signIn),
             push: push,
-            approvals: approvals,
-            shell: ShellModel(origin: url, client: client, account: deviceAccount, approvals: approvals),
+            shell: ShellModel(origin: url, client: client, account: deviceAccount),
             signInConfigured: signIn != nil,
             defaults: defaults
         )
@@ -140,7 +136,7 @@ final class AppModel {
         phase = .ready
     }
 
-    /// Ends the web sessions, revokes this device, deletes both keys and the web view's data.
+    /// Ends the web sessions, revokes this device, deletes its key and the web view's data.
     func signOut() async {
         if let shell { await shell.signOut() }
         await account.signOut()
@@ -207,7 +203,7 @@ struct AppRoot: View {
         ZStack {
             Theme.background.ignoresSafeArea()
             if app.phase == .ready, let shell = app.shell {
-                ShellScreen(shell: shell, approvals: app.approvals)
+                ShellScreen(shell: shell)
             } else {
                 FirstRunView()
             }

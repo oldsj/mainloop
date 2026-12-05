@@ -13,7 +13,6 @@ import (
 	"github.com/oldsj/mainloop/server/internal/dotfiles"
 	"github.com/oldsj/mainloop/server/internal/onboarding"
 	"github.com/oldsj/mainloop/server/internal/ownermemory"
-	"github.com/oldsj/mainloop/server/internal/privileged"
 	"github.com/oldsj/mainloop/server/internal/projectcontext"
 	"github.com/oldsj/mainloop/server/internal/screenshot"
 	"github.com/oldsj/mainloop/server/internal/sessionfiles"
@@ -207,10 +206,6 @@ func TestStateConstantsMatchChecks(t *testing.T) {
 		{"project_memory_entries", "state", strs(
 			projectcontext.StateProposed, projectcontext.StateActive, projectcontext.StateRejected,
 			projectcontext.StateWithdrawn, projectcontext.StateForgotten, projectcontext.StateReplaced)},
-		{"privileged_actions", "state", privileged.States},
-		{"privileged_actions", "type", privileged.Types()},
-		{"privileged_actions", "delivery_state", privileged.DeliveryStates},
-		{"privileged_actions", "approval_channel", privileged.Channels},
 		{"project_proposals", "state", strs(
 			onboarding.StateProposed, onboarding.StateApproved, onboarding.StateRejected,
 			onboarding.StateApplied, onboarding.StateFailed)},

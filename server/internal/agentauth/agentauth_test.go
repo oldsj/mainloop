@@ -194,8 +194,8 @@ func TestPolicyTable(t *testing.T) {
 		got  string
 		want string
 	}{
-		{"main", join(off, main, ord), want("whoami", "topics", "topic_open", "note", "decide", "pending_add", "pending_done", "open_pull_request", "get_issue", "get_pull_request", "create_issue", "comment_issue", "comment_pull_request", "list_dependabot_alerts", "check_status", "watch_checks", "get_verification", "project_context", "remember", "forget", "owner_memory", "project_propose", "request_privileged_action", "get_privileged_action", "cancel_privileged_action", "task_get", "task_list", "task_history", "task_transcript", "transcript_search", "delegate", "list_models", "task_cancel", "task_retry", "task_reassign", "task_hold", "steer", "follow_up", "supervisor_send", "project_settings", "loop_arm", "loop_list", "loop_stop", "schedule_list", "schedule_create", "schedule_update", "schedule_delete", "share_file")},
-		{"supervisor coordination", join(off, sup, ord), want("whoami", "get_issue", "get_pull_request", "create_issue", "comment_issue", "comment_pull_request", "project_context", "remember", "forget", "owner_memory", "project_propose", "request_privileged_action", "get_privileged_action", "cancel_privileged_action", "task_get", "task_list", "task_history", "task_transcript", "transcript_search", "delegate", "list_models", "task_cancel", "task_retry", "task_reassign", "steer", "follow_up", "report", "loop_arm", "loop_list", "loop_stop", "share_file")},
+		{"main", join(off, main, ord), want("whoami", "topics", "topic_open", "note", "decide", "pending_add", "pending_done", "open_pull_request", "get_issue", "get_pull_request", "create_issue", "comment_issue", "comment_pull_request", "list_dependabot_alerts", "check_status", "watch_checks", "get_verification", "project_context", "remember", "forget", "owner_memory", "project_propose", "task_get", "task_list", "task_history", "task_transcript", "transcript_search", "delegate", "list_models", "task_cancel", "task_retry", "task_reassign", "task_hold", "steer", "follow_up", "supervisor_send", "project_settings", "loop_arm", "loop_list", "loop_stop", "schedule_list", "schedule_create", "schedule_update", "schedule_delete", "share_file")},
+		{"supervisor coordination", join(off, sup, ord), want("whoami", "get_issue", "get_pull_request", "create_issue", "comment_issue", "comment_pull_request", "project_context", "remember", "forget", "owner_memory", "project_propose", "task_get", "task_list", "task_history", "task_transcript", "transcript_search", "delegate", "list_models", "task_cancel", "task_retry", "task_reassign", "steer", "follow_up", "report", "loop_arm", "loop_list", "loop_stop", "share_file")},
 		{"supervisor workspace", join(off, supWS, ord), want("whoami", "open_pull_request", "get_issue", "get_pull_request", "comment_pull_request", "list_dependabot_alerts", "check_status", "watch_checks", "get_verification", "project_context", "remember", "forget", "owner_memory", "task_get", "task_list", "task_history", "task_transcript", "transcript_search", "delegate", "list_models", "task_cancel", "task_retry", "task_reassign", "steer", "follow_up", "report", "loop_arm", "loop_list", "loop_stop", "share_file")},
 		{"child", join(off, child, ord), want("whoami", "get_issue", "get_pull_request", "create_issue", "comment_issue", "comment_pull_request", "project_context", "remember", "forget", "owner_memory", "task_get", "task_list", "task_history", "task_transcript", "transcript_search", "report", "share_file")},
 		{"workspace agent", join(off, ws, ord), want("whoami", "open_pull_request", "get_issue", "get_pull_request", "comment_pull_request", "list_dependabot_alerts", "check_status", "watch_checks", "get_verification", "project_context", "remember", "forget", "owner_memory", "share_file")},
@@ -537,39 +537,5 @@ func TestRevokeStraysTakesOrphansButNotFreshWork(t *testing.T) {
 	}
 	if got, _ := q.GetCredential(ctx, live.CredentialID); got.State != dbstate.CredentialPublished {
 		t.Errorf("a credential with a binding is %s", got.State)
-	}
-}
-
-// The actor carries the Agent its binding runs on, and the policy says whether that Agent is
-// declared to run auto permission mode, locked: only a listed Agent is, a name in another
-// namespace is not, and an unknown Agent is not.
-func TestLockedAuto(t *testing.T) {
-	d := testdb.New(t)
-	env := authtest.NewEnv(d.Pool)
-	auth := &agentauth.Authenticator{Q: dbq.New(d.Pool)}
-	p := agentauth.Policy{LockedAutoAgents: []string{"kagent/claude-main-dev", "kagent/claude-supervisor-dev"}}
-	for name, tc := range map[string]struct {
-		ns, agent string
-		want      bool
-	}{
-		"listed":            {"kagent", "claude-main-dev", true},
-		"listed too":        {"kagent", "claude-supervisor-dev", true},
-		"bypass agent":      {"kagent", "claude-workspace-dev", false},
-		"another namespace": {"other", "claude-main-dev", false},
-		"unknown":           {"", "", false},
-	} {
-		t.Run(name, func(t *testing.T) {
-			s := env.Seed(t, authtest.Agent{Role: dbstate.RoleAgent, Grant: dbstate.GrantWorkspace, AgentNamespace: tc.ns, AgentName: tc.agent})
-			got, err := auth.Authenticate(context.Background(), s.Token)
-			if err != nil || got.AgentName != tc.agent || got.AgentNamespace != tc.ns {
-				t.Fatalf("actor = %+v, %v", got, err)
-			}
-			if p.LockedAuto(got) != tc.want {
-				t.Errorf("LockedAuto = %v, want %v", !tc.want, tc.want)
-			}
-		})
-	}
-	if (agentauth.Policy{}).LockedAuto(agentauth.Actor{AgentNamespace: "kagent", AgentName: "claude-main-dev"}) {
-		t.Error("an empty declaration admits an Agent")
 	}
 }

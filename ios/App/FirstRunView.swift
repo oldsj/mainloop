@@ -60,11 +60,11 @@ private struct Welcome: View {
     @Environment(\.webAuthenticationSession) private var session
 
     var body: some View {
-        StepHeader(title: "mainloop", lead: "Your agents' work, what needs you, and approvals, on this iPhone.")
+        StepHeader(title: "mainloop", lead: "Your agents' work and what needs you, on this iPhone.")
         if let notice = app.notice { Notice(text: notice) }
         if app.signInConfigured {
             Panel(title: "pair this iPhone") {
-                Text("Sign in with Pocket ID. This iPhone makes two keys in its Secure Enclave: one signs its requests, the other signs approvals and asks for Touch ID each time. Neither leaves the phone.")
+                Text("Sign in with Pocket ID. This iPhone makes a key in its Secure Enclave that signs its requests. It never leaves the phone.")
                     .font(Theme.mono(.callout)).foregroundStyle(Theme.foreground)
             }
             if let error = account.lastError { Notice(text: error, tint: Theme.error) }
@@ -88,7 +88,7 @@ private struct Welcome: View {
         if app.canOpenWithoutPairing {
             Button("Open without pairing (debug)") { app.openWithoutPairing() }
                 .buttonStyle(TerminalButtonStyle())
-            Text("Debug builds only. The web app works as it does in a browser; nothing can be approved from this iPhone.")
+            Text("Debug builds only. The web app works as it does in a browser.")
                 .font(Theme.mono(.caption)).foregroundStyle(Theme.muted)
         }
     }
@@ -102,7 +102,6 @@ private struct Paired: View {
         StepHeader(title: "This iPhone is paired", lead: "Mainloop knows this iPhone by its key. You can revoke it from This iPhone here, or from the web app's devices.")
         Panel(title: "set up", tint: Theme.green) {
             FactRow(label: "request key", value: account.requestKey ?? "Missing")
-            FactRow(label: "approvals", value: account.approvals ?? "Not set up: sign out and in again")
             FactRow(label: "server", value: app.origin?.host() ?? "")
         }
         Button("Continue") { app.continueFromPairing() }
@@ -115,9 +114,9 @@ private struct Notifications: View {
     @State private var asking = false
 
     var body: some View {
-        StepHeader(title: "Notifications", lead: "Mainloop tells this iPhone when something needs you: a question, a review, an approval. A tap opens it.")
+        StepHeader(title: "Notifications", lead: "Mainloop tells this iPhone when something needs you: a question or a review. A tap opens it.")
         Panel(title: "what they carry") {
-            Text("A title and a line, never a secret. Approving still happens in the app, after Touch ID.")
+            Text("A title and a line, never a secret.")
                 .font(Theme.mono(.callout)).foregroundStyle(Theme.foreground)
         }
         Button {
@@ -141,13 +140,12 @@ private struct Quickstart: View {
     @Environment(AppModel.self) private var app
 
     private let cards: [(String, String)] = [
-        ("inbox", "What needs you: agents' questions, reviews and approvals. Answer from the card."),
-        ("approve", "A privileged action's Approve opens this app's own sheet: it shows the action as this iPhone read it, then asks for Touch ID."),
+        ("inbox", "What needs you: agents' questions and reviews. Answer from the card."),
         ("this iphone", "Settings → This iPhone shows this device, its keys and notifications, and signs it out."),
     ]
 
     var body: some View {
-        StepHeader(title: "Quickstart", lead: "The app is Mainloop's web app, with three things only this iPhone does.")
+        StepHeader(title: "Quickstart", lead: "The app is Mainloop's web app, with two things only this iPhone does.")
         ForEach(Array(cards.enumerated()), id: \.offset) { index, card in
             Panel(title: "\(index + 1) \(card.0)") {
                 Text(card.1).font(Theme.mono(.callout)).foregroundStyle(Theme.foreground)
