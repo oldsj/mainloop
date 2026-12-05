@@ -42,7 +42,7 @@ type Scope string
 const (
 	// ScopeOwner may call every operation.
 	ScopeOwner Scope = "owner"
-	// ScopeRead may call GET and HEAD operations, except the interactive live session.
+	// ScopeRead may call GET and HEAD operations.
 	ScopeRead Scope = "read"
 	// ScopeCanary may call the session operations the canary uses (docs/specs/canary.md).
 	ScopeCanary Scope = "canary"
@@ -55,9 +55,6 @@ var canaryOperations = map[string]bool{
 	"getsessionconversation": true, "getsessionnative": true, "restartsession": true,
 	"stopturn": true, "cancelsession": true, "archivesession": true,
 }
-
-// liveOperation is the interactive live session, which read scope may not open.
-const liveOperation = "getsessionlive"
 
 // ClientHeader must accompany every owner write. A page on another origin cannot add it without a
 // CORS preflight, which only the frontend origin passes.
@@ -404,7 +401,7 @@ func (a *Authenticator) authorize(r *http.Request, op *openapi3.Operation, p Pri
 	switch p.Scope {
 	case ScopeOwner:
 	case ScopeRead:
-		if !safe(r.Method) || opID == liveOperation {
+		if !safe(r.Method) {
 			return forbidden("read scope")
 		}
 	case ScopeCanary:
