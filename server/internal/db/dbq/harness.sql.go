@@ -29,6 +29,17 @@ func (q *Queries) GetProjectHarness(ctx context.Context, projectID string) (stri
 	return harness, err
 }
 
+const getProjectOwner = `-- name: GetProjectOwner :one
+SELECT user_id FROM projects WHERE id = $1
+`
+
+func (q *Queries) GetProjectOwner(ctx context.Context, id string) (string, error) {
+	row := q.db.QueryRow(ctx, getProjectOwner, id)
+	var user_id string
+	err := row.Scan(&user_id)
+	return user_id, err
+}
+
 const setProjectHarness = `-- name: SetProjectHarness :exec
 INSERT INTO project_harnesses (project_id, harness) VALUES ($1, $2)
 ON CONFLICT (project_id) DO UPDATE SET harness = excluded.harness

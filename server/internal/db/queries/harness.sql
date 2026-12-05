@@ -7,3 +7,6 @@ ON CONFLICT (project_id) DO UPDATE SET harness = excluded.harness;
 
 -- name: ClearProjectHarness :exec
 DELETE FROM project_harnesses WHERE project_id = $1;
+
+-- name: GetProjectOwner :one
+SELECT user_id FROM projects WHERE id = $1;
