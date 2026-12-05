@@ -125,13 +125,13 @@ through GitOps. For each project Harness:
    overflow Agent if the project uses overflow slots).
 3. An entry in `WORKSPACE_HARNESSES` that names those Agents.
 
-## Known gap: pushes need the GitHub App token phase
+## Pushes
 
-The superseded [push gate](push-gate.md) grants push authority only to a Session it can attest, and
-it attests only a composed Session (one created with `development_environment`). Mainloop no longer
-composes any, so it grants no new push authority. Agents push again once the
-[re-scope](../../ROADMAP.md#decisions) moves agent Git to the GitHub App installation token, which
-must land before or with this change.
+The superseded [push gate](push-gate.md) no longer compares a Session's development environment
+with a pinned one: this change removes the pin, and the upstream `CreateSession` change (phase 6b)
+removes the rest of the comparison. A Harness Session is attested on its Agent, workspace and
+runtime as before, so it keeps push authority. The push gate itself goes when the
+[re-scope](../../ROADMAP.md#decisions) moves agent Git to the GitHub App installation token.
 
 ## Not in scope
 
