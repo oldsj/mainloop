@@ -8,7 +8,6 @@ import (
 	"github.com/oldsj/mainloop/server/internal/config"
 	"github.com/oldsj/mainloop/server/internal/devloop"
 	"github.com/oldsj/mainloop/server/internal/github"
-	"github.com/oldsj/mainloop/server/internal/pushgate"
 )
 
 // newDevloopOperations builds the full [devloop.OperationsService], with a real Kubernetes
@@ -38,7 +37,7 @@ func newDevloopOperations(cfg *config.Config, pool *pgxpool.Pool) (*devloop.Oper
 		VClusters: &devloop.VClusterPods{Secrets: secrets},
 	}
 	if cfg.GitHub.AppID != "" {
-		seed, err := pushgate.NewGitHubUpstream(github.Options{AppID: cfg.GitHub.AppID, PrivateKey: cfg.GitHub.AppPrivateKey.Reveal()})
+		seed, err := github.NewApp(github.Options{AppID: cfg.GitHub.AppID, PrivateKey: cfg.GitHub.AppPrivateKey.Reveal()})
 		if err != nil {
 			return nil, fmt.Errorf("devloop: %w", err)
 		}

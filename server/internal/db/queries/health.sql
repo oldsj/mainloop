@@ -323,21 +323,6 @@ WHERE s.user_id = $1
 ORDER BY d.id
 LIMIT 101;
 
--- Publications are keyed by repository; the project's full name is the join.
--- name: ListSmokePushes :many
-SELECT g.request_id, g.state, g.branch
-FROM git_publications AS g
-JOIN projects AS p ON lower(p.full_name) = g.repository
-WHERE p.id = $1 AND p.user_id = $2 AND g.branch = $3
-ORDER BY g.updated_at DESC, g.request_id
-LIMIT 101;
-
--- name: SmokePushConfirmed :one
-SELECT EXISTS (
-    SELECT 1 FROM git_publications AS g
-    JOIN projects AS p ON lower(p.full_name) = g.repository
-    WHERE p.id = $1 AND p.user_id = $2 AND g.branch = $3 AND g.state = 'confirmed');
-
 -- A delivery whose receipt is written leaves the discovery walk.
 -- name: MarkDeliveryHealthTracked :exec
 UPDATE deliveries SET health_tracked = true WHERE id = $1 AND NOT health_tracked;

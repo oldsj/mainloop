@@ -127,7 +127,6 @@ func (r *liveRun) report(c Check) { r.emit(c) }
 // runState is what the poll loop has read on its last pass.
 type runState struct {
 	view  *api.TaskView
-	facts api.SmokeObservations
 	pr    pull
 }
 
@@ -181,12 +180,6 @@ func (r *liveRun) steps() []step {
 			name:   "delegation",
 			done:   func(s *runState) bool { return s.view != nil },
 			detail: func(s *runState) string { return "child task " + s.view.Task.Id },
-		},
-		{
-			name:   "push",
-			skip:   r.gitBlock,
-			done:   func(s *runState) bool { return s.facts.PushConfirmed },
-			detail: func(s *runState) string { return fmt.Sprintf("push confirmed, %d record(s)", len(s.facts.Pushes)) },
 		},
 		{
 			name:   "pull-request",
@@ -280,8 +273,7 @@ func (r *liveRun) skipRest(steps []step, from int, fallback string) {
 	}
 }
 
-// refresh reads the three facts a step can depend on: the child task, the ledger's record for this
-// branch, and the pull request on GitHub once the task names one.
+// refresh reads the facts a step can depend on: the child task and the pull request on GitHub once the task names one.
 func (r *liveRun) refresh(ctx context.Context, st *runState) error {
 	var views []api.TaskView
 	if err := r.c.getJSON(ctx, r.opts.API+"/tasks?project_id="+url.QueryEscape(r.opts.ProjectID), &views); err != nil {
@@ -295,11 +287,6 @@ func (r *liveRun) refresh(ctx context.Context, st *runState) error {
 	if len(matches) == 1 {
 		st.view = &matches[0]
 	}
-	var facts api.SmokeObservations
-	if err := r.c.getJSON(ctx, r.observationsURL(r.branch), &facts); err != nil {
-		return err
-	}
-	st.facts = facts
 	if n := st.prNumber(); n != 0 {
 		var p pull
 		if err := r.readGitHub(ctx, fmt.Sprintf("pulls/%d", n), &p); err != nil {
@@ -334,13 +321,6 @@ func (r *liveRun) reconcile(ctx context.Context) {
 			}
 		}
 		r.report(okCheck(r.name("reconcile.tasks"), jsonDetail(rows)))
-	}
-
-	var facts api.SmokeObservations
-	if err := r.c.getJSON(ctx, r.observationsURL(r.branch), &facts); err != nil {
-		r.report(failCheck(r.name("reconcile.pushes"), err))
-	} else {
-		r.report(okCheck(r.name("reconcile.pushes"), jsonDetail(facts)))
 	}
 
 	var pulls []pull
@@ -430,7 +410,7 @@ func (r *liveRun) preflight(ctx context.Context) (string, error) {
 		return "", errors.New("project repository differs from --repo")
 	}
 	var facts api.SmokeObservations
-	if err := r.c.getJSON(ctx, r.observationsURL(""), &facts); err != nil {
+	if err := r.c.getJSON(ctx, r.observationsURL(), &facts); err != nil {
 		return "", err
 	}
 	switch {
@@ -444,8 +424,8 @@ func (r *liveRun) preflight(ctx context.Context) (string, error) {
 	return "project matches, no deliveries in flight, capacity free", nil
 }
 
-// completed binds the merge to this repository, this branch and this head: the task, the ledger and
-// GitHub must all agree, and the merger must be the App login the operator named.
+// completed binds the merge to this repository, this branch and this head: the task and GitHub
+// must agree, and the merger must be the App login the operator named.
 func (r *liveRun) completed(s *runState) bool {
 	if s.view == nil {
 		return false
@@ -456,7 +436,6 @@ func (r *liveRun) completed(s *runState) bool {
 		deref(p.MergeState) == "merged" &&
 		s.pr.Merged &&
 		s.pr.MergedBy != nil && s.pr.MergedBy.Login == r.opts.AppLogin &&
-		s.facts.PushConfirmed &&
 		strings.EqualFold(s.pr.Base.repoName(), r.opts.Repo) &&
 		strings.EqualFold(head.repoName(), r.opts.Repo) &&
 		head.Ref == r.branch &&
@@ -474,12 +453,8 @@ func (r *liveRun) matching(views []api.TaskView) []api.TaskView {
 	return out
 }
 
-func (r *liveRun) observationsURL(branch string) string {
-	u := r.opts.API + "/projects/" + url.PathEscape(r.opts.ProjectID) + "/smoke-observations"
-	if branch != "" {
-		u += "?branch=" + url.QueryEscape(branch)
-	}
-	return u
+func (r *liveRun) observationsURL() string {
+	return r.opts.API + "/projects/" + url.PathEscape(r.opts.ProjectID) + "/smoke-observations"
 }
 
 func (r *liveRun) prompt() string {

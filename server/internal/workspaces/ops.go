@@ -16,7 +16,6 @@ import (
 	"github.com/oldsj/mainloop/server/internal/db/dbstate"
 	"github.com/oldsj/mainloop/server/internal/dotfiles"
 	"github.com/oldsj/mainloop/server/internal/events"
-	"github.com/oldsj/mainloop/server/internal/gittransport"
 	"github.com/oldsj/mainloop/server/internal/kagent"
 	"github.com/oldsj/mainloop/server/internal/reconcile"
 	kagentapi "github.com/oldsj/mainloop/server/third_party/kagentproto/kagent/api/v1"
@@ -45,9 +44,7 @@ func (s *Service) Loop() reconcile.Loop {
 // Register adds the lifecycle loop and the periodic sweeps to the runner.
 func (s *Service) Register(r *reconcile.Runner) {
 	r.Add(s.Loop())
-	r.Add(s.pushEnrollmentLoop())
 	r.Add(s.preparationLoop())
-	r.AddSweep(reconcile.Sweep{Name: "workspace-push-release", Every: time.Minute, Run: s.releaseEndedPush})
 	for _, sw := range s.sweeps() {
 		r.AddSweep(sw)
 	}
@@ -175,11 +172,6 @@ func (s *Service) finalize(ctx context.Context, c reconcile.Claim, op dbq.Worksp
 		if err != nil || n == 0 {
 			return false, err
 		}
-		if kind == dbstate.OpCreate && (res.state == dbstate.OpRejected || res.state == dbstate.OpGaveUp || res.state == dbstate.OpCancelled) {
-			if err := revokePush(ctx, q, w.ID); err != nil {
-				return false, err
-			}
-		}
 		if res.bind != "" {
 			if n, err := q.BindWorkspaceSession(ctx, dbq.BindWorkspaceSessionParams{SessionID: w.ID, KagentSessionID: &res.bind}); err != nil {
 				return false, err
@@ -193,9 +185,6 @@ func (s *Service) finalize(ctx context.Context, c reconcile.Claim, op dbq.Worksp
 			}
 		}
 		if res.purge {
-			if err := revokePush(ctx, q, w.ID); err != nil {
-				return false, err
-			}
 			// The session row goes first: an Issue that planned a credential holds it FOR SHARE, so the
 			// delete waits for that plan to commit and the revoke after it sees the row.
 			if _, err := q.DeleteSession(ctx, w.ID); err != nil {
@@ -236,8 +225,7 @@ func (s *Service) settle(ctx context.Context, w wsRow, sess *kagentapi.Session, 
 		} else if !errors.Is(err, pgx.ErrNoRows) {
 			return nil, err
 		}
-		mode, reason := publicationOf(ctx, q, s.GitPush.enabled(), w)
-		lc := project(w, sess, create, time.Time{}, mode, reason)
+		lc := project(w, sess, create, time.Time{})
 		return []events.Draft{{UserID: w.UserID, Type: events.TypeWorkspaceUpdated, Payload: api.EventWorkspaceUpdated{Workspace: lc}}}, nil
 	})
 }
@@ -283,8 +271,6 @@ func classify(err error) (permanent bool, reason string) {
 	switch {
 	case errors.As(err, &up):
 		return true, up.detail
-	case errors.Is(err, gittransport.ErrWorkspaceEnded):
-		return true, "the workspace has ended"
 	case errors.Is(err, agentauth.ErrBindingEnded), errors.Is(err, agentauth.ErrInvalidGrant):
 		return true, "the workspace's agent credential cannot be issued"
 	case errors.Is(err, agentauth.ErrCleanupPending), errors.Is(err, agentauth.ErrRevoked):
@@ -394,20 +380,6 @@ func (s *Service) doCreate(ctx context.Context, w wsRow) result {
 	if len(creds) > 0 {
 		mcpOrigin = s.Config.MCPOrigin()
 	}
-	ref, err := s.gitReadForCreate(ctx, w)
-	if err != nil {
-		return result{err: err}
-	}
-	if ref != nil {
-		req.Credentials = append(req.Credentials, ref)
-	}
-	ref, err = s.gitPushForCreate(ctx, w)
-	if err != nil {
-		return result{err: err}
-	}
-	if ref != nil {
-		req.Credentials = append(req.Credentials, ref)
-	}
 	// The dotfiles are pinned to the workspace's request before it is sent, so a retry sends the
 	// same ones.
 	if s.Dotfiles != nil {
@@ -480,20 +452,6 @@ func (s *Service) doDelete(ctx context.Context, w wsRow) result {
 		req.Credentials = s.Credentials.ReplayCredentials(w.ID, s.Config.MCPOrigin(), b.Role, b.MCPGrantKind)
 		if req.Dotfiles, err = dotfiles.Sent(ctx, q, w.RequestID); err != nil {
 			return result{err: &transient{err}}
-		}
-		ref, err := gitReadForReplay(w)
-		if err != nil {
-			return result{err: &transient{err}}
-		}
-		if ref != nil {
-			req.Credentials = append(req.Credentials, ref)
-		}
-		ref, err = frozenReference(w.GitPushCredential)
-		if err != nil {
-			return result{err: &transient{err}}
-		}
-		if ref != nil {
-			req.Credentials = append(req.Credentials, ref)
 		}
 		sess, err := s.Kagent.CreateSession(ctx, req)
 		if replayFoundNoSession(err) {

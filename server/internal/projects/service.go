@@ -44,12 +44,6 @@ type Remote interface {
 	RecentCommits(ctx context.Context, repo github.Repo, branch string, limit int) ([]github.Commit, error)
 }
 
-// PolicyAdvancer records a changed default branch in the project's push policy. The push gate
-// implements it; nil means no push gate runs here and there is no policy to advance.
-type PolicyAdvancer interface {
-	AdvanceDefaultBranch(ctx context.Context, projectID, branch string) error
-}
-
 // Sweep tuning: how often the sweep looks, how old metadata may get before it is read again, how
 // long a failing project is left alone, and how many projects one run reads.
 const (
@@ -85,8 +79,6 @@ type Service struct {
 	// MetadataTimeout bounds the best-effort GitHub fetch during import; zero means
 	// [defaultMetadataTimeout].
 	MetadataTimeout time.Duration
-	// Policy advances the push policy when GitHub's default branch changes. Nil skips that step.
-	Policy PolicyAdvancer
 	// Now is the clock for staleness and retry decisions; nil means time.Now.
 	Now func() time.Time
 	Log *slog.Logger
@@ -173,18 +165,6 @@ func (s *Service) refresh(ctx context.Context, p dbq.Project) (dbq.Project, erro
 		return p, errors.New("GitHub returned no repository URL")
 	}
 	q := dbq.New(s.Pool)
-	if s.Policy != nil {
-		now, err := q.GetOwnedProject(ctx, dbq.GetOwnedProjectParams{ID: p.ID, UserID: s.OwnerID})
-		if err != nil {
-			return p, &writeError{fmt.Errorf("re-read project: %w", err)}
-		}
-		if !sameInstant(now.MetadataUpdatedAt, p.MetadataUpdatedAt) {
-			return now, errMetadataMoved
-		}
-		if err := s.Policy.AdvanceDefaultBranch(ctx, p.ID, md.DefaultBranch); err != nil {
-			return p, fmt.Errorf("advance push policy: %w", err)
-		}
-	}
 	refreshed, err := q.RefreshProjectMetadata(ctx, dbq.RefreshProjectMetadataParams{
 		ID: p.ID, UserID: s.OwnerID, Owner: md.Repo.Owner, Name: md.Repo.Name, FullName: md.Repo.FullName(),
 		HTMLURL: md.HTMLURL, Description: md.Description, DefaultBranch: md.DefaultBranch,
@@ -457,11 +437,11 @@ func (s *Service) SetMergePolicy(ctx context.Context, id string, policy dbstate.
 // NewService builds the service. remote is nil when no GitHub App is configured. policy advances the
 // push policy when GitHub's default branch changes. needsOwner reports whether a session is waiting
 // on the owner (the attention projection owns that answer). Nil for a test that needs none.
-func NewService(cfg *config.Config, pool *pgxpool.Pool, remote Remote, policy PolicyAdvancer,
+func NewService(cfg *config.Config, pool *pgxpool.Pool, remote Remote,
 	needsOwner func(ctx context.Context, sessionID string) bool, log *slog.Logger) *Service {
 	return &Service{
 		Pool: pool, Remote: remote, OwnerID: cfg.Identity.OwnerID,
-		PolicyWrites: bool(cfg.OwnerPolicyWritesEnabled), Policy: policy, NeedsOwner: needsOwner, Log: log,
+		PolicyWrites: bool(cfg.OwnerPolicyWritesEnabled), NeedsOwner: needsOwner, Log: log,
 	}
 }
 

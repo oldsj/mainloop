@@ -1153,48 +1153,6 @@ func (q *Queries) ListSmokeDeliveries(ctx context.Context, arg ListSmokeDeliveri
 	return items, nil
 }
 
-const listSmokePushes = `-- name: ListSmokePushes :many
-SELECT g.request_id, g.state, g.branch
-FROM git_publications AS g
-JOIN projects AS p ON lower(p.full_name) = g.repository
-WHERE p.id = $1 AND p.user_id = $2 AND g.branch = $3
-ORDER BY g.updated_at DESC, g.request_id
-LIMIT 101
-`
-
-type ListSmokePushesParams struct {
-	ID     string
-	UserID string
-	Branch string
-}
-
-type ListSmokePushesRow struct {
-	RequestID string
-	State     dbstate.GitPublicationState
-	Branch    string
-}
-
-// Publications are keyed by repository; the project's full name is the join.
-func (q *Queries) ListSmokePushes(ctx context.Context, arg ListSmokePushesParams) ([]ListSmokePushesRow, error) {
-	rows, err := q.db.Query(ctx, listSmokePushes, arg.ID, arg.UserID, arg.Branch)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []ListSmokePushesRow{}
-	for rows.Next() {
-		var i ListSmokePushesRow
-		if err := rows.Scan(&i.RequestID, &i.State, &i.Branch); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const listStalledTurns = `-- name: ListStalledTurns :many
 SELECT d.id AS message_id, d.session_id, d.task_id, d.stalled_at::timestamptz AS stalled_at,
        coalesce(d.activity_at, d.updated_at)::timestamptz AS last_activity_at,
@@ -1311,26 +1269,6 @@ UPDATE deliveries SET health_tracked = true WHERE id = $1 AND NOT health_tracked
 func (q *Queries) MarkDeliveryHealthTracked(ctx context.Context, id string) error {
 	_, err := q.db.Exec(ctx, markDeliveryHealthTracked, id)
 	return err
-}
-
-const smokePushConfirmed = `-- name: SmokePushConfirmed :one
-SELECT EXISTS (
-    SELECT 1 FROM git_publications AS g
-    JOIN projects AS p ON lower(p.full_name) = g.repository
-    WHERE p.id = $1 AND p.user_id = $2 AND g.branch = $3 AND g.state = 'confirmed')
-`
-
-type SmokePushConfirmedParams struct {
-	ID     string
-	UserID string
-	Branch string
-}
-
-func (q *Queries) SmokePushConfirmed(ctx context.Context, arg SmokePushConfirmedParams) (bool, error) {
-	row := q.db.QueryRow(ctx, smokePushConfirmed, arg.ID, arg.UserID, arg.Branch)
-	var exists bool
-	err := row.Scan(&exists)
-	return exists, err
 }
 
 const upsertHealthReceipt = `-- name: UpsertHealthReceipt :exec

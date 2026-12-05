@@ -22,7 +22,6 @@ import (
 	"github.com/oldsj/mainloop/server/internal/environments"
 	"github.com/oldsj/mainloop/server/internal/events"
 	"github.com/oldsj/mainloop/server/internal/github"
-	"github.com/oldsj/mainloop/server/internal/gittransport"
 	"github.com/oldsj/mainloop/server/internal/health"
 	"github.com/oldsj/mainloop/server/internal/hitl"
 	"github.com/oldsj/mainloop/server/internal/httpx"
@@ -33,7 +32,6 @@ import (
 	"github.com/oldsj/mainloop/server/internal/progress"
 	"github.com/oldsj/mainloop/server/internal/projects"
 	"github.com/oldsj/mainloop/server/internal/providers"
-	"github.com/oldsj/mainloop/server/internal/pushgate"
 	"github.com/oldsj/mainloop/server/internal/reconcile"
 	"github.com/oldsj/mainloop/server/internal/schedules"
 	"github.com/oldsj/mainloop/server/internal/screenshot"
@@ -46,9 +44,7 @@ import (
 const (
 	exitFailure = 1
 
-	mcpAddr     = ":8002"
-	gitReadAddr = ":8003"
-	gitPushAddr = ":8004"
+	mcpAddr = ":8002"
 )
 
 func main() {
@@ -61,7 +57,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return exitFailure
 	}
 	switch cmd := args[0]; cmd {
-	case "serve-api", "serve-mcp", "serve-git":
+	case "serve-api", "serve-mcp":
 		log := slog.New(slog.NewJSONHandler(stdout, nil))
 		ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
 		defer stop()
@@ -100,7 +96,6 @@ func usage(w io.Writer) {
 commands:
   serve-api       owner API on :8000, Prometheus metrics on :9100 (MAINLOOP_METRICS_ADDR)
   serve-mcp       MCP listener on :8002
-  serve-git       git transport: upload-pack on :8003, validated receive-pack on :8004
   migrate         up | status | reset the database schema
   sweep-orphans   list kagent Sessions Mainloop created and no longer references (--delete removes them;
                   --forget-agent ns/name drops an Agent from the swept set)
@@ -120,8 +115,6 @@ func serve(ctx context.Context, cmd string, log *slog.Logger) error {
 		return serveAPI(ctx, cfg, log)
 	case "serve-mcp":
 		return serveMCP(ctx, cfg, log)
-	case "serve-git":
-		return serveGitWithPush(ctx, cfg, log)
 	}
 	return errors.New("unreachable")
 }
@@ -157,35 +150,20 @@ func serveAPI(ctx context.Context, cfg *config.Config, log *slog.Logger) error {
 	}
 	attn := attention.NewService(cfg, pool, log)
 
-	// The one push gate of this process. A renamed default branch advances the push policy whether or
-	// not the gate is on: the policy is database state that outlives a gate-off period, and advancing
-	// it needs no upstream. With the gate off the upstream is nil and only that policy path works.
-	gateOn := pushGateEnabled(cfg)
-	var upstream pushgate.Upstream
-	if gateOn {
-		upstream, err = pushgate.NewGitHubUpstream(github.Options{AppID: cfg.GitHub.AppID, PrivateKey: cfg.GitHub.AppPrivateKey.Reveal()})
-		if err != nil {
-			return err
-		}
-	}
-	gate := pushgate.NewService(pool, kc, upstream, creds)
 
 	var remote projects.Remote // nil when no GitHub App is configured
 	if gh != nil {
 		remote = gh
 	}
-	projectSvc := projects.NewService(cfg, pool, remote, gate, attn.NeedsOwner, log)
-	wsOpts := workspaceOptions(cfg, gate, gitReadFor(cfg, pool, creds, log))
+	projectSvc := projects.NewService(cfg, pool, remote, attn.NeedsOwner, log)
+	var wsOpts []workspaces.Option
 	var sessOpts []sessions.ServiceOption
 	if gh != nil {
 		// A workspace kagent prepares starts from one exact commit, so its base ref is resolved here.
 		wsOpts = append(wsOpts, workspaces.WithRefs(gh))
 		// Agent dotfiles are read server-side through the App and pinned to each Session; agents
 		// get only the exported bundle, never access to the repository.
-		exports, err := newDotfilesExports(cfg, pool, gh, log)
-		if err != nil {
-			return err
-		}
+		exports := newDotfilesExports(pool, gh, log)
 		wsOpts = append(wsOpts, workspaces.WithDotfiles(exports))
 		sessOpts = append(sessOpts, sessions.WithDotfiles(exports))
 	}
@@ -251,18 +229,12 @@ func serveAPI(ctx context.Context, cfg *config.Config, log *slog.Logger) error {
 		Wake: notifier.Subscribe(events.Channel), Poll: cfg.Events.PollInterval.Duration(),
 	}
 	runner := reconcile.NewRunner(pool, log, notifier)
-	if gateOn {
-		gate.Register(runner)
-	}
 	runner.AddSweep(projectSvc.MetadataSweep())
 	runner.AddSweep(newProposalApplier(cfg, pool, projectSvc, ciSvc, gh, log).Sweep())
 	runner.AddSweep(events.PruneSweep(pool, time.Duration(cfg.Events.RetentionHours)*time.Hour))
 	runner.AddSweep(screenshot.RetainSweep(pool))
 	wsSvc.Register(runner)
 	registerCredentials(cfg, creds, runner)
-	if cfg.InCluster() {
-		(&gittransport.Enroller{Pool: pool, Creds: creds, Log: log}).Register(runner)
-	}
 	runner.Add(svc.DeliveryLoop())
 	runner.Add(svc.SteerLoop())
 	runner.AddSweep(svc.EnsureSweep())
@@ -340,42 +312,3 @@ func serveAPI(ctx context.Context, cfg *config.Config, log *slog.Logger) error {
 	return g.Wait()
 }
 
-// serveGitWithPush reuses the read listener and adds the gate on the independent push port.
-// Disabled push listeners still generate safe correlation IDs and closed refusal diagnostics.
-func serveGitWithPush(ctx context.Context, cfg *config.Config, log *slog.Logger) error {
-	g, gctx := errgroup.WithContext(ctx)
-	g.Go(func() error {
-		handler, closeFn, err := gitReadHandler(gctx, cfg, log)
-		if err != nil {
-			return err
-		}
-		defer closeFn()
-		return httpx.Serve(gctx, log, "git-read", gitReadAddr, handler)
-	})
-	g.Go(func() error {
-		srv := &pushgate.Server{Log: log, AllowedHosts: cfg.GitPushHosts(), Dev: cfg.IsDev(),
-			Enabled: pushGateEnabled(cfg),
-			Limits:  pushgate.Limits{BodyBytes: cfg.Git.PushGateMaxBodyBytes, CommandBytes: cfg.Git.PushGateMaxCommandBytes}}
-		if srv.Enabled {
-			pool, err := db.NewPool(gctx, cfg)
-			if err != nil {
-				return err
-			}
-			defer pool.Close()
-			kc, err := kagent.New(kagent.FromSettings(cfg.Kagent))
-			if err != nil {
-				return err
-			}
-			upstream, err := pushgate.NewGitHubUpstream(github.Options{AppID: cfg.GitHub.AppID, PrivateKey: cfg.GitHub.AppPrivateKey.Reveal()})
-			if err != nil {
-				return err
-			}
-			// No credential service: serve-git never enrolls a workspace (the API process owns the
-			// credential Secrets and runs Enroll), so the gate here only serves pushes and Enroll on
-			// it answers pushgate.ErrEnrollUnavailable.
-			srv.Service = pushgate.NewService(pool, kc, upstream, nil)
-		}
-		return httpx.Serve(gctx, log, "git-push", gitPushAddr, srv.Handler())
-	})
-	return g.Wait()
-}

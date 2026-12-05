@@ -85,26 +85,10 @@ func (c *Credentials) SecretName(kind dbstate.CredentialKind, bindingID string) 
 // that has only one).
 func (c *Credentials) SecretNameFor(kind dbstate.CredentialKind, bindingID, identity string) string {
 	name := c.Prefix + "-mcp-" + bindingID
-	switch kind {
-	case dbstate.CredentialGitRead:
-		name = c.Prefix + "-git-read-" + bindingID
-	case dbstate.CredentialGitPush:
-		name = c.Prefix + "-git-push-" + bindingID
-	}
 	if identity != "" {
 		name += "-" + identity
 	}
 	return name
-}
-
-func purpose(kind dbstate.CredentialKind) string {
-	switch kind {
-	case dbstate.CredentialGitRead:
-		return "git-read"
-	case dbstate.CredentialGitPush:
-		return "git-push"
-	}
-	return "mcp"
 }
 
 // Issue publishes the binding's credential of a kind. It is idempotent: a published credential
@@ -145,7 +129,7 @@ func (c *Credentials) IssueFor(ctx context.Context, bindingID string, kind dbsta
 	token := Token(c.Key, row.ID)
 	cctx, cancel := context.WithTimeout(ctx, createTimeout)
 	defer cancel()
-	uid, err := c.Secrets.Create(cctx, row.SecretName, purpose(kind), token)
+	uid, err := c.Secrets.Create(cctx, row.SecretName, "mcp", token)
 	if err != nil {
 		return Issued{}, fmt.Errorf("agentauth: publish %s: %w", row.SecretName, err)
 	}

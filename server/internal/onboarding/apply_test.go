@@ -44,7 +44,7 @@ func newApplyEnv(t *testing.T) *applyEnv {
 	if cfg.Identity.OwnerID != owner {
 		t.Fatalf("owner = %q", cfg.Identity.OwnerID)
 	}
-	projectSvc := projects.NewService(cfg, e.db.Pool, nil, nil, nil, slog.Default())
+	projectSvc := projects.NewService(cfg, e.db.Pool, nil, nil, slog.Default())
 	a := &applyEnv{env: e, registry: reg, image: reg.AddImage("ghcr.io", "oldsj/opencozy-env", fakeregistry.Options{})}
 	a.applier = &onboarding.Applier{
 		Pool: e.db.Pool, OwnerID: owner, Projects: projectSvc, Verification: ci.NewService(e.db.Pool, nil),

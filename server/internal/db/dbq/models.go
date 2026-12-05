@@ -357,65 +357,6 @@ type EventFloor struct {
 	PrunedThrough int64
 }
 
-type GitBranchPolicy struct {
-	ProjectID string
-	Version   int64
-	Policy    json.RawMessage
-	UpdatedAt time.Time
-}
-
-type GitEnrollment struct {
-	WorkspaceID  string
-	Repository   string
-	State        dbstate.GitEnrollmentState
-	CredentialID *string
-	CreatedAt    time.Time
-	UpdatedAt    time.Time
-	RevokedAt    *time.Time
-}
-
-type GitPublication struct {
-	ID                string
-	WorkspaceID       string
-	RequestID         string
-	Repository        string
-	Branch            string
-	Attempt           json.RawMessage
-	State             dbstate.GitPublicationState
-	TransportEvidence json.RawMessage
-	TransportReceipt  json.RawMessage
-	Attempts          int32
-	NextAttemptAt     time.Time
-	LeaseOwner        *string
-	LeaseUntil        *time.Time
-	CreatedAt         time.Time
-	UpdatedAt         time.Time
-	OwnerID           string
-}
-
-type GitPushAdmission struct {
-	Repository string
-	Branch     string
-	ID         string
-	LeaseUntil time.Time
-}
-
-type GitPushGrant struct {
-	WorkspaceID      string
-	Branch           string
-	PolicyVersion    int64
-	CredentialID     *string
-	State            dbstate.GitGrantState
-	CreatedAt        time.Time
-	UpdatedAt        time.Time
-	RevokedAt        *time.Time
-	OwnerID          string
-	WriterGeneration int32
-	AttemptID        *string
-	NativeSessionID  string
-	Runtime          json.RawMessage
-}
-
 type HealthCollection struct {
 	OwnerID       string
 	Gateway       string
@@ -1446,10 +1387,6 @@ type Workspace struct {
 	Ports              json.RawMessage
 	IdleTimeoutMinutes int32
 	Environment        json.RawMessage
-	GitReadDecided     bool
-	GitReadCredential  json.RawMessage
-	GitPushDecided     bool
-	GitPushCredential  json.RawMessage
 	RequestID          string
 	LastActiveAt       *time.Time
 	IdleSuspendedAt    *time.Time
@@ -1489,21 +1426,6 @@ type WorkspacePreparation struct {
 	LeaseUntil     *time.Time
 	CreatedAt      time.Time
 	UpdatedAt      time.Time
-}
-
-type WorkspacePushReservation struct {
-	ID             string
-	IdempotencyKey string
-	WorkspaceID    string
-	AttemptID      string
-	Reference      json.RawMessage
-	State          string
-	ExpiresAt      time.Time
-	Attempts       int32
-	NextAttemptAt  time.Time
-	LeaseOwner     *string
-	LeaseUntil     *time.Time
-	CreatedAt      time.Time
 }
 
 type WorkspaceWriterClaim struct {
