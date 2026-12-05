@@ -26,7 +26,6 @@ import (
 	"github.com/oldsj/mainloop/server/internal/environments"
 	"github.com/oldsj/mainloop/server/internal/events"
 	"github.com/oldsj/mainloop/server/internal/github"
-	"github.com/oldsj/mainloop/server/internal/projects"
 )
 
 // Proposal states. A proposal waits in proposed until the owner answers its card; approved ones
