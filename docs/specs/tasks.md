@@ -124,6 +124,8 @@ lever is still to inspect the task and decide whether to let the agent keep work
 (`task_cancel`); that inspection starts from Problems, not Needs you. A progress report from the task's current attempt recovers `session_lost` and
 `stalled` back to `running` — the sweep can be wrong, and a report is proof it was — but not
 `runtime_limit`, which stays blocked until the owner acts, since it fires regardless of activity.
+A project's standing supervisor is the exception: it is rolled over to a new attempt instead of being
+blocked on the runtime bound (see [project supervisor](project-supervisor.md#rollover)).
 A task already blocked, for this or any other reason, is left alone until the owner or a report
 moves it.
 
@@ -621,7 +623,8 @@ task (`follow_up_unavailable`).
   as an ordinary send on its session and moves back to `running`: someone answered, and a task that
   waited on its completion now waits for the agent's next report instead. `blocked` /
   `runtime_limit` is lifted only by the owner, whose follow-up also starts the runtime bound again
-  (main and supervisors get 409 `runtime_limit_needs_owner`). `blocked` / `owner_decision` is the
+  (main and supervisors get 409 `runtime_limit_needs_owner`, except for a project's standing
+  supervisor, which anyone's follow-up lifts: it is never left blocked on the bound). `blocked` / `owner_decision` is the
   owner's question: the owner's follow-up answers it (the task runs, the decision is cleared),
   while main's or a supervisor's message reaches the agent and leaves the task blocked on the owner
   until the owner answers or the agent reports again.
