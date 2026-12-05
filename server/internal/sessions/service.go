@@ -194,13 +194,6 @@ type Waker interface {
 
 // Options tunes the ledger. Zero values take the defaults.
 type Options struct {
-	// LiveAgents names the Agents that run the Agent SDK runner (see config.Sessions.LiveAgents).
-	LiveAgents []string
-	// SteerAgents names the Agents that take a message into a running turn (see
-	// config.Sessions.SteerAgents).
-	SteerAgents []string
-	// MainAlwaysWarm keeps the main thread's runtime awake (see config.Sessions.MainAlwaysWarm).
-	MainAlwaysWarm bool
 	// UncertainHold keeps an unresolved delivery blocking new sends, and after it a message that
 	// no task shows is failed.
 	UncertainHold time.Duration
@@ -254,9 +247,6 @@ func OptionsFrom(c config.Sessions) Options {
 		StallAfter:        c.StallAfter.Duration(),
 		StallToolAfter:    c.StallToolAfter.Duration(),
 		CapacityWait:      c.CapacityWait.Duration(),
-		LiveAgents:        c.LiveAgents,
-		SteerAgents:       c.SteerAgents,
-		MainAlwaysWarm:    c.MainAlwaysWarm,
 	}
 }
 
@@ -311,9 +301,6 @@ type Service struct {
 	AfterSuspend func(ctx context.Context) error
 	// Providers resolves a session's Agent from its binding, and a new session's provider.
 	Providers *providers.Registry
-	// ActorAtespace is the Substrate atespace Sessions' Actors run in, for naming a sleeping
-	// Session's Actor (see liveactor.Of).
-	ActorAtespace string
 	// Waker, when set, admits a send to a workspace session (it refuses a workspace being deleted)
 	// and records the use.
 	Waker Waker
@@ -930,7 +917,7 @@ func NewService(cfg *config.Config, pool *pgxpool.Pool, k Kagent, reg *providers
 	health HealthSink, waker Waker, prog *progress.Tracker, log *slog.Logger, opts ...ServiceOption) *Service {
 	s := &Service{
 		Pool: pool, Kagent: k, OwnerID: cfg.Identity.OwnerID, Log: log,
-		Providers: reg, Credentials: creds, Health: health, Waker: waker, Progress: prog, ActorAtespace: cfg.Kagent.ActorAtespace,
+		Providers: reg, Credentials: creds, Health: health, Waker: waker, Progress: prog,
 		Agent:          kagent.AgentRef{Namespace: cfg.Kagent.Namespace, Name: cfg.Kagent.MainAgent},
 		MainProvider:   cfg.Main.Provider,
 		MainCodexAgent: kagent.AgentRef{Namespace: cfg.Kagent.Namespace, Name: cfg.Kagent.MainCodexAgent},

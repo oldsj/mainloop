@@ -348,9 +348,7 @@ func (a *SessionsAPI) native(ctx context.Context, q *dbq.Queries, row nativeBind
 		Kind: row.Kind, Model: row.Model, ParentSessionId: row.ParentSessionID,
 		Role: string(row.Role), SessionId: row.SessionID, TurnInFlight: inFlight, Turns: int(row.Turns),
 		ModelOverride: row.ModelOverride, EffortOverride: (*api.EffortLevel)(row.EffortOverride),
-		Live: row.KagentSessionID != nil && *row.KagentSessionID != "" && a.Svc.IsLiveAgent(agentName),
 	}
-	n.AlwaysWarm = row.Role == dbstate.RoleMain && n.Live && a.Svc.MainAlwaysWarm()
 	wf, err := q.GetBindingWebFetch(ctx, row.SessionID)
 	if err != nil {
 		return nil, err

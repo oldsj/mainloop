@@ -1,22 +1,7 @@
 package config
 
-import "strings"
-
 // Sessions tunes the native sessions' delivery ledger.
 type Sessions struct {
-	// LiveAgents names the kagent Agents (by name) whose Harness runs the Agent SDK runner
-	// (KAGENT_CLAUDE_DRIVER=sdk). Their sessions get GET /sessions/{id}/live.
-	LiveAgents []string `env:"MAINLOOP_LIVE_AGENTS" envSeparator:","`
-	// SteerAgents names the kagent Agents (by name) whose harness takes a message into a running
-	// turn (A2A SendMessage to the running task with the kagent.steer flag). An owner's message
-	// sent with steer to one of their sessions joins the running turn instead of queueing behind it.
-	// Any other Agent's steer is an ordinary message.
-	SteerAgents []string `env:"MAINLOOP_STEER_AGENTS" envSeparator:","`
-	// MainAlwaysWarm keeps the main thread's runtime awake: the server holds one attached client on
-	// the main session's SDK runner, which counts as activity, so kagent never suspends the actor,
-	// and the live view never detaches. Only the main thread; every other session still sleeps when
-	// idle. It needs the main Agent to be in MAINLOOP_LIVE_AGENTS (the Claude main).
-	MainAlwaysWarm bool `env:"MAINLOOP_MAIN_ALWAYS_WARM" envDefault:"false"`
 	// UncertainHold is how long a delivery whose send may have reached kagent keeps blocking new
 	// sends while it is looked up. After it, a message that no kagent task shows is marked failed.
 	UncertainHold Seconds `env:"SESSION_UNCERTAIN_HOLD_SECONDS" envDefault:"1800"`
@@ -48,19 +33,4 @@ type Sessions struct {
 	// messages, or from a send kagent says found no worker with room. Longer than the time Substrate
 	// takes to suspend an idle actor (300 s), which frees its room.
 	CapacityWait Seconds `env:"SESSION_CAPACITY_WAIT_SECONDS" envDefault:"720"`
-}
-
-// IsLiveAgent reports whether the named Agent runs the Agent SDK runner.
-func (s Sessions) IsLiveAgent(name string) bool { return listed(s.LiveAgents, name) }
-
-// IsSteerAgent reports whether the named Agent takes a message into a running turn.
-func (s Sessions) IsSteerAgent(name string) bool { return listed(s.SteerAgents, name) }
-
-func listed(names []string, name string) bool {
-	for _, n := range names {
-		if n = strings.TrimSpace(n); n != "" && n == name {
-			return true
-		}
-	}
-	return false
 }
