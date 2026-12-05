@@ -7,8 +7,8 @@ does.
 
 An owner says some things once that hold everywhere: how they like reports written, which
 decisions they want to make themselves, that they review on a phone, that they prefer one pull
-request per change. Today each project's memory, or the owner's hand-written dotfiles, is the only
-place for that, so it is either repeated per project or lost when the main session compacts. Owner
+request per change. Without it each project's memory, or the owner's hand-written
+[owner instructions](owner-instructions.md), is the only place for that, so it is either repeated per project or lost when the main session compacts. Owner
 memory holds those few lines and loads them into every session the owner has, in every project and
 in the main thread.
 
@@ -23,9 +23,10 @@ than trying to remember more.
 - **Project memory** ([project-context](project-context.md#project-memory)) holds the same kind of
   line when it is about one project. If an entry names a project, a repository or its code, it is
   project memory.
-- **Agent dotfiles** ([agent-dotfiles](agent-dotfiles.md)) hold what the owner writes by hand in
-  git: the owner-level `AGENTS.md`, skills and subagents. An owner memory entry that has proved
-  itself can be moved there (see [moving an entry to dotfiles](#moving-an-entry-to-dotfiles)).
+- **Owner instructions** ([owner-instructions](owner-instructions.md)) hold what the owner writes
+  by hand for every agent, as an owner-level `AGENTS.md` would. An owner memory entry that has
+  proved itself can be moved there (see
+  [moving an entry to the instructions](#moving-an-entry-to-the-instructions)).
 - **Mainloop's own records** hold facts: tasks and their state, reports, pull requests and CI,
   transcripts, projects, schedules, cluster and workspace state. These are **never** stored as
   memory. An agent that needs one looks it up when it needs it, with the tools that already exist
@@ -82,7 +83,7 @@ An owner memory entry is a project memory entry without a project.
 | `withdrawn` | no                   | the proposing session withdraws its own proposal                       | yes   |
 | `replaced`  | no                   | a replacing entry becomes active                                       | yes   |
 | `forgotten` | no                   | main forgets an active entry; owner forgets an active or lapsed one    | yes   |
-| `moved`     | no                   | owner moves an active or lapsed entry to dotfiles or to a project      | yes   |
+| `moved`     | no                   | owner moves an active or lapsed entry to the instructions or a project | yes   |
 
 `lapsed` is not final: the owner can keep it (back to `active`, confirmed now) or forget it.
 Nothing is deleted without a decision by the owner or main. Every change into or out of `active`
@@ -158,7 +159,7 @@ In `api/openapi.yaml` (tag `owner-memory`):
   it becomes due; past for a due entry).
 - `POST /owner/memory/{entry_id}/decision` with `{decision}`: `accept` or `reject` (a proposal),
   `keep` (an active entry, which confirms it, or a lapsed one, which makes it active again),
-  `forget` (an active or lapsed entry), `moved` (an active or lapsed entry, moved to dotfiles) and
+  `forget` (an active or lapsed entry), `moved` (an active or lapsed entry, moved to the owner instructions) and
   `move_to_project` with `project_id` (below). A decision that
   finds the entry already where it would leave it answers it again; any other state is 409, as is
   an accept or keep past the bound. 404 for an entry that is not the owner's.
@@ -173,15 +174,15 @@ Writes take an owner-level row lock, so concurrent accepts and keeps never pass 
 Every session gets the active owner entries: the main session, supervisors, workers and workspace
 agents, Claude and Codex alike.
 
-- **Task briefs:** a `## Owner memory` section after `## Assigned work` and before
-  `## Project instructions`, so the brief reads from owner-wide to project-specific and the more
+- **Task briefs:** a `## Owner memory` section after `## Assigned work` and the
+  [owner instructions](owner-instructions.md), and before `## Project instructions`, so the brief reads from owner-wide to project-specific and the more
   specific section comes later. The shared guidance stays where it is, at the end after project
   memory; putting owner memory after it would separate owner memory from the other preferences
   and place it after the project sections that override it. The owner memory sequence is pinned
   on the attempt
   (`task_attempts.owner_memory_seq`) before the brief is first sent, like `memory_seq`.
-- **The main session:** in the context block of its first message, after the role line and the
-  shared guidance ([chat](chat.md)). The delivery that carries the block records the owner memory
+- **The main session:** in the context block of its first message, after the role line, the
+  shared guidance and the owner instructions ([chat](chat.md)). The delivery that carries the block records the owner memory
   sequence it gave (`deliveries.given_owner_memory_seq`); the binding has no column of its own.
 - **Running sessions:** a session given an older sequence gets the changes in front of its next
   Mainloop-delivered message, never mid-turn and only once, as project memory's changes are
@@ -211,7 +212,7 @@ The date is absolute, not "N days ago", so a resend of a pinned brief is the sam
 active entries the section is left out.
 
 **Precedence:** the assigned work, then project instructions, then project memory, then owner
-memory, then dotfiles `AGENTS.md`. More specific and more deliberate wins. Mainloop renders this
+memory, then owner instructions. More specific and more deliberate wins. Mainloop renders this
 order in text only; nothing enforces it, and server-side policy applies whatever memory says.
 
 ## The owner view
@@ -225,13 +226,12 @@ Settings gets a **Memory** section (`/settings#memory`):
   "Not loaded since <date>". Each has **Keep** and **Forget**.
 - **Active:** every loaded entry with its age ("confirmed 12 days ago"), its source link ("By main,
   from this turn"), "N of 3,072 bytes used", and **Forget**. Each entry has **Move to project** and
-  **Move to dotfiles** actions (below). An entry whose text is already in the dotfiles is flagged
-  "Already in your dotfiles" with **Forget** (below).
+  **Move to instructions** actions (below).
 - A refused decision shows the server's reason and re-reads the list, as the project Memory section
   does.
 
 **Needs you:** one item for the owner (`source_kind` `owner_memory`, kind `review`), opened while
-any proposal waits, or any entry is due, lapsed or already in the dotfiles, with a line such as "2 owner memory proposals and
+any proposal waits, or any entry is due or lapsed, with a line such as "2 owner memory proposals and
 1 entry to review." It is low priority like project memory's: counted, listed last, never pushed.
 It links to `/settings#memory`.
 
@@ -247,31 +247,21 @@ a second copy: an active one as it is, a proposal accepted as the moved entry. I
 changes nothing. Both memories take a new sequence number, so running sessions are told of the
 removal and, in that project, of the new entry.
 
-## Moving an entry to dotfiles
+## Moving an entry to the instructions
 
-An entry that has held for months is a candidate for the owner's dotfiles `AGENTS.md`, where it is
-versioned and visible outside Mainloop. **Move to dotfiles** opens the entry's text ready to copy,
-names the configured dotfiles repository, directory and file (`AGENTS.md`), and offers **I've moved
-it**, which sets the entry `moved` and stops loading it. Mainloop never writes to the dotfiles
-repository. With no dotfiles source configured, the action links to the dotfiles setup instead.
-
-**Already in the dotfiles.** Each time Mainloop exports the owner's dotfiles at a new commit
-([agent dotfiles](agent-dotfiles.md)), it checks every active and lapsed owner entry against the
-exported `AGENTS.md`. An entry whose text, folded the same way an entry is (one line, runs of
-whitespace as one space) and compared case-insensitively, appears in that file is flagged with the
-commit it was found at. The match is exact on purpose; a reworded line is not found, and the owner
-uses **Move to dotfiles** for it. A flagged entry still loads, since the duplicate does no harm
-beyond its bytes, and the owner view offers **Forget** for it ("Already in your dotfiles at
-<commit>; forget it here?"). The flag is cleared if a later export no longer contains the text.
-`GET /owner/memory` carries it as `in_dotfiles_commit` (null when not found).
+An entry that has held for months is a candidate for the owner's
+[instructions](owner-instructions.md), which the owner edits deliberately and which are not aged.
+**Move to instructions** opens the entry's text ready to copy, links to Settings → Instructions
+(`/settings#owner-instructions`), and offers **I've moved it**, which sets the entry `moved` and
+stops loading it. Mainloop does not edit the instructions for the owner.
 
 ## Not stored, and why
 
 The agent-facing description lists these as refusals of intent (the server cannot tell them
 apart from preferences, so they are guidance, not checks): task or PR state, CI results, what a
 transcript said, project lists, cluster or workspace state, credentials or tokens, anything about
-a person other than the owner's own wishes. A secret-looking entry (the dotfiles secret scanner's
-patterns) is refused with `validation`.
+a person other than the owner's own wishes. A secret-looking entry (the secret scanner's
+patterns, `server/internal/secretscan`) is refused with `validation`.
 
 ## Test plan
 
@@ -299,13 +289,9 @@ Server, with Postgres and fakes, no live agents:
   still get owner memory in their briefs. A supervisor's owner entry is a proposal.
 - Move to project: the project entry is active with its source, the owner entry is `moved`, both
   sequences move; a full project memory refuses the move and changes nothing.
-- Already in dotfiles: a dotfiles export whose `AGENTS.md` holds an entry's text (whitespace and
-  case aside) flags it with the commit, a reworded line is not flagged, a later export without it
-  clears the flag, and a flagged entry opens the Needs you item.
 
 Web, with mocked API responses: the three lists, each decision, a refused decision, the age and
-source rendering, Move to project (including a refused move), the "Already in your dotfiles" flag,
-and Move to dotfiles with and without a dotfiles source.
+source rendering, Move to project (including a refused move), and Move to instructions.
 
 Not measured by any of this: whether agents follow owner memory, and whether 14 days is the right
 default. Both need use.
@@ -319,12 +305,11 @@ Answers the owner gave to this spec's first open questions:
 - **The 7-day grace is fixed**, not a setting.
 - **Only main and supervisors** record owner memory; workers and workspace agents cannot propose.
 - **Move to project** is offered for a line main put in the wrong scope.
-- **An entry already in the dotfiles `AGENTS.md` is flagged**, with an offer to forget it.
 - **3072 bytes** of active owner memory is the bound.
 
 ## Open questions
 
 - **A full memory.** If the owner keeps hitting `memory_full` with entries they all want, should
-  the owner view suggest moving the oldest-confirmed ones to dotfiles?
+  the owner view suggest moving the oldest-confirmed ones to the owner instructions?
 - **Move to owner.** The reverse of Move to project: should a project memory entry that turns out
   to hold everywhere be movable to owner memory from the project page?
