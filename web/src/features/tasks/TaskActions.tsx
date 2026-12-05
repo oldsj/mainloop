@@ -86,7 +86,7 @@ export function TaskActions({
   const [sending, setSending] = useState<TaskActionKind | null>(null);
   const [target, setTarget] = useState('');
   // The task as the owner saw it when the cancel dialog opened. The request is built from this, not
-  // from the live view, so a change that lands while the dialog is open cannot retarget it.
+  // from the task as it updates, so a change that lands while the dialog is open cannot retarget it.
   const [cancelSeen, setCancelSeen] = useState<TaskView | null>(null);
   // Set when the task moved on before the owner confirmed. It stays until the owner acts again.
   const [cancelChanged, setCancelChanged] = useState(false);

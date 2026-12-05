@@ -1,3 +1,5 @@
+  // The header is one row on the transcript, so a phone keeps the screen for the log.
+  const compact = transcript;
 import { Link, useNavigate } from '@tanstack/react-router';
 import { ArrowLeft } from 'lucide-react';
 import { useLayoutEffect, useRef, useState, type RefObject } from 'react';
@@ -12,12 +14,8 @@ import { statusLabel as taskStatusLabel, stuckState, taskForSession } from '@/li
 import { zoomSession } from '@/lib/zoomSession';
 import { useConnection } from '@/shell/ConnectionBanner';
 import { PanelBoundary } from '@/shell/PanelBoundary';
-import { SessionRequests } from '@/features/chat/SessionRequests';
 import { needsOwner } from '@/features/tasks/cache';
 import { StuckBanner } from '@/features/tasks/StuckBanner';
-import { useSessionRequests } from '@/features/hitl/session-requests';
-import { runNotes, runRecorded, useRunDefaults } from '@/features/chat/runDefaults';
-import { LiveSession, liveForced, type LiveNotes } from '@/features/live';
 import { DotfilesRefresh } from '@/features/dotfiles/DotfilesRefresh';
 import { TranscriptView } from '@/features/transcripts';
 import { IdentityStrip } from './IdentityStrip';
@@ -41,42 +39,9 @@ import {
   useWorkspaces
 } from './queries';
 import { SessionChatSlot } from './SessionChatSlot';
-import { WebFetchSection } from './WebFetchSection';
 import { WorkspaceLifecycleBadge, WorkspacePublicationBadge } from './WorkspaceBadges';
 
-/**
- * The live view with the session's requests at the end of its transcript. An approval or question
- * in an A2A turn is answered through the A2A task, not the runner (kagent #90), so it shows here as
- * the same card the chat view shows.
- */
-function LiveWithRequests({
-  sessionId,
-  onFallback,
-  notes,
-  stuck
-}: {
-  sessionId: string;
-  /** The session's task is stuck: the live view says so, not "working". */
-  stuck?: boolean;
-  onFallback: () => void;
-  /** Whose choice the session's model and effort are, for the session controls chip. */
-  notes?: LiveNotes;
-}) {
-  const { pending } = useSessionRequests(sessionId);
-  return (
-    <LiveSession
-      sessionId={sessionId}
-      onFallback={onFallback}
-      requests={(skip) => <SessionRequests sessionId={sessionId} skip={skip} />}
-      pending={pending}
-      stuck={stuck}
-      notes={notes}
-      sections={() => <WebFetchSection sessionId={sessionId} />}
-    />
-  );
-}
-
-/** A session can be cancelled while it is live. Finished sessions cannot be cancelled again. */
+/** A session can be cancelled while it runs. Finished sessions cannot be cancelled again. */
 const CANCELLABLE: SessionStatus[] = ['active', 'pending', 'idle', 'waiting_on_user'];
 
 /** Clear is offered for these endings, as in the frozen app. A superseded attempt is not cleared here. */
@@ -181,13 +146,8 @@ export function SessionPage({
   const tasks = useTasks();
   const actions = useSessionActions(id);
   const native = useNativeSession(id);
-  // A supervisor falls under the owner's supervisor defaults (the worker ones when it has none),
-  // every other session but the main thread under the worker ones.
-  const defaultsRole = native.data?.role === 'supervisor' ? 'supervisor' : 'worker';
-  const run = useRunDefaults(defaultsRole, native.data);
   const [notice, setNotice] = useState<Notice | null>(null);
   const [confirmCancel, setConfirmCancel] = useState(false);
-  const [chatView, setChatView] = useState(false);
 
   const session = zoomSession(
     id,
@@ -234,13 +194,8 @@ export function SessionPage({
     !archived && turnInFlight && session.status !== 'failed' && session.status !== 'cancelled';
   const canCancel = CANCELLABLE.includes(session.status);
   const canArchive = CLEARABLE.includes(session.status);
-  // A session whose agent runs the SDK runner is driven live. `?live=1` forces it for local work.
-  // A cancelled session has no runner left to attach to: the live view would say "reconnecting…"
-  // for ever, so it gets the regular view, with its record and the Clear action.
-  const cancelled = session.status === 'cancelled';
-  const live = !archived && !cancelled && (native.data?.live === true || liveForced()) && !chatView;
-  // The header is one row live and on the transcript, so a phone keeps the screen for the log.
-  const compact = live || transcript;
+  // The header is one row on the transcript, so a phone keeps the screen for the log.
+  const compact = transcript;
 
   function runStop() {
     setNotice(null);
@@ -325,7 +280,7 @@ export function SessionPage({
 
       {stuck && task ? <StuckBanner stuck={stuck} taskId={task.view.task.id} /> : null}
 
-      {/* Shown live and not: only a session whose source moved on and that a refresh applies to. */}
+      {/* Only a session whose source moved on and that a refresh applies to. */}
       <PanelBoundary name="Dotfiles">
         <DotfilesRefresh sessionId={session.id} />
       </PanelBoundary>
@@ -333,15 +288,6 @@ export function SessionPage({
       {transcript ? (
         <PanelBoundary name="Transcript">
           <TranscriptView sessionId={session.id} entry={entry} />
-        </PanelBoundary>
-      ) : live ? (
-        <PanelBoundary name="Live session">
-          <LiveWithRequests
-            sessionId={session.id}
-            onFallback={() => setChatView(true)}
-            stuck={stuck !== null}
-            notes={run ? { ...runNotes(run, defaultsRole), recorded: runRecorded(run) } : undefined}
-          />
         </PanelBoundary>
       ) : (
         <>

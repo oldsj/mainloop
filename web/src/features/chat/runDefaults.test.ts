@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fieldText, runDefaults, runNotes, runRecorded, sourceWords } from './runDefaults';
+import { fieldText, runDefaults, sourceWords } from './runDefaults';
 
 const workerOpus = [
   { role: 'worker' as const, provider: 'claude', model: 'claude-opus-5', effort: 'high' as const }
@@ -81,34 +81,6 @@ describe('how the composer says it', () => {
     expect(sourceWords('provider', 'main')).toBe('provider default');
   });
 
-  it('gives the chip one note when both parts come from one place', () => {
-    expect(runNotes(runDefaults({ kind: 'claude' }, workerOpus, 'worker'), 'worker')).toEqual({
-      all: 'worker default'
-    });
-  });
-
-  it('says nothing when both are the provider’s own, which is what an unmarked chip means', () => {
-    expect(runNotes(runDefaults({ kind: 'claude' }, [], 'main'), 'main')).toEqual({});
-  });
-
-  it('notes only the part that is not the provider’s when one of them is', () => {
-    const modelOnly = [
-      { role: 'main' as const, provider: 'claude', model: 'claude-opus-5', effort: null }
-    ];
-    expect(runNotes(runDefaults({ kind: 'claude' }, modelOnly, 'main'), 'main')).toEqual({
-      model: 'main default'
-    });
-  });
-
-  it('gives each part its own note when they differ', () => {
-    const run = runDefaults(
-      { kind: 'claude', model_override: 'claude-sonnet-5' },
-      workerOpus,
-      'worker'
-    );
-    expect(runNotes(run, 'worker')).toEqual({ model: 'this session', effort: 'worker default' });
-  });
-
   it('writes the chat composer’s line: bare for the session, noted for a role default, "default" for the provider', () => {
     expect(fieldText({ value: 'claude-opus-5', source: 'session' }, 'main')).toBe('claude-opus-5');
     expect(fieldText({ value: 'claude-opus-5', source: 'role' }, 'main')).toBe(
@@ -138,10 +110,6 @@ describe('a supervisor’s defaults', () => {
     const run = runDefaults({ kind: 'claude' }, rows, 'supervisor');
     expect(run.model).toEqual({ value: 'claude-opus-5', source: 'role' });
     expect(run.effort).toEqual({ value: 'high', source: 'role', from: 'worker' });
-    expect(runNotes(run, 'supervisor')).toEqual({
-      model: 'supervisor default',
-      effort: 'worker default'
-    });
     expect(fieldText(run.effort, 'supervisor')).toBe('high (worker default)');
   });
 
@@ -154,22 +122,5 @@ describe('a supervisor’s defaults', () => {
     expect(runDefaults({ kind: 'claude' }, [supervisorRow], 'worker').model.source).toBe(
       'provider'
     );
-  });
-});
-
-describe('what the chip falls back on while the runner is silent', () => {
-  it('gives the recorded values, and nothing for a part that is the provider’s', () => {
-    expect(
-      runRecorded({
-        model: { value: 'claude-opus-5-5', source: 'session' },
-        effort: { value: 'high', source: 'role' }
-      })
-    ).toEqual({ model: 'claude-opus-5-5', effort: 'high' });
-    expect(
-      runRecorded({
-        model: { value: null, source: 'provider' },
-        effort: { value: null, source: 'provider' }
-      })
-    ).toEqual({});
   });
 });

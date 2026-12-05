@@ -4,7 +4,7 @@ import { SessionBar } from '@/components/shared/session-bar';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/components/ui/cn';
 import { LogoMark } from '@/shell/LogoMark';
-import { barStatus, threadWords, type LiveStatus } from '@/lib/barStatus';
+import { threadWords } from '@/lib/barStatus';
 import { threadStatus, type ThreadStatus } from '@/lib/delivery';
 import {
   boundedText,
@@ -30,11 +30,6 @@ export interface MainThreadHeaderProps {
   renderIdentity?: (sessionId: string) => ReactNode;
   /** The owner's main-provider controls. Omitted, the provider row is not shown. */
   provider?: MainProviderControl;
-  /**
-   * The live view under this header: its status joins the thread's into one word, and any control
-   * it has sits in this row, so the live view draws no row of its own.
-   */
-  live?: { status: LiveStatus; controls: ReactNode };
   /** Main's loops with their controls, shown in the details; the count of live ones is in the row. */
   loops?: { live: number; list: ReactNode };
   /** The "dotfiles changed" hint and its Refresh, shown under the row; it renders nothing otherwise. */
@@ -122,7 +117,6 @@ export function MainThreadHeader({
   stopping = false,
   renderIdentity,
   provider,
-  live,
   loops,
   dotfiles
 }: MainThreadHeaderProps) {
@@ -157,7 +151,7 @@ export function MainThreadHeader({
           </span>
         </>
       }
-      status={barStatus(status, live?.status ?? null)}
+      status={threadWords(status)}
       statusTestId="mt-state"
       lead={
         <>
@@ -198,7 +192,6 @@ export function MainThreadHeader({
               {stopping ? 'Stopping…' : 'Stop'}
             </Button>
           ) : null}
-          {live?.controls}
           <button
             type="button"
             className={cn(

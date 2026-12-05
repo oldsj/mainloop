@@ -4,36 +4,49 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
  * The main-thread chat in a browser. These are the checks the unit tests cannot make: what the page
  * lays out and where it scrolls.
  *
- * By default the page runs against the fake runner behind the live view (`src/test/msw/e2e-seed.ts`),
- * where every turn is scripted: some streamed text, two Bash calls and a closing answer, streamed a
- * word at a time. With `E2E_BASE_URL` the same specs run against a deployed instance and a real
+ * By default the page runs against the e2e seed's chat backend (`src/test/msw/e2e-seed.ts`), where
+ * the thread already holds a long conversation and every turn ends a few seconds after the send with
+ * the same answer. With `E2E_BASE_URL` the same specs run against a deployed instance and a real
  * agent (web/README.md, "Browser tests"); the specs that need the seeded requests are skipped then.
  */
 
-const live = !!process.env.E2E_BASE_URL;
+const deployed = !!process.env.E2E_BASE_URL;
 
-/** What the scripted turn says last (ANSWER in the seed). A real agent's reply is whatever it is. */
+/** What every seeded turn replies (ANSWER in the seed). A real agent's reply is whatever it is. */
 const ANSWER = 'The workspace holds a README, a server and a web app, and both files read fine.';
 
-/** The message that starts a turn with two tool calls and an answer. */
-const ASK = live
-  ? (process.env.E2E_PROMPT ??
-    'Run `pwd` and then `ls` as two separate shell commands, then answer in one short sentence.')
+/** The message that starts a turn. */
+const ASK = deployed
+  ? (process.env.E2E_PROMPT ?? 'Answer in one short sentence: what is two plus two?')
   : 'list the workspace';
 
+const conversation = (page: Page) => page.getByRole('log', { name: 'Conversation' });
+
+/** The owner's messages, newest last. */
+const questions = (page: Page) => conversation(page).getByRole('article', { name: /^You,/ });
+
+/** The agent's stored replies, newest last; the turn still running is not one of them. */
+const replies = (page: Page) =>
+  conversation(page).getByRole('article', { name: /^(claude|codex|agent), (?!working)/ });
+
+const sendButton = (page: Page) => page.getByRole('button', { name: 'Send message', exact: true });
+
+/** Opens the chat and waits until the thread has loaded and the composer takes input. */
 async function open(page: Page, path = '/') {
   await page.goto(path);
-  await expect(page.getByTestId('live-session')).toHaveAttribute('data-conn', 'attached');
+  await expect(page.getByRole('textbox', { name: 'Message' })).toBeEnabled();
 }
 
-const sendButton = (page: Page) => page.getByRole('button', { name: 'Send', exact: true });
-
-/** Sends `text` and waits for its turn to end: the button reads "Interrupt" while one runs. */
-async function ask(page: Page, text = ASK) {
+/** Sends `text` and waits for the turn's reply to land. Returns the reply. */
+async function ask(page: Page, text = ASK): Promise<Locator> {
+  const before = await replies(page).count();
   await page.getByRole('textbox', { name: 'Message' }).fill(text);
   await sendButton(page).click();
-  await expect(page.getByRole('button', { name: 'Interrupt' })).toBeVisible();
-  await expect(sendButton(page)).toBeVisible({ timeout: live ? 180_000 : 30_000 });
+  await expect(questions(page).last()).toContainText(text);
+  await expect
+    .poll(() => replies(page).count(), { timeout: deployed ? 180_000 : 30_000 })
+    .toBeGreaterThan(before);
+  return replies(page).last();
 }
 
 /** The top edge of each element, for a layout check that does not depend on scrolling. */
@@ -47,82 +60,35 @@ async function tops(...els: Locator[]) {
   );
 }
 
-test.describe('main thread, live view', () => {
-  test("folds a turn's tool calls into one closed line between the question and the answer", async ({
-    page
-  }) => {
+test.describe('main thread', () => {
+  test('shows the reply after the question that asked for it', async ({ page }) => {
     await open(page);
-    await ask(page);
-    const log = page.getByTestId('live-log');
-    const question = log.getByTestId('live-user').last();
-    const answer = log.getByTestId('live-text').last();
-    if (!live) await expect(answer).toContainText('both files read fine');
-
-    // One line for the turn's calls, closed: no call or output row is drawn.
-    const group = log.getByTestId('live-tools').last();
-    const toggle = group.getByTestId('live-tools-toggle');
-    await expect(toggle).toHaveText(live ? /\d+ tool calls?/ : /2 tool calls/);
-    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
-    await expect(log.getByTestId('live-tool')).toHaveCount(0);
-
-    const [q, t, a] = await tops(question, group, answer);
-    expect(q).toBeLessThan(t);
-    expect(t).toBeLessThan(a);
-
-    // A tap opens the same rows, with their output, and closes them again.
-    await toggle.click();
-    await expect(toggle).toHaveAttribute('aria-expanded', 'true');
-    await expect(log.getByTestId('live-tool').first()).toBeVisible();
-    await toggle.click();
-    await expect(log.getByTestId('live-tool')).toHaveCount(0);
-  });
-
-  test('streams a reply in as it is written, not all at once', async ({ page }) => {
-    await open(page);
-    // Record every distinct text the newest reply shows, from before the send.
-    await page.evaluate(() => {
-      const seen: string[] = [];
-      Object.assign(window, { __replyTexts: seen });
-      const log = document.querySelector('[data-testid="live-log"]')!;
-      new MutationObserver(() => {
-        const last = [...log.querySelectorAll('[data-testid="live-text"]')].at(-1);
-        // The row leads with a bullet that is not part of the reply.
-        const text = last?.textContent?.replace(/^●/, '').trim() ?? '';
-        if (text && seen.at(-1) !== text) seen.push(text);
-      }).observe(log, { subtree: true, childList: true, characterData: true });
-    });
-    await ask(page);
-    const seen = await page.evaluate(
-      () => (window as unknown as { __replyTexts: string[] }).__replyTexts
-    );
-    const final = seen.at(-1)!;
-    if (!live) expect(final).toBe(ANSWER);
-    // Several states between "nothing" and the whole reply, each longer than the last.
-    const partial = seen.filter((text) => text !== final && final.startsWith(text));
-    expect(partial.length).toBeGreaterThanOrEqual(live ? 2 : 3);
-    const lengths = partial.map((text) => text.length);
-    expect(lengths).toEqual([...lengths].sort((x, y) => x - y));
+    const answer = await ask(page);
+    if (!deployed) await expect(answer).toContainText(ANSWER);
+    const [q, a] = await tops(questions(page).last(), answer);
+    expect(q).toBeLessThan(a);
   });
 
   test('keeps the newest reply in view when a tall request follows the thread', async ({
     page
   }) => {
     // `?hitl=request` puts a pending approval card after the conversation.
-    await open(page, live ? '/' : '/?hitl=request');
-    const log = page.getByTestId('live-log');
-    if (!live) {
-      await expect(log.getByRole('button', { name: /approve/i }).first()).toBeVisible();
+    await open(page, deployed ? '/' : '/?hitl=request');
+    const list = page.getByTestId('message-list');
+    if (!deployed) {
+      await expect(
+        page.getByTestId('thread-requests').getByRole('button', { name: /approve/i }).first()
+      ).toBeVisible();
       // The conversation is long enough to scroll, or this proves nothing.
-      expect(await log.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeGreaterThan(200);
+      expect(await list.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeGreaterThan(200);
     }
 
-    await ask(page);
-    const answer = log.getByTestId('live-text').last();
+    const answer = await ask(page);
     await expect(answer).toBeVisible();
-    // Visible means inside the log's own frame, which is not the window's.
+    // Visible means inside the thread's own frame, which is not the window's.
     await expect
       .poll(async () => {
-        const [reply, frame] = await Promise.all([answer.boundingBox(), log.boundingBox()]);
+        const [reply, frame] = await Promise.all([answer.boundingBox(), list.boundingBox()]);
         return reply && frame
           ? reply.y >= frame.y - 1 && reply.y + reply.height <= frame.y + frame.height + 1
           : false;
@@ -131,7 +97,7 @@ test.describe('main thread, live view', () => {
   });
 
   test.describe('seeded requests', () => {
-    test.skip(live, 'needs the fake runner and the seeded requests');
+    test.skip(deployed, 'needs the seeded chat backend and requests');
 
     test('attaches a screenshot pasted from the clipboard, as a removable thumbnail', async ({
       page
@@ -165,24 +131,9 @@ test.describe('main thread, live view', () => {
       await box.fill('what is in this screenshot?');
       await sendButton(page).click();
       await expect(thumbnail).toHaveCount(0);
-      await expect(page.getByTestId('live-user-images').last()).toHaveText(/1 image attached/);
-      await expect(page.getByTestId('live-user').last()).toContainText(
-        'what is in this screenshot?'
-      );
-    });
-
-    test('draws an answered approval as one closed line', async ({ page }) => {
-      await open(page);
-      await page.getByRole('textbox', { name: 'Message' }).fill('perm please');
-      await sendButton(page).click();
-      const prompt = page.getByTestId('live-perm');
-      await expect(prompt).toBeVisible();
-      await prompt.getByRole('button', { name: /yes/i }).first().click();
-      // The prompt is gone and one line, not a card, says what was decided.
-      await expect(prompt).toHaveCount(0);
-      const line = page.getByTestId('live-log').getByText(/Bash\(ls \/data\/workspace\) → Yes/);
-      await expect(line).toBeVisible();
-      expect((await line.boundingBox())!.height).toBeLessThan(40);
+      const sent = questions(page).last();
+      await expect(sent).toContainText('what is in this screenshot?');
+      await expect(sent.getByTestId('message-image')).toHaveCount(1);
     });
 
     test('draws a request decided before the page opened as one closed line', async ({ page }) => {

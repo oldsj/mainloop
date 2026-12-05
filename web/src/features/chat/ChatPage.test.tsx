@@ -9,7 +9,6 @@ import { keys } from '@/api';
 import type { RefusalCode } from '@/api/errors';
 import { dotfilesHandlers, sessionDefaultsHandlers } from '@/test/msw/handlers';
 import { server } from '@/test/msw/server';
-import { createFakeRunner } from '@/features/live/fakeRunner';
 import { SessionChatSlot } from '@/features/sessions/SessionChatSlot';
 import { ChatPage, type ChatPageProps } from './ChatPage';
 import { loadDraft, saveDraft, sessionDraftKey } from './drafts';
@@ -2044,84 +2043,12 @@ describe('the owner’s session defaults in the composer', () => {
   });
 });
 
-describe('a live main session', () => {
-  it('puts a prefill in the live composer, unsent, and says it has been taken', async () => {
-    const runner = createFakeRunner({ owns: (id) => id === MAIN_SESSION_ID });
-    const onPrefillUsed = vi.fn();
-    setup(
-      existing({
-        mainThread: mainThreadFixture({
-          conversation_id: CONVERSATION_ID,
-          native: nativeFixture({ live: true })
-        })
-      }),
-      { prefill: 'About task Fix login (task-abc): I fixed it. Retry this task.', onPrefillUsed }
-    );
-    server.use(...runner.handlers);
-    const live = await screen.findByTestId('live-session');
-    const box = within(live).getByRole('textbox', { name: 'Message' });
-    await waitFor(() =>
-      expect(box).toHaveValue('About task Fix login (task-abc): I fixed it. Retry this task.')
-    );
-    // Taken by the live composer, once: not by the chat composer that shows while the thread loads.
-    expect(onPrefillUsed).toHaveBeenCalledTimes(1);
-    // Filled, not sent.
-    expect(runner.echoed).toEqual([]);
-  });
-
-  it('shows the live view with the session’s own slash commands and Up-arrow history', async () => {
-    const runner = createFakeRunner({ owns: (id) => id === MAIN_SESSION_ID });
-    const user = userEvent.setup();
-    setup(
-      existing({
-        mainThread: mainThreadFixture({
-          conversation_id: CONVERSATION_ID,
-          native: nativeFixture({ live: true })
-        })
-      })
-    );
-    // After the chat backend, so the runner answers the main session's input.
-    server.use(...runner.handlers);
-    const live = await screen.findByTestId('live-session');
-    expect(screen.getByTestId('main-thread')).toContainElement(live);
-    // One row: the main thread header sits inside the live view and carries the one status.
-    await waitFor(() => expect(live).toHaveAttribute('data-conn', 'attached'));
-    expect(within(live).getByTestId('main-thread-header')).toBeInTheDocument();
-    expect(screen.getAllByRole('status')).toHaveLength(1);
-    expect(within(live).queryByTestId('live-status')).toBeNull();
-    expect(within(live).queryByTestId('mt-model')).toBeNull();
-    // How the session runs is one control below the input: provider, model and effort.
-    await waitFor(() =>
-      expect(within(live).getByTestId('session-controls')).toHaveTextContent(/^Claude · /)
-    );
-    expect(screen.queryByRole('combobox')).toBeNull();
-    // Nothing is set here, so the model and effort are the provider's own and the chip adds no note.
-    expect(within(live).getByTestId('session-controls')).not.toHaveTextContent('(');
-    const box = within(live).getByRole('textbox', { name: 'Message' });
-    await user.type(box, '/comp');
-    const list = screen.getByRole('listbox', { name: 'Commands' });
-    expect(within(list).getByRole('option', { name: /\/compact/ })).toBeInTheDocument();
-    await user.clear(box);
-    await user.type(box, 'look around{Enter}');
-    await waitFor(() => expect(runner.echoed).toContain('look around'));
-    await within(live).findByTestId('live-user');
-    await waitFor(() => expect(within(live).getByTestId('mt-state')).toHaveTextContent('ready'));
-    await user.click(box);
-    await user.keyboard('{ArrowUp}');
-    expect(box).toHaveValue('look around');
-  });
-
-  it('puts a prefill in the chat composer once the thread has loaded, when the session is not live', async () => {
+describe('a prefill', () => {
+  it('puts a prefill in the chat composer once the thread has loaded', async () => {
     const onPrefillUsed = vi.fn();
     setup(existing(), { prefill: 'What needs me?', onPrefillUsed });
     await screen.findByText('On it.');
     await waitFor(() => expect(input()).toHaveValue('What needs me?'));
     expect(onPrefillUsed).toHaveBeenCalledTimes(1);
-  });
-
-  it('keeps the regular thread when the main session is not live', async () => {
-    setup(existing());
-    expect(await screen.findByText('On it.')).toBeInTheDocument();
-    expect(screen.queryByTestId('live-session')).not.toBeInTheDocument();
   });
 });

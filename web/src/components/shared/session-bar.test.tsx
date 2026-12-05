@@ -10,12 +10,4 @@ describe('the session status chip', () => {
     expect(screen.getByTestId('state')).toHaveTextContent('working');
     expect(spinner(container)).not.toBeNull();
   });
-
-  it('says stalled without turning or taking the working colour', () => {
-    const { container } = render(<SessionState status="stalled" testId="state" />);
-    expect(screen.getByTestId('state')).toHaveTextContent('stalled');
-    expect(spinner(container)).toBeNull();
-    expect(container.querySelector('.text-status-working')).toBeNull();
-    expect(container.querySelector('[data-tone="attention"]')).not.toBeNull();
-  });
 });
