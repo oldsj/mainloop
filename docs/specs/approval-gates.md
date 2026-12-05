@@ -185,11 +185,10 @@ retried, and only by the agent calling again.
 One **approval bearer** per server per environment (prod and dev are different values).
 
 - **Issued** by infrastructure as a 1Password item per server and environment (for example
-  `mainloop-gated-personal-tools-prod`): 32 random bytes, base64url. The privileged action
-  `onepassword.item_create`, which generates values, is one way to make it.
+  `mainloop-gated-personal-tools-prod`): 32 random bytes, base64url.
 - **Mainloop holds the token.** An ExternalSecret writes it to a Secret in Mainloop's own
   namespace (`mainloop` or `mainloop-dev`), key `bearer`, mounted into **serve-mcp only** (not
-  serve-api, not serve-executor) and named by `bearer_file`. serve-mcp reads the file at each
+  serve-api) and named by `bearer_file`. serve-mcp reads the file at each
   forward, so a rotated value takes effect without a restart. It is never in the `kagent`
   namespace, never carries `mainloop.dev/actor-egress`, never in a Session credential, and never
   logged.

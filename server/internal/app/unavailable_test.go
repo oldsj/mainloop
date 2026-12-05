@@ -26,7 +26,6 @@ func TestUnconfiguredServicesAnswerTheDeclared503(t *testing.T) {
 		{"POST", "/tasks/t1/cancel", `{"request_id":"r1","expected_version":1,"expected_attempt_id":null}`},
 		{"POST", "/tasks/t1/retry", `{"request_id":"r1","expected_version":1,"expected_attempt_id":null}`},
 		{"POST", "/tasks/t1/reassign", `{"request_id":"r1","expected_version":1,"expected_attempt_id":null,"target_profile_id":"pp1"}`},
-		{"GET", "/hitl/r1/merge/p1/details?section=files", ""},
 		{"GET", "/schedules", ""},
 		{"POST", "/schedules", schedule},
 		{"GET", "/schedules/" + sid, ""},

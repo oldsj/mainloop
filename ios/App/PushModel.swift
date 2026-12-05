@@ -51,8 +51,7 @@ final class PushModel {
     /// The categories the server sets. When the owner hides previews, the lock screen shows the
     /// placeholder instead of the text.
     static let categories: Set<UNNotificationCategory> = [
-        // No actions: a signed Approve asks for Touch ID, which needs the app in the foreground,
-        // so a tap opens the card in the app.
+        // No actions: a tap opens the card in the app.
         UNNotificationCategory(
             identifier: PushCategory.needsYou, actions: [], intentIdentifiers: [],
             hiddenPreviewsBodyPlaceholder: "Mainloop needs you", options: []

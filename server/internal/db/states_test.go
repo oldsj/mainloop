@@ -13,7 +13,6 @@ import (
 	"github.com/oldsj/mainloop/server/internal/dotfiles"
 	"github.com/oldsj/mainloop/server/internal/onboarding"
 	"github.com/oldsj/mainloop/server/internal/ownermemory"
-	"github.com/oldsj/mainloop/server/internal/privileged"
 	"github.com/oldsj/mainloop/server/internal/projectcontext"
 	"github.com/oldsj/mainloop/server/internal/screenshot"
 	"github.com/oldsj/mainloop/server/internal/sessionfiles"
@@ -174,16 +173,6 @@ func TestStateConstantsMatchChecks(t *testing.T) {
 			string(dbstate.IssueWritePending), string(dbstate.IssueWriteDispatching), string(dbstate.IssueWriteUncertain),
 			string(dbstate.IssueWriteCreated), string(dbstate.IssueWriteRefused))},
 		{"issue_writes", "kind", strs(string(dbstate.IssueWriteIssue), string(dbstate.IssueWriteComment), string(dbstate.IssueWritePRComment), string(dbstate.IssueWritePRReview))},
-		{"merge_candidates", "route", strs(string(dbstate.RouteAuto), string(dbstate.RouteApproval))},
-		{"merge_candidates", "state", strs(
-			string(dbstate.MergePrepared), string(dbstate.MergeEvaluating), string(dbstate.MergeMerging),
-			string(dbstate.MergeUncertain), string(dbstate.MergeBlocked), string(dbstate.MergeExpired),
-			string(dbstate.MergeSuperseded), string(dbstate.MergeMerged))},
-		{"merge_request_keys", "tool", strs(
-			string(dbstate.ToolPrepare), string(dbstate.ToolMerge), string(dbstate.ToolApprovedMerge))},
-		{"merge_results", "state", strs(
-			string(dbstate.MergeBlocked), string(dbstate.MergeExpired), string(dbstate.MergeSuperseded),
-			string(dbstate.MergeMerged))},
 		{"devloop_operations", "kind", strs(
 			string(dbstate.DevloopSync), string(dbstate.DevloopStatus))},
 		{"devloop_operations", "state", strs(
@@ -209,10 +198,6 @@ func TestStateConstantsMatchChecks(t *testing.T) {
 		{"project_memory_entries", "state", strs(
 			projectcontext.StateProposed, projectcontext.StateActive, projectcontext.StateRejected,
 			projectcontext.StateWithdrawn, projectcontext.StateForgotten, projectcontext.StateReplaced)},
-		{"privileged_actions", "state", privileged.States},
-		{"privileged_actions", "type", privileged.Types()},
-		{"privileged_actions", "delivery_state", privileged.DeliveryStates},
-		{"privileged_actions", "approval_channel", privileged.Channels},
 		{"project_proposals", "state", strs(
 			onboarding.StateProposed, onboarding.StateApproved, onboarding.StateRejected,
 			onboarding.StateApplied, onboarding.StateFailed)},
@@ -225,7 +210,7 @@ func TestStateConstantsMatchChecks(t *testing.T) {
 		// No state machine, so no dbstate type: the contract enum is the constant the CHECK must match.
 		{"attention_items", "reason_code", strs(
 			string(api.AttentionItemReasonCodeReconciliation), string(api.AttentionItemReasonCodeRuntimeStopUnresolved),
-			string(api.AttentionItemReasonCodeMergeApproval), string(api.AttentionItemReasonCodeSessionLost),
+			string(api.AttentionItemReasonCodeSessionLost),
 			string(api.AttentionItemReasonCodeStalled), string(api.AttentionItemReasonCodeRuntimeLimit))},
 		{"environment_versions", "architecture", strs(
 			string(api.EnvironmentVersionArchitectureAmd64), string(api.EnvironmentVersionArchitectureArm64))},

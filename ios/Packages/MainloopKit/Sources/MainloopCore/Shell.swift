@@ -88,23 +88,16 @@ public enum WebSessionError: Error, Equatable, Sendable {
 
 /// A message from the web app to the app (web/src/lib/nativeShell.ts). Anything else is ignored.
 public enum ShellMessage: Equatable, Sendable {
-    case approve(ApprovalRequest)
     case sessionExpired
     case openDeviceSettings
 
     /// The handler's name, `window.webkit.messageHandlers.mainloop`.
     public static let handlerName = "mainloop"
 
-    /// Reads a message's body as WebKit hands it over. An `approve` uses only the item and action
-    /// ids; a digest the page sends is ignored (the phone hashes the record itself).
+    /// Reads a message's body as WebKit hands it over.
     public init?(body: Any) {
         guard let body = body as? [String: Any], let type = body["type"] as? String else { return nil }
         switch type {
-        case "approve":
-            guard let item = body["item_id"] as? String, let action = body["action_id"] as? String,
-                  let request = ApprovalRequest(queueItemID: item, actionID: action)
-            else { return nil }
-            self = .approve(request)
         case "sessionExpired": self = .sessionExpired
         case "openDeviceSettings": self = .openDeviceSettings
         default: return nil

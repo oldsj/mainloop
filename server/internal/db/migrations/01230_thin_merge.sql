@@ -9,7 +9,7 @@ DROP VIEW IF EXISTS attention_visible;
 DELETE FROM attention_items WHERE source_kind = 'merge_proposal' OR reason_code = 'merge_approval';
 ALTER TABLE attention_items DROP CONSTRAINT IF EXISTS attention_items_reason_code_check;
 ALTER TABLE attention_items ADD CONSTRAINT attention_items_reason_code_check
-    CHECK (reason_code IN ('reconciliation', 'runtime_stop_unresolved'));
+    CHECK (reason_code IN ('reconciliation', 'runtime_stop_unresolved', 'session_lost', 'stalled', 'runtime_limit'));
 
 ALTER TABLE tasks DROP COLUMN IF EXISTS merge_proposal_id;
 

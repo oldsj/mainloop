@@ -13,10 +13,11 @@ import (
 	"github.com/oldsj/mainloop/server/internal/prs"
 )
 
-// pullRequestTools are the pull-request and merge tools. Each writes or reads a durable intent
-// row; GitHub is called from the reconcile loops, so a tool call that is cut off or repeated never
-// sends a second pull request or merge. The services are nil in a process that has no GitHub App,
-// and then the tools answer that they are unavailable.
+// pullRequestTools are the pull-request and merge tools. Opening a pull request writes a durable
+// intent row that a reconcile loop carries out, so a call that is cut off or repeated never sends a
+// second pull request. A merge is one exact-head check and GitHub's own SHA-guarded merge; an
+// unknown outcome is settled by reading the pull request (package merge). The services are nil in a
+// process that has no GitHub App, and then the tools answer that they are unavailable.
 func (s *Server) pullRequestTools() []Tool {
 	id := stringSchema(1, 100)
 	sha := map[string]any{"type": "string", "pattern": "^[0-9a-f]{40}$"}
@@ -28,9 +29,12 @@ func (s *Server) pullRequestTools() []Tool {
 		"repository":   stringSchema(3, 200),
 		"pr_number":    map[string]any{"type": "integer", "exclusiveMinimum": 0},
 		"expected_sha": sha,
-		"request_id":   id,
-	}, "pr_number", "request_id")
-	proposalCall := objectSchema(map[string]any{"proposal_id": id, "request_id": id}, "proposal_id", "request_id")
+	}, "pr_number")
+	statusCall := objectSchema(map[string]any{
+		"project_id": id,
+		"repository": stringSchema(3, 200),
+		"pr_number":  map[string]any{"type": "integer", "exclusiveMinimum": 0},
+	}, "pr_number")
 	return []Tool{
 		{
 			Name: agentauth.ToolOpenPullRequest,
@@ -47,27 +51,22 @@ func (s *Server) pullRequestTools() []Tool {
 			Handle: s.openPullRequest,
 		},
 		{
-			Name: agentauth.ToolPreparePullRequestMerge,
-			Description: "Prepare immutable PR merge facts and required route; creates no approval card. " +
-				"Workspace sessions give project_id and expected_sha; the main thread may give repository instead and omit expected_sha.",
-			InputSchema: prCall, Handle: s.prepareMerge,
-		},
-		{
 			Name: agentauth.ToolMergePullRequest,
-			Description: "Merge an auto-policy unprotected PR or return an approval proposal. Reuse request_id to reconcile. " +
+			Description: "Squash-merge a PR once every check on its exact head is green, under the project's auto merge policy. " +
+				"Refuses a stale head (stale_head), a red or running head, and approval-policy projects (approval_required). " +
 				"Workspace sessions give project_id and expected_sha; the main thread may give repository instead and omit expected_sha.",
 			InputSchema: prCall, Handle: s.mergePullRequest,
 		},
 		{
 			Name: agentauth.ToolMergePullRequestApproval,
-			Description: "Evaluate an exact approved merge once; Mainloop continues pending CI under that consent. " +
-				"Do not call again while evaluating; read get_pull_request_merge_status instead.",
-			InputSchema: proposalCall, Handle: s.mergeApproved,
+			Description: "Squash-merge a PR after the owner approves this call, once every check on its exact head is green. " +
+				"Use it when the project's merge policy is approval. Same arguments as merge_pull_request.",
+			InputSchema: prCall, Handle: s.mergeApproved,
 		},
 		{
 			Name:        agentauth.ToolGetPullRequestMergeStatus,
-			Description: "Read stored merge state using the original proposal_id and request_id, without approval or execution.",
-			InputSchema: proposalCall, Handle: s.mergeStatus,
+			Description: "Read a PR's merge state: the project's merge policy, the PR state and head, the CI verdict on that head, and the merge commit once merged.",
+			InputSchema: statusCall, Handle: s.mergeStatus,
 		},
 	}
 }
@@ -143,106 +142,73 @@ type prInput struct {
 	Repository  string `json:"repository"`
 	PRNumber    int    `json:"pr_number"`
 	ExpectedSHA string `json:"expected_sha"`
-	RequestID   string `json:"request_id"`
 }
 
 // isMain is the owner's main thread, which may merge in any of the owner's projects.
 func isMain(a agentauth.Actor) bool { return a.Role == dbstate.RoleMain && a.Depth == 0 }
 
-func (s *Server) decodePR(ctx context.Context, a agentauth.Actor, raw json.RawMessage) (merge.PrepareInput, error) {
+// decodePR validates a merge or status call. withSHA is false for the status read, which takes no
+// expected_sha.
+func (s *Server) decodePR(a agentauth.Actor, raw json.RawMessage, withSHA bool) (merge.Input, error) {
 	var in prInput
 	if err := decode(raw, &in); err != nil {
-		return merge.PrepareInput{}, err
-	}
-	var err error
-	if in.RequestID, err = text(in.RequestID, 1, 100); err != nil {
-		return merge.PrepareInput{}, err
+		return merge.Input{}, err
 	}
 	main := isMain(a)
 	switch {
 	case in.PRNumber <= 0, in.ExpectedSHA != "" && !isSHA(in.ExpectedSHA),
-		!main && (in.ExpectedSHA == "" || in.Repository != ""),
+		!withSHA && in.ExpectedSHA != "",
+		withSHA && !main && in.ExpectedSHA == "",
+		!main && in.Repository != "",
 		(in.ProjectID == "") == (in.Repository == ""):
-		return merge.PrepareInput{}, errValidation
+		return merge.Input{}, errValidation
 	}
 	if s.Merge == nil {
-		return merge.PrepareInput{}, failure("unavailable", "merges are not available")
+		return merge.Input{}, failure("unavailable", "merges are not available")
 	}
+	var err error
 	if in.Repository == "" {
 		if in.ProjectID, err = text(in.ProjectID, 1, 100); err != nil {
-			return merge.PrepareInput{}, err
+			return merge.Input{}, err
 		}
+	} else if in.Repository, err = text(in.Repository, 3, 200); err != nil {
+		return merge.Input{}, err
 	}
 	if !main {
 		if err := projectAuthority(a, in.ProjectID); err != nil {
-			return merge.PrepareInput{}, err
+			return merge.Input{}, err
 		}
 	}
-	return merge.PrepareInput{
-		OwnerID: a.UserID, ProjectID: in.ProjectID, Repository: in.Repository, SessionID: a.BindingID,
-		PRNumber: in.PRNumber, ExpectedSHA: in.ExpectedSHA, RequestID: in.RequestID,
+	return merge.Input{
+		OwnerID: a.UserID, ProjectID: in.ProjectID, Repository: in.Repository,
+		PRNumber: in.PRNumber, ExpectedSHA: in.ExpectedSHA,
 	}, nil
 }
 
-func (s *Server) prepareMerge(ctx context.Context, a agentauth.Actor, raw json.RawMessage) (Result, error) {
-	in, err := s.decodePR(ctx, a, raw)
-	if err != nil {
-		return Result{}, err
-	}
-	v, err := s.Merge.Prepare(ctx, in)
-	return mergeResult(v, err)
-}
-
 func (s *Server) mergePullRequest(ctx context.Context, a agentauth.Actor, raw json.RawMessage) (Result, error) {
-	in, err := s.decodePR(ctx, a, raw)
+	in, err := s.decodePR(a, raw, true)
 	if err != nil {
 		return Result{}, err
 	}
-	v, err := s.Merge.Merge(ctx, in)
-	return mergeResult(v, err)
+	return mergeResult(s.Merge.Merge(ctx, in, false))
 }
 
-type proposalInput struct {
-	ProposalID string `json:"proposal_id"`
-	RequestID  string `json:"request_id"`
-}
-
-func (s *Server) decodeProposal(raw json.RawMessage) (proposalInput, error) {
-	var in proposalInput
-	if err := decode(raw, &in); err != nil {
-		return in, err
-	}
-	var err error
-	if in.ProposalID, err = text(in.ProposalID, 1, 100); err != nil {
-		return in, err
-	}
-	if in.RequestID, err = text(in.RequestID, 1, 100); err != nil {
-		return in, err
-	}
-	if s.Merge == nil {
-		return in, failure("unavailable", "merges are not available")
-	}
-	return in, nil
-}
-
+// mergeApproved is served only on the approval surface, which kagent binds with requireApproval:
+// the owner approved this exact call before it reached Mainloop.
 func (s *Server) mergeApproved(ctx context.Context, a agentauth.Actor, raw json.RawMessage) (Result, error) {
-	in, err := s.decodeProposal(raw)
+	in, err := s.decodePR(a, raw, true)
 	if err != nil {
 		return Result{}, err
 	}
-	v, err := s.Merge.MergeApproved(ctx, merge.ApprovedInput{
-		OwnerID: a.UserID, SessionID: a.BindingID, ProposalID: in.ProposalID, RequestID: in.RequestID, ActorProjectID: a.ProjectID, ActorMain: isMain(a),
-	})
-	return mergeResult(v, err)
+	return mergeResult(s.Merge.Merge(ctx, in, true))
 }
 
 func (s *Server) mergeStatus(ctx context.Context, a agentauth.Actor, raw json.RawMessage) (Result, error) {
-	in, err := s.decodeProposal(raw)
+	in, err := s.decodePR(a, raw, false)
 	if err != nil {
 		return Result{}, err
 	}
-	v, err := s.Merge.Status(ctx, a.UserID, a.ProjectID, isMain(a), in.ProposalID, in.RequestID)
-	return mergeResult(v, err)
+	return mergeResult(s.Merge.Status(ctx, in))
 }
 
 func isSHA(v string) bool {
@@ -252,34 +218,31 @@ func isSHA(v string) bool {
 	return strings.Trim(v, "0123456789abcdef") == ""
 }
 
-// mergeResult shows a proposal's state to the agent. A refusal that still carries a view (the
-// evidence was unavailable) is an error result; the agent reads the code.
-func mergeResult(v merge.View, err error) (Result, error) {
+// mergeResult shows where a pull request stands to the agent, or why the merge was refused.
+func mergeResult(r merge.Result, err error) (Result, error) {
 	if err != nil {
 		return Result{}, mergeFailure(err)
 	}
-	summary, err := structured(v.Summary)
-	if err != nil {
-		return Result{}, err
-	}
 	m := map[string]any{
-		"proposal_id": v.ProposalID, "status": v.Status, "state": string(v.State), "route": string(v.Route),
-		"repository": v.Repository, "pr_number": v.PRNumber, "head_sha": v.HeadSHA, "summary": summary,
-		"summary_digest": v.Digest,
+		"project_id": r.ProjectID, "repository": r.Repository, "pr_number": r.PRNumber,
+		"merge_policy": string(r.Policy), "state": r.State, "head_sha": r.HeadSHA,
 	}
-	if v.Detail != "" {
-		m["detail"] = v.Detail
+	line := fmt.Sprintf("%s#%d: %s at %s", r.Repository, r.PRNumber, r.State, r.HeadSHA)
+	if r.Draft {
+		m["draft"] = true
 	}
-	if v.MergeSHA != "" {
-		m["merge_sha"] = v.MergeSHA
+	if r.CI != "" {
+		m["ci_state"] = string(r.CI)
+		line += ", checks " + string(r.CI)
 	}
-	if v.Deadline != nil {
-		m["deadline"] = v.Deadline.UTC().Format("2006-01-02T15:04:05Z")
+	if r.MergeSHA != "" {
+		m["merge_sha"] = r.MergeSHA
+		line += ", merge commit " + r.MergeSHA
 	}
-	line := fmt.Sprintf("merge %s of %s#%d: %s", v.ProposalID, v.Repository, v.PRNumber, v.Status)
-	if v.Detail != "" {
-		line += " (" + v.Detail + ")"
+	if r.URL != "" {
+		m["url"] = r.URL
 	}
+	line += " (merge policy " + string(r.Policy) + ")"
 	m["text"] = line
 	return Result{Text: line, Structured: m}, nil
 }
@@ -290,9 +253,7 @@ func mergeFailure(err error) error {
 	case errors.As(err, &r):
 		return failure(r.Code, r.Message)
 	case errors.Is(err, merge.ErrNotFound):
-		return failure("not_found", "no such project or proposal")
-	case errors.Is(err, merge.ErrConflict):
-		return failure("request_payload_conflict", "this request_id was used with other arguments")
+		return failure("not_found", "no such project or pull request")
 	}
 	return err
 }

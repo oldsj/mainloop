@@ -26,10 +26,8 @@ import (
 	"github.com/oldsj/mainloop/server/internal/health"
 	"github.com/oldsj/mainloop/server/internal/hitl"
 	"github.com/oldsj/mainloop/server/internal/httpx"
-	"github.com/oldsj/mainloop/server/internal/merge"
 	"github.com/oldsj/mainloop/server/internal/ownermemory"
 	"github.com/oldsj/mainloop/server/internal/preview"
-	"github.com/oldsj/mainloop/server/internal/privileged"
 	"github.com/oldsj/mainloop/server/internal/projects"
 	"github.com/oldsj/mainloop/server/internal/providers"
 	"github.com/oldsj/mainloop/server/internal/schedules"
@@ -65,12 +63,10 @@ type Server struct {
 	*attention.AttentionAPI
 	*health.DataAPI
 	*schedules.SchedulesAPI
-	*merge.MergeAPI
 	*devloop.DevloopAPI
 	*dotfiles.DotfilesAPI
 	*transcripts.TranscriptsAPI
 	*preview.GrantAPI
-	*privileged.PrivilegedAPI
 	*devices.DevicesAPI
 	*ownermemory.OwnerMemoryAPI
 
@@ -124,8 +120,6 @@ type Deps struct {
 	Schedules *schedules.Service
 	// Transcripts serves stored session transcripts and their search.
 	Transcripts *transcripts.Service
-	// Merge serves the owner's read of a merge proposal's details. Nil answers that route with 503.
-	Merge *merge.Service
 	// Devloop serves the owner's view of the mainloop-dev lease. Nil answers those routes with 501
 	// (the fallback), since devloop's own operator flag already covers "not configured".
 	Devloop *devloop.LeaseService
@@ -208,25 +202,14 @@ func New(d Deps) *Server {
 		AttentionAPI:    attention.NewAPI(d.Attention),
 		DataAPI:         health.NewAPI(d.Health),
 		SchedulesAPI:    schedules.NewAPI(d.Schedules),
-		MergeAPI:        &merge.MergeAPI{Svc: d.Merge, OwnerID: d.Config.Identity.OwnerID},
 		DevloopAPI:      devloop.NewAPI(d.Devloop),
 		DotfilesAPI:     dotfiles.NewAPI(d.Pool, d.Config.Identity.OwnerID),
 		TranscriptsAPI:  transcripts.NewAPI(d.Transcripts),
 		GrantAPI:        &preview.GrantAPI{Proxy: d.Preview, AuthOff: d.Auth == nil || d.Auth.Mode == auth.ModeOff},
-		PrivilegedAPI:   privilegedAPI(d),
 		DevicesAPI:      devicesAPI,
 		OwnerMemoryAPI:  &ownermemory.OwnerMemoryAPI{Pool: d.Pool, OwnerID: d.Config.Identity.OwnerID},
 		deps:            d,
 	}
-}
-
-// privilegedAPI serves the audit, and the approval mode when an executor is deployed.
-func privilegedAPI(d Deps) *privileged.PrivilegedAPI {
-	a := &privileged.PrivilegedAPI{Pool: d.Pool, OwnerID: d.Config.Identity.OwnerID}
-	if d.Config.PrivilegedExecutorEnabled {
-		a.ApprovalMode = string(d.Config.PrivilegedApprovalsMode)
-	}
-	return a
 }
 
 // Handler returns the owner API: the strict handlers behind request validation, the body cap,

@@ -26,7 +26,7 @@ import (
 var readOnlyTools = []string{
 	"check_status", "get_issue", "get_pull_request", "get_pull_request_merge_status", "list_dependabot_alerts", "loop_list", "task_get",
 	"task_history", "task_transcript", "transcript_search", "project_context", "owner_memory", "task_list", "topics", "whoami", "list_models",
-	"get_privileged_action", "schedule_list",
+	"schedule_list",
 }
 
 // A writeCase calls one write tool with arguments valid enough to reach its write. prepare runs
@@ -100,7 +100,7 @@ func memoryProject(t *testing.T, h *harness) {
 }
 
 func mergeArgs() map[string]any {
-	return map[string]any{"project_id": "p1", "pr_number": 1, "expected_sha": prTip, "request_id": "dead"}
+	return map[string]any{"project_id": "p1", "pr_number": 1, "expected_sha": prTip}
 }
 
 var writeCases = []writeCase{
@@ -224,8 +224,6 @@ var writeCases = []writeCase{
 		prepare: func(*testing.T, *harness, *prHarness, authtest.Seeded) map[string]any {
 			return map[string]any{"project_id": "p1", "branch": "feature", "expected_sha": prTip, "title": "Add a thing", "body": "Because.", "request_id": "dead"}
 		}},
-	{tool: "prepare_pull_request_merge", prs: true,
-		prepare: func(*testing.T, *harness, *prHarness, authtest.Seeded) map[string]any { return mergeArgs() }},
 	{tool: "merge_pull_request", prs: true,
 		prepare: func(*testing.T, *harness, *prHarness, authtest.Seeded) map[string]any { return mergeArgs() }},
 	{tool: "merge_pull_request_with_approval", prs: true, path: mcpserver.PathApproval,
@@ -233,14 +231,7 @@ var writeCases = []writeCase{
 			if _, err := p.pool.Exec(context.Background(), `UPDATE projects SET merge_policy = 'approval' WHERE id = 'p1'`); err != nil {
 				t.Fatal(err)
 			}
-			args := mergeArgs()
-			args["request_id"] = "live"
-			proposal, _ := setupCall(t, p.harness, a, "merge_pull_request", args)["proposal_id"].(string)
-			if _, err := p.pool.Exec(context.Background(), `UPDATE agent_bindings SET kagent_session_id = 'k1' WHERE session_id = $1`, a.SessionID); err != nil {
-				t.Fatal(err)
-			}
-			p.consent(t, a.SessionID, proposal, "dead")
-			return map[string]any{"proposal_id": proposal, "request_id": "dead"}
+			return mergeArgs()
 		}},
 	{tool: "create_issue", prs: true, role: dbstate.RoleMain, grant: dbstate.GrantCoordination,
 		prepare: func(*testing.T, *harness, *prHarness, authtest.Seeded) map[string]any {
@@ -275,15 +266,6 @@ var writeCases = []writeCase{
 	{tool: "project_propose", role: dbstate.RoleMain, grant: dbstate.GrantCoordination,
 		prepare: func(*testing.T, *harness, *prHarness, authtest.Seeded) map[string]any {
 			return map[string]any{"request_id": "r1", "repository": "oldsj/opencozy-next", "why": "pilot"}
-		}},
-	{tool: "request_privileged_action", role: dbstate.RoleMain, grant: dbstate.GrantCoordination,
-		prepare: func(*testing.T, *harness, *prHarness, authtest.Seeded) map[string]any {
-			return privilegedMergeArgs("r1")
-		}},
-	{tool: "cancel_privileged_action", role: dbstate.RoleMain, grant: dbstate.GrantCoordination,
-		prepare: func(t *testing.T, h *harness, _ *prHarness, a authtest.Seeded) map[string]any {
-			r := setupCall(t, h, a, "request_privileged_action", privilegedMergeArgs("r1"))
-			return map[string]any{"action_id": r["action_id"]}
 		}},
 	// get_verification may write the project's cached CI detection.
 	{tool: "get_verification", prs: true,

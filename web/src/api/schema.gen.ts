@@ -607,66 +607,6 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
-  '/privileged-actions': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /**
-     * List Privileged Actions
-     * @description The owner's privileged actions, newest first (docs/specs/privileged-actions.md). Read-only; approvals happen on the Needs-you card.
-     */
-    get: operations['listPrivilegedActions'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/privileged-actions/approval-mode': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /**
-     * Get Privileged Approval Mode
-     * @description How this instance takes the owner's approval of the executor's action types (docs/specs/privileged-actions.md, "Approval channels"). `web` runs an approval the web app recorded, with no signature to check; `signed` runs only an approval a pinned phone signed with Touch ID. `null` when no executor is deployed.
-     */
-    get: operations['getPrivilegedApprovalMode'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/privileged-actions/{action_id}': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /**
-     * Get Privileged Action
-     * @description One privileged action with what was asked, the facts the owner approved, the outcome and every step taken.
-     */
-    get: operations['getPrivilegedAction'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
   '/projects': {
     parameters: {
       query?: never;
@@ -2351,99 +2291,6 @@ export interface components {
        */
       dismissible: boolean;
     };
-    /**
-     * PrivilegedActionState
-     * @enum {string}
-     */
-    PrivilegedActionState:
-      | 'requested'
-      | 'pending_approval'
-      | 'preflight_failed'
-      | 'approved'
-      | 'executing'
-      | 'succeeded'
-      | 'failed'
-      | 'stale'
-      | 'denied'
-      | 'expired'
-      | 'cancelled'
-      | 'uncertain';
-    /**
-     * PrivilegedApprovalChannel
-     * @description How the owner approved: `web` from the web app, whose answer carries no signature, or `phone-signed` from a phone, with a token its Touch ID approval key signed.
-     * @enum {string}
-     */
-    PrivilegedApprovalChannel: 'web' | 'phone-signed';
-    /** PrivilegedApprovalMode */
-    PrivilegedApprovalMode: {
-      /** @description `web`: the executor runs approvals the web app recorded, so a compromised serve-api could approve an action itself. `signed`: only an approval a pinned phone signed. Null when no executor is deployed. */
-      mode: ('web' | 'signed') | null;
-    };
-    /** PrivilegedActionSummary */
-    PrivilegedActionSummary: {
-      id: string;
-      /** @description The catalog type, e.g. github.pr_merge or onepassword.item_to_secret. */
-      type: string;
-      state: components['schemas']['PrivilegedActionState'];
-      /** @description The card's title once the facts are frozen; the type before. */
-      title: string;
-      requester_role: string;
-      requester_session_id: string;
-      requester_task_id: string | null;
-      /** @description The agent's claim, never checked by Mainloop. */
-      reason: string;
-      /** Format: date-time */
-      created_at: string;
-      /** Format: date-time */
-      expires_at: string;
-      decided_at: string | null;
-      finished_at: string | null;
-      decision_note: string | null;
-      /** @description How the owner approved; null until an approval. */
-      approval_channel: components['schemas']['PrivilegedApprovalChannel'] | null;
-      last_error: string | null;
-    };
-    /** PrivilegedActionDetail */
-    PrivilegedActionDetail: {
-      action: components['schemas']['PrivilegedActionSummary'];
-      /** @description The card's text as the owner saw it; empty before the facts are frozen. */
-      body: string;
-      /** @description The canonical arguments. */
-      args: {
-        [key: string]: unknown;
-      };
-      /** @description What preflight read, which the approval's digest covers. Never a secret value. */
-      frozen_facts: {
-        [key: string]: unknown;
-      } | null;
-      digest: string | null;
-      /** @description The canonical JSON the digest is the SHA-256 of: the type and its version, the arguments, the frozen facts, the requester, the action id, the expiry and the catalog version. A phone hashes these bytes itself and shows what it parsed from them before it signs an approval. Null before the facts are frozen. */
-      canonical_record: string | null;
-      result: {
-        [key: string]: unknown;
-      } | null;
-      attempts: number;
-      /** @enum {string} */
-      delivery_state: 'none' | 'pending' | 'delivered' | 'undeliverable';
-      events: components['schemas']['PrivilegedActionEvent'][];
-      /** @description The device signature the approval carried; null for an approval from the web app, or none. */
-      approval: components['schemas']['PrivilegedActionApproval'] | null;
-    };
-    /** @description An approval signed with a device's Touch ID approval key. */
-    PrivilegedActionApproval: {
-      device_id: string;
-      /** Format: date-time */
-      signed_at: string;
-    };
-    /** PrivilegedActionEvent */
-    PrivilegedActionEvent: {
-      /** Format: int64 */
-      id: number;
-      step: string;
-      detail: string;
-      /** Format: date-time */
-      created_at: string;
-    };
     /** AskUserAnswer */
     AskUserAnswer: {
       /** Answer */
@@ -2464,7 +2311,7 @@ export interface components {
     /** AttentionItem */
     AttentionItem: {
       /**
-       * @description Closed reason for reconciliation attention; absent for other sources.
+       * @description Closed reason for reconciliation and task liveness attention; absent for other sources.
        * @enum {string}
        */
       reason_code?:
@@ -5202,14 +5049,6 @@ export interface components {
       current: boolean;
       /** @description The device's APNs token, if it set one. Null when it has none. */
       push: components['schemas']['DevicePush'] | null;
-      /** @description The device's Touch ID approval key, registered with the device; null for a device registered without one. Public: the owner pins it in the executor's configuration. */
-      approval_key: components['schemas']['DeviceApprovalKey'] | null;
-    };
-    /** @description A device's approval key, which signs approvals of privileged actions behind Touch ID. */
-    DeviceApprovalKey: {
-      /** @description RFC 7638 SHA-256 thumbprint of the key, unpadded base64url. */
-      thumbprint: string;
-      jwk: components['schemas']['DeviceKey'];
     };
     /** @description A device's APNs token, without the token itself. */
     DevicePush: {
@@ -5255,8 +5094,6 @@ export interface components {
       /** @enum {string} */
       platform: 'ios';
       request_key: components['schemas']['DeviceKey'];
-      /** @description A second key, which signs approvals of privileged actions and needs Touch ID for each signature. Optional; it must differ from the request key and can't be added later. */
-      approval_key?: components['schemas']['DeviceKey'];
     };
     DevloopLease: {
       /** @enum {string} */
@@ -6831,7 +6668,7 @@ export interface components {
       role?: string | null;
       provider?: string | null;
     };
-    /** @description Owner-scoped native request (an approval or a question from a native agent) with the owner's latest decision. */
+    /** @description Owner-scoped native request, an approval or a question from a native agent, with the owner's latest decision. */
     HITLView: {
       request: components['schemas']['HITLProjection'];
       response: components['schemas']['DecisionReceipt'] | null;
@@ -8922,116 +8759,6 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['HealthEvents'];
-        };
-      };
-      401: components['responses']['Unauthorized'];
-      /** @description Forbidden */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['HTTPError'];
-        };
-      };
-      /** @description Not Found */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['HTTPError'];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['HTTPValidationError'];
-        };
-      };
-    };
-  };
-  listPrivilegedActions: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['PrivilegedActionSummary'][];
-        };
-      };
-      401: components['responses']['Unauthorized'];
-      /** @description Forbidden */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['HTTPError'];
-        };
-      };
-    };
-  };
-  getPrivilegedApprovalMode: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['PrivilegedApprovalMode'];
-        };
-      };
-      401: components['responses']['Unauthorized'];
-      /** @description Forbidden */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['HTTPError'];
-        };
-      };
-    };
-  };
-  getPrivilegedAction: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        action_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['PrivilegedActionDetail'];
         };
       };
       401: components['responses']['Unauthorized'];

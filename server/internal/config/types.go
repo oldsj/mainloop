@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"io"
 	"regexp"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -28,34 +27,6 @@ func (s *Seconds) UnmarshalText(text []byte) error {
 		return errors.New("must be a positive number of seconds")
 	}
 	*s = Seconds(time.Duration(v * float64(time.Second)))
-	return nil
-}
-
-// AgentRefs is a comma-separated list of kagent Agents, each "name" or "namespace/name". A bare name
-// has no namespace here: the user of the list gives it the kagent namespace.
-type AgentRefs []AgentRef
-
-// UnmarshalText parses the list. Names and namespaces are DNS labels; duplicates are refused.
-func (r *AgentRefs) UnmarshalText(text []byte) error {
-	var out AgentRefs
-	for _, item := range strings.Split(string(text), ",") {
-		if item = strings.TrimSpace(item); item == "" {
-			continue
-		}
-		ns, name, ok := strings.Cut(item, "/")
-		if !ok {
-			ns, name = "", item
-		}
-		if !dnsLabel.MatchString(name) || ns != "" && !dnsLabel.MatchString(ns) || ok && ns == "" {
-			return errors.New("each Agent is a name or namespace/name, as DNS labels")
-		}
-		ref := AgentRef{Namespace: ns, Name: name}
-		if slices.Contains(out, ref) {
-			return errors.New("an Agent is listed twice")
-		}
-		out = append(out, ref)
-	}
-	*r = out
 	return nil
 }
 
@@ -368,105 +339,6 @@ func (ps *ProviderProfiles) UnmarshalText(text []byte) error {
 		}
 	}
 	*ps = list
-	return nil
-}
-
-// Merge configuration limits.
-const (
-	MaxMergeConfigurationBytes = 128 * 1024
-	MaxMergeConfigurations     = 100
-	MergeToolName              = "merge_pull_request_with_approval"
-	MergeOperation             = "mainloop.merge_pull_request_with_approval.v1"
-)
-
-// MergeConfiguration maps one AgentTemplate and provider to the protected merge tool.
-type MergeConfiguration struct {
-	TemplateName    string `json:"template_name"`
-	Provider        string `json:"provider"`
-	CompiledAlias   string `json:"compiled_alias"`
-	Endpoint        string `json:"endpoint"`
-	Tool            string `json:"tool"`
-	RequireApproval bool   `json:"require_approval"`
-	Operation       string `json:"operation"`
-}
-
-// UnmarshalJSON applies the field defaults before strict decoding.
-func (m *MergeConfiguration) UnmarshalJSON(data []byte) error {
-	type plain MergeConfiguration
-	v := plain{Operation: MergeOperation}
-	if err := decodeStrict(data, &v); err != nil {
-		return err
-	}
-	*m = MergeConfiguration(v)
-	return nil
-}
-
-// PublicName returns the provider-qualified tool name the agent sees.
-func (m MergeConfiguration) PublicName() string {
-	if m.Provider == NativeClaude {
-		return "mcp__" + m.CompiledAlias + "__" + m.Tool
-	}
-	return m.CompiledAlias + "." + m.Tool
-}
-
-func (m MergeConfiguration) validate() error {
-	if m.TemplateName == "" || m.CompiledAlias == "" || m.Endpoint == "" {
-		return errors.New("template_name, compiled_alias and endpoint must not be empty")
-	}
-	if m.Provider != NativeClaude && m.Provider != NativeCodex {
-		return errors.New("provider must be claude or codex")
-	}
-	if m.Tool != MergeToolName {
-		return errors.New("tool must be " + MergeToolName)
-	}
-	if !m.RequireApproval {
-		return errors.New("require_approval must be true")
-	}
-	if m.Operation != MergeOperation {
-		return errors.New("operation must be " + MergeOperation)
-	}
-	return nil
-}
-
-// legacyMergeKeys mark the retired per-session merge configuration shape.
-var legacyMergeKeys = []string{"owner_id", "binding_id", "runtime_session_id", "prepared_revision"}
-
-// MergeConfigurations is the validated MAINLOOP_MERGE_CONFIGURATIONS JSON array.
-type MergeConfigurations []MergeConfiguration
-
-// UnmarshalText parses and validates the bounded JSON array. Errors never quote the value.
-func (ms *MergeConfigurations) UnmarshalText(text []byte) error {
-	if len(text) > MaxMergeConfigurationBytes {
-		return errors.New("exceeds 128 KiB")
-	}
-	if len(bytes.TrimSpace(text)) == 0 {
-		*ms = nil
-		return nil
-	}
-	var raw []map[string]json.RawMessage
-	if err := json.Unmarshal(text, &raw); err != nil {
-		return errors.New("must be a JSON array of objects")
-	}
-	for _, item := range raw {
-		for _, key := range legacyMergeKeys {
-			if _, ok := item[key]; ok {
-				return errors.New("legacy per-session merge configuration is unsupported; use template_name and provider mappings")
-			}
-		}
-	}
-	if len(raw) > MaxMergeConfigurations {
-		return errors.New("exceeds 100 entries")
-	}
-	var list []MergeConfiguration
-	if err := decodeStrict(text, &list); err != nil {
-		return errors.New("contains an invalid template mapping")
-	}
-	for _, m := range list {
-		if err := m.validate(); err != nil {
-			return errors.New("contains an invalid template mapping: " + err.Error())
-		}
-	}
-	*ms = list
 	return nil
 }
 

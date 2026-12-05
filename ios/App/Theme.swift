@@ -2,7 +2,7 @@ import MainloopCore
 import SwiftUI
 import UIKit
 
-/// The web app's look for the native screens (first run, the approval sheet, This iPhone): the
+/// The web app's look for the native screens (first run and This iPhone): the
 /// default theme's colours (`Palette`, checked against web/design/tokens.json), square corners, and
 /// one monospaced family. The web's font stack starts with `ui-monospace`, which WebKit resolves to
 /// SF Mono, so the system's monospaced design here is the font the web view shows.

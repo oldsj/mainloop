@@ -12,7 +12,6 @@
 //     still held by final tasks or older attempts. Confirmation clears the stop's need. Its kind is
 //     always 'problem': it is Mainloop's own recovery work, not yet an owner decision, so it does
 //     not count toward Needs-you (see [Service.Snapshot]).
-//   - merge_proposal: one item per proposal awaiting approval, linked to its canonical HITL ask.
 //   - turn_stalled: one item per stalled turn (no task activity past its allowance) of the main
 //     thread or a standalone session, opened and resolved by [Service.SyncTasks] from the sessions
 //     ledger's stalled_at. A task-owned session is left to the task liveness sweep.
@@ -56,7 +55,6 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/oldsj/mainloop/server/internal/api"
-	"github.com/oldsj/mainloop/server/internal/auth"
 	"github.com/oldsj/mainloop/server/internal/config"
 	"github.com/oldsj/mainloop/server/internal/db/dbq"
 	"github.com/oldsj/mainloop/server/internal/db/dbstate"
@@ -70,7 +68,6 @@ const (
 	SourceHITL              = "hitl_request"
 	SourceTaskDecision      = "task_decision"
 	SourceReconciliation    = "task_reconciliation"
-	SourceMerge             = "merge_proposal"
 	SourceStalledTurn       = "turn_stalled"
 	SourceQueue             = "queue"
 	SourceProjectMemory     = "project_memory"
@@ -97,18 +94,6 @@ var (
 	ErrForbidden = errors.New("forbidden")
 )
 
-// PrivilegedDigestKey is the context key a privileged action's card carries its digest under
-// (privileged.ContextDigest). Approving such a card is checked by PrivilegedApprovals; without
-// one, a device can't approve it (docs/specs/devices.md).
-const PrivilegedDigestKey = "privileged_action_digest"
-
-// PrivilegedApprovals checks an Approve of a privileged action's card, inside the answer's
-// transaction, given the card's context and the answer's metadata. ctx carries the caller's
-// principal. An error refuses the answer; wrap ErrForbidden to say why.
-type PrivilegedApprovals interface {
-	CheckApprove(ctx context.Context, tx pgx.Tx, card map[string]any, metadata []byte) error
-}
-
 // AnswerHook checks, and acts on, the owner's answer to a queue item another slice opened, inside
 // the answer's transaction. ctx carries the caller's principal. An error refuses the answer and
 // undoes the hook's writes; wrap ErrForbidden or ErrInvalid to say why.
@@ -121,8 +106,6 @@ type Service struct {
 	Log     *slog.Logger
 	// SweepEvery is the period of the task-decision sweep. Zero means 3 seconds.
 	SweepEvery time.Duration
-	// Approvals checks an Approve of a privileged action's card. Nil refuses a device's.
-	Approvals PrivilegedApprovals
 	// Now is the clock owner memory is aged by; nil means time.Now.
 	Now func() time.Time
 
@@ -154,7 +137,7 @@ func (s *Service) Sweep() reconcile.Sweep {
 	return reconcile.Sweep{Name: "attention", Every: every, Run: s.SyncTasks}
 }
 
-// SyncTasks opens items for owner decisions, reconciliation needs, merge proposals, stalled turns,
+// SyncTasks opens items for owner decisions, reconciliation needs, stalled turns,
 // project memory proposals and loops stopped for no progress, and resolves the items whose need
 // has ended: a decision that cleared, a question of a finished task, an item of a finished or
 // archived session, an item whose task has finished or whose attempt was replaced, archived or
@@ -186,7 +169,6 @@ func (s *Service) SyncTasks(ctx context.Context) error {
 		for _, step := range []func(context.Context, string) ([]string, error){
 			q.OpenTaskDecisionAttention, q.ResolveStaleTaskDecisions, q.ResolveQueueForFinishedTasks,
 			q.OpenTaskReconciliationAttention, q.ResolveTaskReconciliationAttention,
-			q.OpenMergeProposalAttention, q.ResolveMergeProposalAttention,
 			q.OpenStalledTurnAttention, q.ResolveStalledTurnAttention,
 			q.OpenProjectMemoryAttention, q.ResolveProjectMemoryAttention,
 			openOwnerMemory, resolveOwnerMemory,
@@ -419,17 +401,6 @@ func (s *Service) item(r dbq.AttentionItem) (api.AttentionItem, bool) {
 		out.Id = "memory:" + r.SourceID
 	case SourceOwnerMemory:
 		out.Id = "owner-memory:" + r.SourceID
-	case SourceMerge:
-		var detail struct {
-			RequestID string `json:"hitl_request_id"`
-		}
-		if json.Unmarshal(r.Detail, &detail) != nil || detail.RequestID == "" {
-			return out, false
-		}
-		out.Id = "merge:" + r.SourceID
-		item := r
-		item.SourceID = detail.RequestID
-		out.QueueItem = s.hitlQueueItem(item)
 	case SourceQueue:
 		out.Id, out.TaskId = "queue:"+r.SourceID, r.TaskID
 		qi, ok := s.queueItem(r)
@@ -606,7 +577,7 @@ func (s *Service) Respond(ctx context.Context, itemID string, body api.QueueItem
 	}
 	return events.InTxPublish(ctx, s.Pool, func(tx pgx.Tx) ([]events.Draft, error) {
 		q := dbq.New(tx)
-		if err := s.checkAnswer(ctx, tx, q, itemID, body.Response, meta); err != nil {
+		if err := s.checkAnswer(ctx, tx, q, itemID, body.Response); err != nil {
 			return nil, err
 		}
 		id, err := q.RespondQueueAttention(ctx, dbq.RespondQueueAttentionParams{
@@ -624,7 +595,7 @@ func (s *Service) Respond(ctx context.Context, itemID string, body api.QueueItem
 
 // checkAnswer refuses an answer the caller may not give, and runs the item's hook, before an open
 // item records it. An item that isn't open is left to whyNotAnswered.
-func (s *Service) checkAnswer(ctx context.Context, tx pgx.Tx, q *dbq.Queries, itemID, response string, metadata []byte) error {
+func (s *Service) checkAnswer(ctx context.Context, tx pgx.Tx, q *dbq.Queries, itemID, response string) error {
 	row, err := q.GetAttentionBySource(ctx, dbq.GetAttentionBySourceParams{OwnerID: s.OwnerID, SourceKind: SourceQueue, SourceID: itemID})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil
@@ -634,21 +605,6 @@ func (s *Service) checkAnswer(ctx context.Context, tx pgx.Tx, q *dbq.Queries, it
 	}
 	if row.State != dbstate.AttentionOpen {
 		return nil
-	}
-	if strings.EqualFold(strings.TrimSpace(response), "Approve") {
-		var d queueDetail
-		if err := json.Unmarshal(row.Detail, &d); err != nil {
-			return err
-		}
-		if _, privileged := d.Context[PrivilegedDigestKey]; privileged {
-			if s.Approvals != nil {
-				if err := s.Approvals.CheckApprove(ctx, tx, d.Context, metadata); err != nil {
-					return err
-				}
-			} else if p, ok := auth.FromContext(ctx); ok && p.Kind == auth.KindDevice {
-				return fmt.Errorf("%w: a privileged action is approved from the web app, not a device", ErrForbidden)
-			}
-		}
 	}
 	for prefix, h := range s.hooks {
 		if strings.HasPrefix(itemID, prefix) {
