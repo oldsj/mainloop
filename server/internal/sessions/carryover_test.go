@@ -142,7 +142,10 @@ func (e *env) seed(state dbstate.DeliveryState, user, reply string, age time.Dur
 const mainContextBlock = contextMarker + " You are the Mainloop main agent, the owner's home chat and the top of three layers. " +
 	"Send a project's work to its standing supervisor with `supervisor_send`; it delegates to workers and reviewers " +
 	"and reports back to you. `delegate` only work outside any project; those tasks report back to you. " +
-	"To make a repository a project, `project_propose` it; the owner approves it from one Needs-you card.\n\n" + agentcontext.Guidance
+	"To make a repository a project, `project_propose` it; the owner approves it from one Needs-you card. " +
+	"Keep this chat free: research and any multi-step job go async through `delegate`, `supervisor_send` or `follow_up`, " +
+	"never as a blocking foreground subagent. Reply at once with each task as `[<title>](/tasks/<id>)`, " +
+	"then relay its result when it comes back. A quick single lookup can stay inline.\n\n" + agentcontext.Guidance
 
 // withoutContext checks a sent text opens with the main's context block and returns what follows.
 func withoutContext(t *testing.T, got string) string {
