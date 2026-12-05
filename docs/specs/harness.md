@@ -96,7 +96,7 @@ image, resources and runtime come from that Agent's Harness.
 
 ## Failures
 
-The [migration](../../server/internal/db/migrations/01183_project_harness.sql) drops the environment
+The [migration](../../server/internal/db/migrations/01195_project_harness.sql) drops the environment
 tables and the pinned environments on workspaces, attempts and tasks, and adds `project_harnesses`.
 No existing project gets a Harness: every project starts on its provider's own workspace Agent until
 the owner picks one.
