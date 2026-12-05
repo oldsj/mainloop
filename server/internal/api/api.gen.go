@@ -681,22 +681,22 @@ func (e HealthToolAction) Valid() bool {
 
 // Defines values for HealthToolCategory.
 const (
-	HealthToolCategoryMcpError         HealthToolCategory = "mcp_error"
-	HealthToolCategoryNone             HealthToolCategory = "none"
-	HealthToolCategoryPermissionDenied HealthToolCategory = "permission_denied"
-	HealthToolCategoryToolError        HealthToolCategory = "tool_error"
+	McpError         HealthToolCategory = "mcp_error"
+	None             HealthToolCategory = "none"
+	PermissionDenied HealthToolCategory = "permission_denied"
+	ToolError        HealthToolCategory = "tool_error"
 )
 
 // Valid indicates whether the value is a known member of the HealthToolCategory enum.
 func (e HealthToolCategory) Valid() bool {
 	switch e {
-	case HealthToolCategoryMcpError:
+	case McpError:
 		return true
-	case HealthToolCategoryNone:
+	case None:
 		return true
-	case HealthToolCategoryPermissionDenied:
+	case PermissionDenied:
 		return true
-	case HealthToolCategoryToolError:
+	case ToolError:
 		return true
 	default:
 		return false
@@ -1564,138 +1564,6 @@ func (e MessageFileDirection) Valid() bool {
 	}
 }
 
-// Defines values for NativePreparationActionInfoSetupProfile.
-const (
-	NativePreparationActionInfoSetupProfileAgent      NativePreparationActionInfoSetupProfile = "agent"
-	NativePreparationActionInfoSetupProfileChild      NativePreparationActionInfoSetupProfile = "child"
-	NativePreparationActionInfoSetupProfileSupervisor NativePreparationActionInfoSetupProfile = "supervisor"
-)
-
-// Valid indicates whether the value is a known member of the NativePreparationActionInfoSetupProfile enum.
-func (e NativePreparationActionInfoSetupProfile) Valid() bool {
-	switch e {
-	case NativePreparationActionInfoSetupProfileAgent:
-		return true
-	case NativePreparationActionInfoSetupProfileChild:
-		return true
-	case NativePreparationActionInfoSetupProfileSupervisor:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for NativePreparationObservationOperation.
-const (
-	NativePreparationObservationOperationCreate      NativePreparationObservationOperation = "create"
-	NativePreparationObservationOperationDelete      NativePreparationObservationOperation = "delete"
-	NativePreparationObservationOperationNone        NativePreparationObservationOperation = "none"
-	NativePreparationObservationOperationResume      NativePreparationObservationOperation = "resume"
-	NativePreparationObservationOperationRevert      NativePreparationObservationOperation = "revert"
-	NativePreparationObservationOperationSuspend     NativePreparationObservationOperation = "suspend"
-	NativePreparationObservationOperationUnspecified NativePreparationObservationOperation = "unspecified"
-)
-
-// Valid indicates whether the value is a known member of the NativePreparationObservationOperation enum.
-func (e NativePreparationObservationOperation) Valid() bool {
-	switch e {
-	case NativePreparationObservationOperationCreate:
-		return true
-	case NativePreparationObservationOperationDelete:
-		return true
-	case NativePreparationObservationOperationNone:
-		return true
-	case NativePreparationObservationOperationResume:
-		return true
-	case NativePreparationObservationOperationRevert:
-		return true
-	case NativePreparationObservationOperationSuspend:
-		return true
-	case NativePreparationObservationOperationUnspecified:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for NativePreparationObservationReceiptStatus.
-const (
-	NativePreparationObservationReceiptStatusMissing     NativePreparationObservationReceiptStatus = "missing"
-	NativePreparationObservationReceiptStatusObserved    NativePreparationObservationReceiptStatus = "observed"
-	NativePreparationObservationReceiptStatusUnavailable NativePreparationObservationReceiptStatus = "unavailable"
-)
-
-// Valid indicates whether the value is a known member of the NativePreparationObservationReceiptStatus enum.
-func (e NativePreparationObservationReceiptStatus) Valid() bool {
-	switch e {
-	case NativePreparationObservationReceiptStatusMissing:
-		return true
-	case NativePreparationObservationReceiptStatusObserved:
-		return true
-	case NativePreparationObservationReceiptStatusUnavailable:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for NativePreparationObservationState.
-const (
-	NativePreparationObservationStateCreating    NativePreparationObservationState = "creating"
-	NativePreparationObservationStateDeleted     NativePreparationObservationState = "deleted"
-	NativePreparationObservationStateDeleting    NativePreparationObservationState = "deleting"
-	NativePreparationObservationStateFailed      NativePreparationObservationState = "failed"
-	NativePreparationObservationStateReady       NativePreparationObservationState = "ready"
-	NativePreparationObservationStateSuspended   NativePreparationObservationState = "suspended"
-	NativePreparationObservationStateUnspecified NativePreparationObservationState = "unspecified"
-)
-
-// Valid indicates whether the value is a known member of the NativePreparationObservationState enum.
-func (e NativePreparationObservationState) Valid() bool {
-	switch e {
-	case NativePreparationObservationStateCreating:
-		return true
-	case NativePreparationObservationStateDeleted:
-		return true
-	case NativePreparationObservationStateDeleting:
-		return true
-	case NativePreparationObservationStateFailed:
-		return true
-	case NativePreparationObservationStateReady:
-		return true
-	case NativePreparationObservationStateSuspended:
-		return true
-	case NativePreparationObservationStateUnspecified:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for NativePreparationReceiptInfoClassification.
-const (
-	NativePreparationReceiptInfoClassificationConfirmed       NativePreparationReceiptInfoClassification = "confirmed"
-	NativePreparationReceiptInfoClassificationDefiniteFailure NativePreparationReceiptInfoClassification = "definite-failure"
-	NativePreparationReceiptInfoClassificationPending         NativePreparationReceiptInfoClassification = "pending"
-	NativePreparationReceiptInfoClassificationUncertain       NativePreparationReceiptInfoClassification = "uncertain"
-)
-
-// Valid indicates whether the value is a known member of the NativePreparationReceiptInfoClassification enum.
-func (e NativePreparationReceiptInfoClassification) Valid() bool {
-	switch e {
-	case NativePreparationReceiptInfoClassificationConfirmed:
-		return true
-	case NativePreparationReceiptInfoClassificationDefiniteFailure:
-		return true
-	case NativePreparationReceiptInfoClassificationPending:
-		return true
-	case NativePreparationReceiptInfoClassificationUncertain:
-		return true
-	default:
-		return false
-	}
-}
-
 // Defines values for OwnerMemoryDecisionDecision.
 const (
 	OwnerMemoryDecisionDecisionAccept        OwnerMemoryDecisionDecision = "accept"
@@ -2233,78 +2101,6 @@ func (e SessionDefaultRole) Valid() bool {
 	case SessionDefaultRoleSupervisor:
 		return true
 	case SessionDefaultRoleWorker:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for SessionDotfilesStatus.
-const (
-	SessionDotfilesStatusNone        SessionDotfilesStatus = "none"
-	SessionDotfilesStatusReady       SessionDotfilesStatus = "ready"
-	SessionDotfilesStatusRefused     SessionDotfilesStatus = "refused"
-	SessionDotfilesStatusUnavailable SessionDotfilesStatus = "unavailable"
-)
-
-// Valid indicates whether the value is a known member of the SessionDotfilesStatus enum.
-func (e SessionDotfilesStatus) Valid() bool {
-	switch e {
-	case SessionDotfilesStatusNone:
-		return true
-	case SessionDotfilesStatusReady:
-		return true
-	case SessionDotfilesStatusRefused:
-		return true
-	case SessionDotfilesStatusUnavailable:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for SessionDotfilesRefreshReason.
-const (
-	SessionDotfilesRefreshReasonEmpty          SessionDotfilesRefreshReason = ""
-	SessionDotfilesRefreshReasonNoBundle       SessionDotfilesRefreshReason = "no_bundle"
-	SessionDotfilesRefreshReasonNotDeliverable SessionDotfilesRefreshReason = "not_deliverable"
-	SessionDotfilesRefreshReasonSessionGone    SessionDotfilesRefreshReason = "session_gone"
-	SessionDotfilesRefreshReasonUnsupported    SessionDotfilesRefreshReason = "unsupported"
-)
-
-// Valid indicates whether the value is a known member of the SessionDotfilesRefreshReason enum.
-func (e SessionDotfilesRefreshReason) Valid() bool {
-	switch e {
-	case SessionDotfilesRefreshReasonEmpty:
-		return true
-	case SessionDotfilesRefreshReasonNoBundle:
-		return true
-	case SessionDotfilesRefreshReasonNotDeliverable:
-		return true
-	case SessionDotfilesRefreshReasonSessionGone:
-		return true
-	case SessionDotfilesRefreshReasonUnsupported:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for SessionDotfilesRefreshState.
-const (
-	SessionDotfilesRefreshStateApplied SessionDotfilesRefreshState = "applied"
-	SessionDotfilesRefreshStateFailed  SessionDotfilesRefreshState = "failed"
-	SessionDotfilesRefreshStatePending SessionDotfilesRefreshState = "pending"
-)
-
-// Valid indicates whether the value is a known member of the SessionDotfilesRefreshState enum.
-func (e SessionDotfilesRefreshState) Valid() bool {
-	switch e {
-	case SessionDotfilesRefreshStateApplied:
-		return true
-	case SessionDotfilesRefreshStateFailed:
-		return true
-	case SessionDotfilesRefreshStatePending:
 		return true
 	default:
 		return false
@@ -2952,22 +2748,22 @@ func (e TaskLoopTrigger) Valid() bool {
 
 // Defines values for TaskOperationKind.
 const (
-	TaskOperationKindCancel   TaskOperationKind = "cancel"
-	TaskOperationKindCreate   TaskOperationKind = "create"
-	TaskOperationKindReassign TaskOperationKind = "reassign"
-	TaskOperationKindRetry    TaskOperationKind = "retry"
+	Cancel   TaskOperationKind = "cancel"
+	Create   TaskOperationKind = "create"
+	Reassign TaskOperationKind = "reassign"
+	Retry    TaskOperationKind = "retry"
 )
 
 // Valid indicates whether the value is a known member of the TaskOperationKind enum.
 func (e TaskOperationKind) Valid() bool {
 	switch e {
-	case TaskOperationKindCancel:
+	case Cancel:
 		return true
-	case TaskOperationKindCreate:
+	case Create:
 		return true
-	case TaskOperationKindReassign:
+	case Reassign:
 		return true
-	case TaskOperationKindRetry:
+	case Retry:
 		return true
 	default:
 		return false
@@ -3603,7 +3399,6 @@ const (
 	WorkspaceObservedStateFailed     WorkspaceObservedState = "failed"
 	WorkspaceObservedStateResuming   WorkspaceObservedState = "resuming"
 	WorkspaceObservedStateRunning    WorkspaceObservedState = "running"
-	WorkspaceObservedStateSuspended  WorkspaceObservedState = "suspended"
 	WorkspaceObservedStateSuspending WorkspaceObservedState = "suspending"
 	WorkspaceObservedStateUnknown    WorkspaceObservedState = "unknown"
 )
@@ -3616,8 +3411,6 @@ func (e WorkspaceObservedState) Valid() bool {
 	case WorkspaceObservedStateResuming:
 		return true
 	case WorkspaceObservedStateRunning:
-		return true
-	case WorkspaceObservedStateSuspended:
 		return true
 	case WorkspaceObservedStateSuspending:
 		return true
@@ -4205,34 +3998,6 @@ type DevloopTargetUpdate struct {
 	VclusterNamespace *string           `json:"vcluster_namespace,omitempty"`
 	VclusterServer    *string           `json:"vcluster_server,omitempty"`
 	Workload          string            `json:"workload"`
-}
-
-// DotfilesHead A session's dotfiles source as it is now, and the commit its ref names.
-type DotfilesHead struct {
-	// Commit The commit `ref` names now; null when it could not be resolved (see `reason`).
-	Commit *string `json:"commit"`
-	Path   string  `json:"path"`
-
-	// Reason Why `commit` is null; one of `app_not_installed`, `ref_not_found` or `repository_unavailable`.
-	Reason     string `json:"reason"`
-	Ref        string `json:"ref"`
-	Repository string `json:"repository"`
-}
-
-// DotfilesSource An agent dotfiles source. `repository` is a GitHub `owner/name` the Mainloop GitHub App can read, or `null` when none is set. `ref` is a branch, tag or full commit SHA, empty for the default branch. `path` is a directory in the repository, empty for its root.
-type DotfilesSource struct {
-	Path       string  `json:"path"`
-	Ref        string  `json:"ref"`
-	Repository *string `json:"repository"`
-	Version    int     `json:"version"`
-}
-
-// DotfilesSourceUpdate defines model for DotfilesSourceUpdate.
-type DotfilesSourceUpdate struct {
-	ExpectedVersion int     `json:"expected_version"`
-	Path            *string `json:"path,omitempty"`
-	Ref             *string `json:"ref,omitempty"`
-	Repository      *string `json:"repository"`
 }
 
 // EffectiveVerificationMode defines model for EffectiveVerificationMode.
@@ -5156,91 +4921,12 @@ type NativeDeliveryInfo struct {
 	TaskId *string `json:"task_id"`
 }
 
-// NativePreparationActionInfo Allowlisted original preparation inputs, with no workspace or configuration. An empty value is absent.
-type NativePreparationActionInfo struct {
-	ActionId         *string                                  `json:"action_id,omitempty"`
-	ActorUid         *string                                  `json:"actor_uid,omitempty"`
-	CreateRequestId  *string                                  `json:"create_request_id,omitempty"`
-	GenerationId     *string                                  `json:"generation_id,omitempty"`
-	PreparedRevision *string                                  `json:"prepared_revision,omitempty"`
-	SessionId        string                                   `json:"session_id"`
-	SetupDigest      *string                                  `json:"setup_digest,omitempty"`
-	SetupProfile     *NativePreparationActionInfoSetupProfile `json:"setup_profile,omitempty"`
-}
-
-// NativePreparationActionInfoSetupProfile defines model for NativePreparationActionInfo.SetupProfile.
-type NativePreparationActionInfoSetupProfile string
-
-// NativePreparationObservation Bounded projection of one existing GetSession response; no readiness claim. Optional fields are absent when unknown.
-type NativePreparationObservation struct {
-	ContextConfirmed bool                                  `json:"context_confirmed"`
-	ContextId        string                                `json:"context_id"`
-	Operation        NativePreparationObservationOperation `json:"operation"`
-	PreparedRevision *string                               `json:"prepared_revision,omitempty"`
-
-	// Receipt Saved action evidence, never a current dispatch grant.
-	Receipt       *NativePreparationReceiptInfo             `json:"receipt,omitempty"`
-	ReceiptStatus NativePreparationObservationReceiptStatus `json:"receipt_status"`
-
-	// RuntimeAssociation Observed active runtime identity; absence does not prove replacement.
-	RuntimeAssociation *NativeRuntimeAssociationInfo     `json:"runtime_association,omitempty"`
-	SessionId          string                            `json:"session_id"`
-	State              NativePreparationObservationState `json:"state"`
-}
-
-// NativePreparationObservationOperation defines model for NativePreparationObservation.Operation.
-type NativePreparationObservationOperation string
-
-// NativePreparationObservationReceiptStatus defines model for NativePreparationObservation.ReceiptStatus.
-type NativePreparationObservationReceiptStatus string
-
-// NativePreparationObservationState defines model for NativePreparationObservation.State.
-type NativePreparationObservationState string
-
-// NativePreparationReceiptInfo Saved action evidence, never a current dispatch grant.
-type NativePreparationReceiptInfo struct {
-	ChallengeId    *string                                     `json:"challenge_id,omitempty"`
-	Classification *NativePreparationReceiptInfoClassification `json:"classification,omitempty"`
-	ContextId      string                                      `json:"context_id"`
-
-	// EffectObservedAt Present protobuf Timestamp, retaining epoch zero and nanosecond precision.
-	EffectObservedAt    *NativePreparationTimestamp `json:"effect_observed_at,omitempty"`
-	Historical          bool                        `json:"historical"`
-	ObservationSequence uint64                      `json:"observation_sequence"`
-
-	// ObservedAt Present protobuf Timestamp, retaining epoch zero and nanosecond precision.
-	ObservedAt *NativePreparationTimestamp `json:"observed_at,omitempty"`
-
-	// Original Allowlisted original preparation inputs, with no workspace or configuration. An empty value is absent.
-	Original NativePreparationActionInfo `json:"original"`
-}
-
-// NativePreparationReceiptInfoClassification defines model for NativePreparationReceiptInfo.Classification.
-type NativePreparationReceiptInfoClassification string
-
-// NativePreparationTimestamp Present protobuf Timestamp, retaining epoch zero and nanosecond precision.
-type NativePreparationTimestamp struct {
-	Nanos   int   `json:"nanos"`
-	Seconds int64 `json:"seconds"`
-}
-
-// NativeRuntimeAssociationInfo Observed active runtime identity; absence does not prove replacement.
-type NativeRuntimeAssociationInfo struct {
-	ActorUid      string `json:"actor_uid"`
-	CurrentActive bool   `json:"current_active"`
-	GenerationId  string `json:"generation_id"`
-	Phase         string `json:"phase"`
-}
-
 // NativeSessionInfo Identity strip for a session bound to a native agent session in kagent.
 type NativeSessionInfo struct {
 	AgentName string `json:"agent_name"`
 
 	// Deliveries The newest 20 ledgered deliveries of the session, oldest first (the last item is the newest).
 	Deliveries []NativeDeliveryInfo `json:"deliveries"`
-
-	// Dotfiles The agent dotfiles chosen for the session's newest native Session. Absent or null when none were recorded (a Session created before Mainloop recorded them, or a server with no GitHub App).
-	Dotfiles *SessionDotfiles `json:"dotfiles,omitempty"`
 
 	// EffortOverride The owner's /effort override, null for the provider's default.
 	EffortOverride  *EffortLevel `json:"effort_override"`
@@ -5252,9 +4938,6 @@ type NativeSessionInfo struct {
 	ModelOverride   *string `json:"model_override"`
 	Note            *string `json:"note"`
 	ParentSessionId *string `json:"parent_session_id"`
-
-	// PreparationObservation Bounded projection of one existing GetSession response; no readiness claim. Optional fields are absent when unknown.
-	PreparationObservation *NativePreparationObservation `json:"preparation_observation,omitempty"`
 
 	// Restartable Whether POST /sessions/{session_id}/restart applies to this session (the main thread or a standalone native session that has not ended).
 	Restartable  *bool   `json:"restartable,omitempty"`
@@ -5286,6 +4969,25 @@ type OwnerDecision struct {
 	Action    string `json:"action"`
 	AttemptId string `json:"attempt_id"`
 	ReportId  string `json:"report_id"`
+}
+
+// OwnerInstructions defines model for OwnerInstructions.
+type OwnerInstructions struct {
+	// MaxBytes The most UTF-8 bytes the text may hold.
+	MaxBytes  int        `json:"max_bytes"`
+	Text      string     `json:"text"`
+	UpdatedAt *time.Time `json:"updated_at"`
+
+	// Version 0 when instructions were never set.
+	Version int `json:"version"`
+}
+
+// OwnerInstructionsUpdate defines model for OwnerInstructionsUpdate.
+type OwnerInstructionsUpdate struct {
+	ExpectedVersion int `json:"expected_version"`
+
+	// Text At most 8192 UTF-8 bytes; empty clears the instructions.
+	Text string `json:"text"`
 }
 
 // OwnerMemory defines model for OwnerMemory.
@@ -5330,9 +5032,6 @@ type OwnerMemoryEntry struct {
 	// DueAt When an active or lapsed entry is due for review (past for a due one): last_confirmed_at plus the review window. Null for other states.
 	DueAt *time.Time `json:"due_at"`
 	Id    string     `json:"id"`
-
-	// InDotfilesCommit The dotfiles commit whose AGENTS.md was found to hold this text, whitespace and case aside. Null when not found.
-	InDotfilesCommit *string `json:"in_dotfiles_commit"`
 
 	// LapsedAt When a lapsed entry stopped being loaded.
 	LapsedAt *time.Time `json:"lapsed_at"`
@@ -6109,94 +5808,6 @@ type SessionDefaultRole string
 // SessionDefaults Every session default the owner set.
 type SessionDefaults struct {
 	Defaults []SessionDefault `json:"defaults"`
-}
-
-// SessionDotfiles The agent dotfiles a native Session holds, pinned when its create was first sent or by its latest applied refresh; a fork has its source's.
-type SessionDotfiles struct {
-	// Commit The commit `ref` named when the dotfiles were pinned.
-	Commit *string `json:"commit"`
-
-	// Digest The SHA-256 of the exported bundle, when `status` is `ready`.
-	Digest *string `json:"digest"`
-
-	// Path The configured directory; empty means the repository root.
-	Path string `json:"path"`
-
-	// Reason Why there is no bundle, empty when `status` is `ready` or `none`. One of `app_not_installed`, `ref_not_found`, `repository_unavailable`, `over_limits`, `unsupported_file`, `nothing_to_export`, `secret_found` or `invalid_settings`.
-	Reason string `json:"reason"`
-
-	// Ref The configured branch, tag or commit; empty means the default branch.
-	Ref string `json:"ref"`
-
-	// Repository The source's repository, "owner/name"; empty when `status` is `none`.
-	Repository string `json:"repository"`
-
-	// Status `ready`: the source's directory at `commit` was exported; `digest` names the bundle.
-	// `none`: no source applies to the session. `unavailable`: the source could not be read
-	// when the Session was created (see `reason`). `refused`: the commit's directory cannot be
-	// exported (see `reason`).
-	Status SessionDotfilesStatus `json:"status"`
-}
-
-// SessionDotfilesStatus `ready`: the source's directory at `commit` was exported; `digest` names the bundle.
-// `none`: no source applies to the session. `unavailable`: the source could not be read
-// when the Session was created (see `reason`). `refused`: the commit's directory cannot be
-// exported (see `reason`).
-type SessionDotfilesStatus string
-
-// SessionDotfilesInfo defines model for SessionDotfilesInfo.
-type SessionDotfilesInfo struct {
-	// Behind Whether a refresh would give the Session other dotfiles than `current`.
-	Behind bool `json:"behind"`
-
-	// Current The dotfiles the session's native Session holds; null when none were recorded.
-	Current *SessionDotfiles `json:"current"`
-
-	// Refresh The session's latest refresh, if any.
-	Refresh *SessionDotfilesRefresh `json:"refresh"`
-
-	// Refreshable Whether POST /sessions/{session_id}/dotfiles/refresh applies to the session.
-	Refreshable bool `json:"refreshable"`
-
-	// Source The source that applies to the session now; null when none does.
-	Source *DotfilesHead `json:"source"`
-}
-
-// SessionDotfilesRefresh One refresh of a session's agent dotfiles.
-type SessionDotfilesRefresh struct {
-	CreatedAt time.Time `json:"created_at"`
-
-	// Dotfiles The dotfiles the refresh pinned; null until it has pinned them.
-	Dotfiles *SessionDotfiles `json:"dotfiles"`
-
-	// Id The refresh's request id.
-	Id string `json:"id"`
-
-	// Reason Why it failed, empty otherwise. `no_bundle`: the source gave no bundle (see the pin's
-	// `status` and `reason`). `not_deliverable`: the Session cannot download a bundle from
-	// Mainloop (no MCP credential). `session_gone`: the native Session it targeted no longer
-	// runs. `unsupported`: kagent cannot update a Session's dotfiles.
-	Reason SessionDotfilesRefreshReason `json:"reason"`
-
-	// State `pending` until kagent holds the dotfiles (`applied`) or the refresh cannot apply
-	// (`failed`).
-	State SessionDotfilesRefreshState `json:"state"`
-}
-
-// SessionDotfilesRefreshReason Why it failed, empty otherwise. `no_bundle`: the source gave no bundle (see the pin's
-// `status` and `reason`). `not_deliverable`: the Session cannot download a bundle from
-// Mainloop (no MCP credential). `session_gone`: the native Session it targeted no longer
-// runs. `unsupported`: kagent cannot update a Session's dotfiles.
-type SessionDotfilesRefreshReason string
-
-// SessionDotfilesRefreshState `pending` until kagent holds the dotfiles (`applied`) or the refresh cannot apply
-// (`failed`).
-type SessionDotfilesRefreshState string
-
-// SessionDotfilesRefreshRequest defines model for SessionDotfilesRefreshRequest.
-type SessionDotfilesRefreshRequest struct {
-	// RequestId Idempotency key chosen by the caller; repeat it to retry the same refresh.
-	RequestId openapi_types.UUID `json:"request_id"`
 }
 
 // SessionEffortRequest Request to set (or, null, clear) a session's reasoning-effort override.
@@ -7259,17 +6870,17 @@ type WorkspaceLifecycle struct {
 	Detail         *string    `json:"detail"`
 	LastActivityAt *time.Time `json:"last_activity_at"`
 
-	// Manifest What kagent clones into the harness (``repo_url``/``ref``/``branch``/``depth``), which
-	// agent runs there, and the dev server settings.
+	// Manifest The repository the agent clones and the branch it checks out on its first turn
+	// (``repo_url``/``ref``/``branch``/``depth``), which agent runs there, and the dev server
+	// settings.
 	//
-	// The repository fields are the Session's ``workspace``. They are stored once and resent
-	// unchanged if the Session is replaced.
+	// The repository fields are Mainloop's record, named in the agent's brief; kagent's Session
+	// carries no workspace. They are stored once and unchanged if the Session is replaced.
 	Manifest WorkspaceManifest `json:"manifest"`
 
-	// ObservedState `running`: the Session is ready and its runtime is awake. `suspended`: the Session is ready
-	// and asleep; kagent parks an idle runtime itself, and the next message, preview or live attach
-	// wakes it (there is no suspend or resume request). `resuming`: starting, or kagent is doing its
-	// own brief lifecycle work. `suspending` is no longer reported.
+	// ObservedState `running`: the Session is ready; kagent parks an idle runtime itself and the next message,
+	// preview or live attach wakes it (there is no suspend or resume request). `resuming`:
+	// starting, or kagent is doing its own brief lifecycle work. `suspending` is no longer reported.
 	ObservedState     WorkspaceObservedState               `json:"observed_state"`
 	PublicationMode   WorkspaceLifecyclePublicationMode    `json:"publication_mode"`
 	PublicationReason *WorkspaceLifecyclePublicationReason `json:"publication_reason"`
@@ -7284,11 +6895,12 @@ type WorkspaceLifecyclePublicationMode string
 // WorkspaceLifecyclePublicationReason defines model for WorkspaceLifecycle.PublicationReason.
 type WorkspaceLifecyclePublicationReason string
 
-// WorkspaceManifest What kagent clones into the harness (“repo_url“/“ref“/“branch“/“depth“), which
-// agent runs there, and the dev server settings.
+// WorkspaceManifest The repository the agent clones and the branch it checks out on its first turn
+// (“repo_url“/“ref“/“branch“/“depth“), which agent runs there, and the dev server
+// settings.
 //
-// The repository fields are the Session's “workspace“. They are stored once and resent
-// unchanged if the Session is replaced.
+// The repository fields are Mainloop's record, named in the agent's brief; kagent's Session
+// carries no workspace. They are stored once and unchanged if the Session is replaced.
 type WorkspaceManifest struct {
 	AgentKind string `json:"agent_kind"`
 	Branch    string `json:"branch"`
@@ -7301,10 +6913,9 @@ type WorkspaceManifest struct {
 	RepoUrl                string                `json:"repo_url"`
 }
 
-// WorkspaceObservedState `running`: the Session is ready and its runtime is awake. `suspended`: the Session is ready
-// and asleep; kagent parks an idle runtime itself, and the next message, preview or live attach
-// wakes it (there is no suspend or resume request). `resuming`: starting, or kagent is doing its
-// own brief lifecycle work. `suspending` is no longer reported.
+// WorkspaceObservedState `running`: the Session is ready; kagent parks an idle runtime itself and the next message,
+// preview or live attach wakes it (there is no suspend or resume request). `resuming`:
+// starting, or kagent is doing its own brief lifecycle work. `suspending` is no longer reported.
 type WorkspaceObservedState string
 
 // WorkspacePort defines model for WorkspacePort.
@@ -7336,11 +6947,6 @@ type ForkCheckpoint422JSONResponseBody struct {
 // ListDevloopOperationsParams defines parameters for ListDevloopOperations.
 type ListDevloopOperationsParams struct {
 	SessionId *string `form:"session_id,omitempty" json:"session_id,omitempty"`
-}
-
-// SetDotfilesSource422JSONResponseBody defines parameters for SetDotfilesSource.
-type SetDotfilesSource422JSONResponseBody struct {
-	union json.RawMessage
 }
 
 // RegisterEnvironment422JSONResponseBody defines parameters for RegisterEnvironment.
@@ -7435,6 +7041,11 @@ type HealthEventsParams struct {
 	Hours     *int   `form:"hours,omitempty" json:"hours,omitempty"`
 }
 
+// UpdateOwnerInstructions422JSONResponseBody defines parameters for UpdateOwnerInstructions.
+type UpdateOwnerInstructions422JSONResponseBody struct {
+	union json.RawMessage
+}
+
 // SetOwnerMemorySettings422JSONResponseBody defines parameters for SetOwnerMemorySettings.
 type SetOwnerMemorySettings422JSONResponseBody struct {
 	union json.RawMessage
@@ -7472,21 +7083,6 @@ type UpdateProjectDefaultProvider422JSONResponseBody struct {
 
 // UpdateProjectDevloopTarget422JSONResponseBody defines parameters for UpdateProjectDevloopTarget.
 type UpdateProjectDevloopTarget422JSONResponseBody struct {
-	union json.RawMessage
-}
-
-// GetProjectDotfilesSource404JSONResponseBody defines parameters for GetProjectDotfilesSource.
-type GetProjectDotfilesSource404JSONResponseBody struct {
-	union json.RawMessage
-}
-
-// SetProjectDotfilesSource404JSONResponseBody defines parameters for SetProjectDotfilesSource.
-type SetProjectDotfilesSource404JSONResponseBody struct {
-	union json.RawMessage
-}
-
-// SetProjectDotfilesSource422JSONResponseBody defines parameters for SetProjectDotfilesSource.
-type SetProjectDotfilesSource422JSONResponseBody struct {
 	union json.RawMessage
 }
 
@@ -7777,9 +7373,6 @@ type RegisterDeviceJSONRequestBody = DeviceRegistration
 // SetDevicePushJSONRequestBody defines body for SetDevicePush for application/json ContentType.
 type SetDevicePushJSONRequestBody = DevicePushRegistration
 
-// SetDotfilesSourceJSONRequestBody defines body for SetDotfilesSource for application/json ContentType.
-type SetDotfilesSourceJSONRequestBody = DotfilesSourceUpdate
-
 // RegisterEnvironmentJSONRequestBody defines body for RegisterEnvironment for application/json ContentType.
 type RegisterEnvironmentJSONRequestBody = RegisterEnvironment
 
@@ -7804,6 +7397,9 @@ type FireLoopJSONRequestBody = LoopFireRequest
 // PutMainProviderJSONRequestBody defines body for PutMainProvider for application/json ContentType.
 type PutMainProviderJSONRequestBody = MainProviderSelection
 
+// UpdateOwnerInstructionsJSONRequestBody defines body for UpdateOwnerInstructions for application/json ContentType.
+type UpdateOwnerInstructionsJSONRequestBody = OwnerInstructionsUpdate
+
 // SetOwnerMemorySettingsJSONRequestBody defines body for SetOwnerMemorySettings for application/json ContentType.
 type SetOwnerMemorySettingsJSONRequestBody = OwnerMemorySettings
 
@@ -7818,9 +7414,6 @@ type UpdateProjectDefaultProviderJSONRequestBody = ProjectProviderUpdate
 
 // UpdateProjectDevloopTargetJSONRequestBody defines body for UpdateProjectDevloopTarget for application/json ContentType.
 type UpdateProjectDevloopTargetJSONRequestBody = DevloopTargetUpdate
-
-// SetProjectDotfilesSourceJSONRequestBody defines body for SetProjectDotfilesSource for application/json ContentType.
-type SetProjectDotfilesSourceJSONRequestBody = DotfilesSourceUpdate
 
 // SelectProjectEnvironmentJSONRequestBody defines body for SelectProjectEnvironment for application/json ContentType.
 type SelectProjectEnvironmentJSONRequestBody = SelectEnvironment
@@ -7872,9 +7465,6 @@ type CreateSessionJSONRequestBody = SessionCreate
 
 // CreateSessionCheckpointJSONRequestBody defines body for CreateSessionCheckpoint for application/json ContentType.
 type CreateSessionCheckpointJSONRequestBody = CheckpointCreateRequest
-
-// RefreshSessionDotfilesJSONRequestBody defines body for RefreshSessionDotfiles for application/json ContentType.
-type RefreshSessionDotfilesJSONRequestBody = SessionDotfilesRefreshRequest
 
 // SetSessionEffortJSONRequestBody defines body for SetSessionEffort for application/json ContentType.
 type SetSessionEffortJSONRequestBody = SessionEffortRequest
@@ -9672,68 +9262,6 @@ func (t *ForkCheckpoint422JSONResponseBody) UnmarshalJSON(b []byte) error {
 	return err
 }
 
-// AsHTTPValidationError returns the union data inside the SetDotfilesSource422JSONResponseBody as a HTTPValidationError
-func (t SetDotfilesSource422JSONResponseBody) AsHTTPValidationError() (HTTPValidationError, error) {
-	var body HTTPValidationError
-	err := json.Unmarshal(t.union, &body)
-	return body, err
-}
-
-// FromHTTPValidationError overwrites any union data inside the SetDotfilesSource422JSONResponseBody as the provided HTTPValidationError
-func (t *SetDotfilesSource422JSONResponseBody) FromHTTPValidationError(v HTTPValidationError) error {
-	b, err := json.Marshal(v)
-	t.union = b
-	return err
-}
-
-// MergeHTTPValidationError performs a merge with any union data inside the SetDotfilesSource422JSONResponseBody, using the provided HTTPValidationError
-func (t *SetDotfilesSource422JSONResponseBody) MergeHTTPValidationError(v HTTPValidationError) error {
-	b, err := json.Marshal(v)
-	if err != nil {
-		return err
-	}
-
-	merged, err := runtime.JSONMerge(t.union, b)
-	t.union = merged
-	return err
-}
-
-// AsHTTPError returns the union data inside the SetDotfilesSource422JSONResponseBody as a HTTPError
-func (t SetDotfilesSource422JSONResponseBody) AsHTTPError() (HTTPError, error) {
-	var body HTTPError
-	err := json.Unmarshal(t.union, &body)
-	return body, err
-}
-
-// FromHTTPError overwrites any union data inside the SetDotfilesSource422JSONResponseBody as the provided HTTPError
-func (t *SetDotfilesSource422JSONResponseBody) FromHTTPError(v HTTPError) error {
-	b, err := json.Marshal(v)
-	t.union = b
-	return err
-}
-
-// MergeHTTPError performs a merge with any union data inside the SetDotfilesSource422JSONResponseBody, using the provided HTTPError
-func (t *SetDotfilesSource422JSONResponseBody) MergeHTTPError(v HTTPError) error {
-	b, err := json.Marshal(v)
-	if err != nil {
-		return err
-	}
-
-	merged, err := runtime.JSONMerge(t.union, b)
-	t.union = merged
-	return err
-}
-
-func (t SetDotfilesSource422JSONResponseBody) MarshalJSON() ([]byte, error) {
-	b, err := t.union.MarshalJSON()
-	return b, err
-}
-
-func (t *SetDotfilesSource422JSONResponseBody) UnmarshalJSON(b []byte) error {
-	err := t.union.UnmarshalJSON(b)
-	return err
-}
-
 // AsHTTPValidationError returns the union data inside the RegisterEnvironment422JSONResponseBody as a HTTPValidationError
 func (t RegisterEnvironment422JSONResponseBody) AsHTTPValidationError() (HTTPValidationError, error) {
 	var body HTTPValidationError
@@ -10478,6 +10006,68 @@ func (t *ResumeLoop422JSONResponseBody) UnmarshalJSON(b []byte) error {
 	return err
 }
 
+// AsHTTPValidationError returns the union data inside the UpdateOwnerInstructions422JSONResponseBody as a HTTPValidationError
+func (t UpdateOwnerInstructions422JSONResponseBody) AsHTTPValidationError() (HTTPValidationError, error) {
+	var body HTTPValidationError
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromHTTPValidationError overwrites any union data inside the UpdateOwnerInstructions422JSONResponseBody as the provided HTTPValidationError
+func (t *UpdateOwnerInstructions422JSONResponseBody) FromHTTPValidationError(v HTTPValidationError) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeHTTPValidationError performs a merge with any union data inside the UpdateOwnerInstructions422JSONResponseBody, using the provided HTTPValidationError
+func (t *UpdateOwnerInstructions422JSONResponseBody) MergeHTTPValidationError(v HTTPValidationError) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsHTTPError returns the union data inside the UpdateOwnerInstructions422JSONResponseBody as a HTTPError
+func (t UpdateOwnerInstructions422JSONResponseBody) AsHTTPError() (HTTPError, error) {
+	var body HTTPError
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromHTTPError overwrites any union data inside the UpdateOwnerInstructions422JSONResponseBody as the provided HTTPError
+func (t *UpdateOwnerInstructions422JSONResponseBody) FromHTTPError(v HTTPError) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeHTTPError performs a merge with any union data inside the UpdateOwnerInstructions422JSONResponseBody, using the provided HTTPError
+func (t *UpdateOwnerInstructions422JSONResponseBody) MergeHTTPError(v HTTPError) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t UpdateOwnerInstructions422JSONResponseBody) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *UpdateOwnerInstructions422JSONResponseBody) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
 // AsHTTPValidationError returns the union data inside the SetOwnerMemorySettings422JSONResponseBody as a HTTPValidationError
 func (t SetOwnerMemorySettings422JSONResponseBody) AsHTTPValidationError() (HTTPValidationError, error) {
 	var body HTTPValidationError
@@ -10908,192 +10498,6 @@ func (t UpdateProjectDevloopTarget422JSONResponseBody) MarshalJSON() ([]byte, er
 }
 
 func (t *UpdateProjectDevloopTarget422JSONResponseBody) UnmarshalJSON(b []byte) error {
-	err := t.union.UnmarshalJSON(b)
-	return err
-}
-
-// AsTaskError returns the union data inside the GetProjectDotfilesSource404JSONResponseBody as a TaskError
-func (t GetProjectDotfilesSource404JSONResponseBody) AsTaskError() (TaskError, error) {
-	var body TaskError
-	err := json.Unmarshal(t.union, &body)
-	return body, err
-}
-
-// FromTaskError overwrites any union data inside the GetProjectDotfilesSource404JSONResponseBody as the provided TaskError
-func (t *GetProjectDotfilesSource404JSONResponseBody) FromTaskError(v TaskError) error {
-	b, err := json.Marshal(v)
-	t.union = b
-	return err
-}
-
-// MergeTaskError performs a merge with any union data inside the GetProjectDotfilesSource404JSONResponseBody, using the provided TaskError
-func (t *GetProjectDotfilesSource404JSONResponseBody) MergeTaskError(v TaskError) error {
-	b, err := json.Marshal(v)
-	if err != nil {
-		return err
-	}
-
-	merged, err := runtime.JSONMerge(t.union, b)
-	t.union = merged
-	return err
-}
-
-// AsHTTPError returns the union data inside the GetProjectDotfilesSource404JSONResponseBody as a HTTPError
-func (t GetProjectDotfilesSource404JSONResponseBody) AsHTTPError() (HTTPError, error) {
-	var body HTTPError
-	err := json.Unmarshal(t.union, &body)
-	return body, err
-}
-
-// FromHTTPError overwrites any union data inside the GetProjectDotfilesSource404JSONResponseBody as the provided HTTPError
-func (t *GetProjectDotfilesSource404JSONResponseBody) FromHTTPError(v HTTPError) error {
-	b, err := json.Marshal(v)
-	t.union = b
-	return err
-}
-
-// MergeHTTPError performs a merge with any union data inside the GetProjectDotfilesSource404JSONResponseBody, using the provided HTTPError
-func (t *GetProjectDotfilesSource404JSONResponseBody) MergeHTTPError(v HTTPError) error {
-	b, err := json.Marshal(v)
-	if err != nil {
-		return err
-	}
-
-	merged, err := runtime.JSONMerge(t.union, b)
-	t.union = merged
-	return err
-}
-
-func (t GetProjectDotfilesSource404JSONResponseBody) MarshalJSON() ([]byte, error) {
-	b, err := t.union.MarshalJSON()
-	return b, err
-}
-
-func (t *GetProjectDotfilesSource404JSONResponseBody) UnmarshalJSON(b []byte) error {
-	err := t.union.UnmarshalJSON(b)
-	return err
-}
-
-// AsTaskError returns the union data inside the SetProjectDotfilesSource404JSONResponseBody as a TaskError
-func (t SetProjectDotfilesSource404JSONResponseBody) AsTaskError() (TaskError, error) {
-	var body TaskError
-	err := json.Unmarshal(t.union, &body)
-	return body, err
-}
-
-// FromTaskError overwrites any union data inside the SetProjectDotfilesSource404JSONResponseBody as the provided TaskError
-func (t *SetProjectDotfilesSource404JSONResponseBody) FromTaskError(v TaskError) error {
-	b, err := json.Marshal(v)
-	t.union = b
-	return err
-}
-
-// MergeTaskError performs a merge with any union data inside the SetProjectDotfilesSource404JSONResponseBody, using the provided TaskError
-func (t *SetProjectDotfilesSource404JSONResponseBody) MergeTaskError(v TaskError) error {
-	b, err := json.Marshal(v)
-	if err != nil {
-		return err
-	}
-
-	merged, err := runtime.JSONMerge(t.union, b)
-	t.union = merged
-	return err
-}
-
-// AsHTTPError returns the union data inside the SetProjectDotfilesSource404JSONResponseBody as a HTTPError
-func (t SetProjectDotfilesSource404JSONResponseBody) AsHTTPError() (HTTPError, error) {
-	var body HTTPError
-	err := json.Unmarshal(t.union, &body)
-	return body, err
-}
-
-// FromHTTPError overwrites any union data inside the SetProjectDotfilesSource404JSONResponseBody as the provided HTTPError
-func (t *SetProjectDotfilesSource404JSONResponseBody) FromHTTPError(v HTTPError) error {
-	b, err := json.Marshal(v)
-	t.union = b
-	return err
-}
-
-// MergeHTTPError performs a merge with any union data inside the SetProjectDotfilesSource404JSONResponseBody, using the provided HTTPError
-func (t *SetProjectDotfilesSource404JSONResponseBody) MergeHTTPError(v HTTPError) error {
-	b, err := json.Marshal(v)
-	if err != nil {
-		return err
-	}
-
-	merged, err := runtime.JSONMerge(t.union, b)
-	t.union = merged
-	return err
-}
-
-func (t SetProjectDotfilesSource404JSONResponseBody) MarshalJSON() ([]byte, error) {
-	b, err := t.union.MarshalJSON()
-	return b, err
-}
-
-func (t *SetProjectDotfilesSource404JSONResponseBody) UnmarshalJSON(b []byte) error {
-	err := t.union.UnmarshalJSON(b)
-	return err
-}
-
-// AsHTTPValidationError returns the union data inside the SetProjectDotfilesSource422JSONResponseBody as a HTTPValidationError
-func (t SetProjectDotfilesSource422JSONResponseBody) AsHTTPValidationError() (HTTPValidationError, error) {
-	var body HTTPValidationError
-	err := json.Unmarshal(t.union, &body)
-	return body, err
-}
-
-// FromHTTPValidationError overwrites any union data inside the SetProjectDotfilesSource422JSONResponseBody as the provided HTTPValidationError
-func (t *SetProjectDotfilesSource422JSONResponseBody) FromHTTPValidationError(v HTTPValidationError) error {
-	b, err := json.Marshal(v)
-	t.union = b
-	return err
-}
-
-// MergeHTTPValidationError performs a merge with any union data inside the SetProjectDotfilesSource422JSONResponseBody, using the provided HTTPValidationError
-func (t *SetProjectDotfilesSource422JSONResponseBody) MergeHTTPValidationError(v HTTPValidationError) error {
-	b, err := json.Marshal(v)
-	if err != nil {
-		return err
-	}
-
-	merged, err := runtime.JSONMerge(t.union, b)
-	t.union = merged
-	return err
-}
-
-// AsHTTPError returns the union data inside the SetProjectDotfilesSource422JSONResponseBody as a HTTPError
-func (t SetProjectDotfilesSource422JSONResponseBody) AsHTTPError() (HTTPError, error) {
-	var body HTTPError
-	err := json.Unmarshal(t.union, &body)
-	return body, err
-}
-
-// FromHTTPError overwrites any union data inside the SetProjectDotfilesSource422JSONResponseBody as the provided HTTPError
-func (t *SetProjectDotfilesSource422JSONResponseBody) FromHTTPError(v HTTPError) error {
-	b, err := json.Marshal(v)
-	t.union = b
-	return err
-}
-
-// MergeHTTPError performs a merge with any union data inside the SetProjectDotfilesSource422JSONResponseBody, using the provided HTTPError
-func (t *SetProjectDotfilesSource422JSONResponseBody) MergeHTTPError(v HTTPError) error {
-	b, err := json.Marshal(v)
-	if err != nil {
-		return err
-	}
-
-	merged, err := runtime.JSONMerge(t.union, b)
-	t.union = merged
-	return err
-}
-
-func (t SetProjectDotfilesSource422JSONResponseBody) MarshalJSON() ([]byte, error) {
-	b, err := t.union.MarshalJSON()
-	return b, err
-}
-
-func (t *SetProjectDotfilesSource422JSONResponseBody) UnmarshalJSON(b []byte) error {
 	err := t.union.UnmarshalJSON(b)
 	return err
 }
@@ -13702,12 +13106,6 @@ type ServerInterface interface {
 	// ListDevloopOperations List Devloop Syncs
 	// (GET /devloop/operations)
 	ListDevloopOperations(w http.ResponseWriter, r *http.Request, params ListDevloopOperationsParams)
-	// GetDotfilesSource Get Dotfiles Source
-	// (GET /dotfiles)
-	GetDotfilesSource(w http.ResponseWriter, r *http.Request)
-	// SetDotfilesSource Set Dotfiles Source
-	// (PUT /dotfiles)
-	SetDotfilesSource(w http.ResponseWriter, r *http.Request)
 	// ListEnvironments List Environments
 	// (GET /environments)
 	ListEnvironments(w http.ResponseWriter, r *http.Request)
@@ -13786,6 +13184,12 @@ type ServerInterface interface {
 	// HealthEvents Read Events
 	// (GET /orchestration-health/events)
 	HealthEvents(w http.ResponseWriter, r *http.Request, params HealthEventsParams)
+	// GetOwnerInstructions Get Owner Instructions
+	// (GET /owner/instructions)
+	GetOwnerInstructions(w http.ResponseWriter, r *http.Request)
+	// UpdateOwnerInstructions Update Owner Instructions
+	// (PUT /owner/instructions)
+	UpdateOwnerInstructions(w http.ResponseWriter, r *http.Request)
 	// GetOwnerMemory Get Owner Memory
 	// (GET /owner/memory)
 	GetOwnerMemory(w http.ResponseWriter, r *http.Request)
@@ -13819,12 +13223,6 @@ type ServerInterface interface {
 	// UpdateProjectDevloopTarget Set Project Devloop Target
 	// (PUT /projects/{project_id}/devloop-target)
 	UpdateProjectDevloopTarget(w http.ResponseWriter, r *http.Request, projectId string)
-	// GetProjectDotfilesSource Get Project Dotfiles Source
-	// (GET /projects/{project_id}/dotfiles)
-	GetProjectDotfilesSource(w http.ResponseWriter, r *http.Request, projectId string)
-	// SetProjectDotfilesSource Set Project Dotfiles Source
-	// (PUT /projects/{project_id}/dotfiles)
-	SetProjectDotfilesSource(w http.ResponseWriter, r *http.Request, projectId string)
 	// GetProjectEnvironment Selection
 	// (GET /projects/{project_id}/environment)
 	GetProjectEnvironment(w http.ResponseWriter, r *http.Request, projectId string)
@@ -13957,12 +13355,6 @@ type ServerInterface interface {
 	// GetSessionConversation Get Session Conversation
 	// (GET /sessions/{session_id}/conversation)
 	GetSessionConversation(w http.ResponseWriter, r *http.Request, sessionId string)
-	// GetSessionDotfiles Get Session Dotfiles
-	// (GET /sessions/{session_id}/dotfiles)
-	GetSessionDotfiles(w http.ResponseWriter, r *http.Request, sessionId string)
-	// RefreshSessionDotfiles Refresh Session Dotfiles
-	// (POST /sessions/{session_id}/dotfiles/refresh)
-	RefreshSessionDotfiles(w http.ResponseWriter, r *http.Request, sessionId string)
 	// SetSessionEffort Set Session Effort
 	// (POST /sessions/{session_id}/effort)
 	SetSessionEffort(w http.ResponseWriter, r *http.Request, sessionId string)
@@ -14414,34 +13806,6 @@ func (siw *ServerInterfaceWrapper) ListDevloopOperations(w http.ResponseWriter, 
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ListDevloopOperations(w, r, params)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-// GetDotfilesSource operation middleware
-func (siw *ServerInterfaceWrapper) GetDotfilesSource(w http.ResponseWriter, r *http.Request) {
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.GetDotfilesSource(w, r)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-// SetDotfilesSource operation middleware
-func (siw *ServerInterfaceWrapper) SetDotfilesSource(w http.ResponseWriter, r *http.Request) {
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.SetDotfilesSource(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -15216,6 +14580,34 @@ func (siw *ServerInterfaceWrapper) HealthEvents(w http.ResponseWriter, r *http.R
 	handler.ServeHTTP(w, r)
 }
 
+// GetOwnerInstructions operation middleware
+func (siw *ServerInterfaceWrapper) GetOwnerInstructions(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetOwnerInstructions(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateOwnerInstructions operation middleware
+func (siw *ServerInterfaceWrapper) UpdateOwnerInstructions(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateOwnerInstructions(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetOwnerMemory operation middleware
 func (siw *ServerInterfaceWrapper) GetOwnerMemory(w http.ResponseWriter, r *http.Request) {
 
@@ -15464,58 +14856,6 @@ func (siw *ServerInterfaceWrapper) UpdateProjectDevloopTarget(w http.ResponseWri
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.UpdateProjectDevloopTarget(w, r, projectId)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-// GetProjectDotfilesSource operation middleware
-func (siw *ServerInterfaceWrapper) GetProjectDotfilesSource(w http.ResponseWriter, r *http.Request) {
-
-	var err error
-	_ = err
-
-	// ------------- Path parameter "project_id" -------------
-	var projectId string
-
-	err = runtime.BindStyledParameterWithOptions("simple", "project_id", r.PathValue("project_id"), &projectId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project_id", Err: err})
-		return
-	}
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.GetProjectDotfilesSource(w, r, projectId)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-// SetProjectDotfilesSource operation middleware
-func (siw *ServerInterfaceWrapper) SetProjectDotfilesSource(w http.ResponseWriter, r *http.Request) {
-
-	var err error
-	_ = err
-
-	// ------------- Path parameter "project_id" -------------
-	var projectId string
-
-	err = runtime.BindStyledParameterWithOptions("simple", "project_id", r.PathValue("project_id"), &projectId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project_id", Err: err})
-		return
-	}
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.SetProjectDotfilesSource(w, r, projectId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -16719,58 +16059,6 @@ func (siw *ServerInterfaceWrapper) GetSessionConversation(w http.ResponseWriter,
 	handler.ServeHTTP(w, r)
 }
 
-// GetSessionDotfiles operation middleware
-func (siw *ServerInterfaceWrapper) GetSessionDotfiles(w http.ResponseWriter, r *http.Request) {
-
-	var err error
-	_ = err
-
-	// ------------- Path parameter "session_id" -------------
-	var sessionId string
-
-	err = runtime.BindStyledParameterWithOptions("simple", "session_id", r.PathValue("session_id"), &sessionId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "session_id", Err: err})
-		return
-	}
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.GetSessionDotfiles(w, r, sessionId)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-// RefreshSessionDotfiles operation middleware
-func (siw *ServerInterfaceWrapper) RefreshSessionDotfiles(w http.ResponseWriter, r *http.Request) {
-
-	var err error
-	_ = err
-
-	// ------------- Path parameter "session_id" -------------
-	var sessionId string
-
-	err = runtime.BindStyledParameterWithOptions("simple", "session_id", r.PathValue("session_id"), &sessionId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "session_id", Err: err})
-		return
-	}
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.RefreshSessionDotfiles(w, r, sessionId)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
 // SetSessionEffort operation middleware
 func (siw *ServerInterfaceWrapper) SetSessionEffort(w http.ResponseWriter, r *http.Request) {
 
@@ -17846,8 +17134,6 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/projects/{project_id}/supervisor/settings", wrapper.UpdateProjectSupervisorSettings)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/projects/{project_id}/worker-limit", wrapper.GetProjectWorkerLimit)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/projects/{project_id}/worker-limit", wrapper.UpdateProjectWorkerLimit)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/projects/{project_id}/dotfiles", wrapper.GetProjectDotfilesSource)
-	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/projects/{project_id}/dotfiles", wrapper.SetProjectDotfilesSource)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/projects/{project_id}/detail", wrapper.GetProjectDetail)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/projects/{project_id}/devloop-target", wrapper.GetProjectDevloopTarget)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/projects/{project_id}/devloop-target", wrapper.UpdateProjectDevloopTarget)
@@ -17871,8 +17157,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/seen/tasks/{task_id}", wrapper.MarkTaskSeen)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/session-defaults", wrapper.ListSessionDefaults)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/session-defaults", wrapper.SetSessionDefault)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/dotfiles", wrapper.GetDotfilesSource)
-	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/dotfiles", wrapper.SetDotfilesSource)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/owner/instructions", wrapper.GetOwnerInstructions)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/owner/instructions", wrapper.UpdateOwnerInstructions)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/owner/memory", wrapper.GetOwnerMemory)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/owner/memory/settings", wrapper.SetOwnerMemorySettings)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/owner/memory/{entry_id}/decision", wrapper.DecideOwnerMemoryEntry)
@@ -17903,8 +17189,6 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/sessions/{session_id}/native", wrapper.GetSessionNative)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/sessions/{session_id}/stop-turn", wrapper.StopTurn)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/sessions/{session_id}/restart", wrapper.RestartSession)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/sessions/{session_id}/dotfiles", wrapper.GetSessionDotfiles)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/sessions/{session_id}/dotfiles/refresh", wrapper.RefreshSessionDotfiles)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/sessions/{session_id}/checkpoints", wrapper.ListSessionCheckpoints)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/sessions/{session_id}/checkpoints", wrapper.CreateSessionCheckpoint)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/checkpoints/{checkpoint_id}", wrapper.DeleteCheckpoint)
@@ -19479,139 +18763,6 @@ func (response ListDevloopOperations503JSONResponse) VisitListDevloopOperationsR
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(503)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type GetDotfilesSourceRequestObject struct {
-}
-
-type GetDotfilesSourceResponseObject interface {
-	VisitGetDotfilesSourceResponse(w http.ResponseWriter) error
-}
-
-type GetDotfilesSource200JSONResponse DotfilesSource
-
-func (response GetDotfilesSource200JSONResponse) VisitGetDotfilesSourceResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(200)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type GetDotfilesSource401JSONResponse struct{ UnauthorizedJSONResponse }
-
-func (response GetDotfilesSource401JSONResponse) VisitGetDotfilesSourceResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	if response.Headers.WWWAuthenticate != nil {
-		w.Header().Set("WWW-Authenticate", fmt.Sprint(*response.Headers.WWWAuthenticate))
-	}
-	w.WriteHeader(401)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type GetDotfilesSource403JSONResponse HTTPError
-
-func (response GetDotfilesSource403JSONResponse) VisitGetDotfilesSourceResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(403)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type SetDotfilesSourceRequestObject struct {
-	Body *SetDotfilesSourceJSONRequestBody
-}
-
-type SetDotfilesSourceResponseObject interface {
-	VisitSetDotfilesSourceResponse(w http.ResponseWriter) error
-}
-
-type SetDotfilesSource200JSONResponse DotfilesSource
-
-func (response SetDotfilesSource200JSONResponse) VisitSetDotfilesSourceResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(200)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type SetDotfilesSource401JSONResponse struct{ UnauthorizedJSONResponse }
-
-func (response SetDotfilesSource401JSONResponse) VisitSetDotfilesSourceResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	if response.Headers.WWWAuthenticate != nil {
-		w.Header().Set("WWW-Authenticate", fmt.Sprint(*response.Headers.WWWAuthenticate))
-	}
-	w.WriteHeader(401)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type SetDotfilesSource403JSONResponse HTTPError
-
-func (response SetDotfilesSource403JSONResponse) VisitSetDotfilesSourceResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(403)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type SetDotfilesSource409JSONResponse TaskError
-
-func (response SetDotfilesSource409JSONResponse) VisitSetDotfilesSourceResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(409)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type SetDotfilesSource422JSONResponse = SetDotfilesSource422JSONResponseBody
-
-func (response SetDotfilesSource422JSONResponse) VisitSetDotfilesSourceResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response.union); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(422)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -21831,6 +20982,153 @@ func (response HealthEvents422JSONResponse) VisitHealthEventsResponse(w http.Res
 	return err
 }
 
+type GetOwnerInstructionsRequestObject struct {
+}
+
+type GetOwnerInstructionsResponseObject interface {
+	VisitGetOwnerInstructionsResponse(w http.ResponseWriter) error
+}
+
+type GetOwnerInstructions200JSONResponse OwnerInstructions
+
+func (response GetOwnerInstructions200JSONResponse) VisitGetOwnerInstructionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetOwnerInstructions401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response GetOwnerInstructions401JSONResponse) VisitGetOwnerInstructionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.WWWAuthenticate != nil {
+		w.Header().Set("WWW-Authenticate", fmt.Sprint(*response.Headers.WWWAuthenticate))
+	}
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetOwnerInstructions403JSONResponse HTTPError
+
+func (response GetOwnerInstructions403JSONResponse) VisitGetOwnerInstructionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateOwnerInstructionsRequestObject struct {
+	Body *UpdateOwnerInstructionsJSONRequestBody
+}
+
+type UpdateOwnerInstructionsResponseObject interface {
+	VisitUpdateOwnerInstructionsResponse(w http.ResponseWriter) error
+}
+
+type UpdateOwnerInstructions200JSONResponse OwnerInstructions
+
+func (response UpdateOwnerInstructions200JSONResponse) VisitUpdateOwnerInstructionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateOwnerInstructions401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response UpdateOwnerInstructions401JSONResponse) VisitUpdateOwnerInstructionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.WWWAuthenticate != nil {
+		w.Header().Set("WWW-Authenticate", fmt.Sprint(*response.Headers.WWWAuthenticate))
+	}
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateOwnerInstructions403JSONResponse HTTPError
+
+func (response UpdateOwnerInstructions403JSONResponse) VisitUpdateOwnerInstructionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateOwnerInstructions409JSONResponse HTTPError
+
+func (response UpdateOwnerInstructions409JSONResponse) VisitUpdateOwnerInstructionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateOwnerInstructions413JSONResponse HTTPError
+
+func (response UpdateOwnerInstructions413JSONResponse) VisitUpdateOwnerInstructionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateOwnerInstructions422JSONResponse = UpdateOwnerInstructions422JSONResponseBody
+
+func (response UpdateOwnerInstructions422JSONResponse) VisitUpdateOwnerInstructionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.union); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetOwnerMemoryRequestObject struct {
 }
 
@@ -22769,169 +22067,6 @@ func (response UpdateProjectDevloopTarget413JSONResponse) VisitUpdateProjectDevl
 type UpdateProjectDevloopTarget422JSONResponse = UpdateProjectDevloopTarget422JSONResponseBody
 
 func (response UpdateProjectDevloopTarget422JSONResponse) VisitUpdateProjectDevloopTargetResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response.union); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(422)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type GetProjectDotfilesSourceRequestObject struct {
-	ProjectId string `json:"project_id"`
-}
-
-type GetProjectDotfilesSourceResponseObject interface {
-	VisitGetProjectDotfilesSourceResponse(w http.ResponseWriter) error
-}
-
-type GetProjectDotfilesSource200JSONResponse DotfilesSource
-
-func (response GetProjectDotfilesSource200JSONResponse) VisitGetProjectDotfilesSourceResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(200)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type GetProjectDotfilesSource401JSONResponse struct{ UnauthorizedJSONResponse }
-
-func (response GetProjectDotfilesSource401JSONResponse) VisitGetProjectDotfilesSourceResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	if response.Headers.WWWAuthenticate != nil {
-		w.Header().Set("WWW-Authenticate", fmt.Sprint(*response.Headers.WWWAuthenticate))
-	}
-	w.WriteHeader(401)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type GetProjectDotfilesSource403JSONResponse HTTPError
-
-func (response GetProjectDotfilesSource403JSONResponse) VisitGetProjectDotfilesSourceResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(403)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type GetProjectDotfilesSource404JSONResponse = GetProjectDotfilesSource404JSONResponseBody
-
-func (response GetProjectDotfilesSource404JSONResponse) VisitGetProjectDotfilesSourceResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response.union); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(404)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type SetProjectDotfilesSourceRequestObject struct {
-	ProjectId string `json:"project_id"`
-	Body      *SetProjectDotfilesSourceJSONRequestBody
-}
-
-type SetProjectDotfilesSourceResponseObject interface {
-	VisitSetProjectDotfilesSourceResponse(w http.ResponseWriter) error
-}
-
-type SetProjectDotfilesSource200JSONResponse DotfilesSource
-
-func (response SetProjectDotfilesSource200JSONResponse) VisitSetProjectDotfilesSourceResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(200)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type SetProjectDotfilesSource401JSONResponse struct{ UnauthorizedJSONResponse }
-
-func (response SetProjectDotfilesSource401JSONResponse) VisitSetProjectDotfilesSourceResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	if response.Headers.WWWAuthenticate != nil {
-		w.Header().Set("WWW-Authenticate", fmt.Sprint(*response.Headers.WWWAuthenticate))
-	}
-	w.WriteHeader(401)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type SetProjectDotfilesSource403JSONResponse HTTPError
-
-func (response SetProjectDotfilesSource403JSONResponse) VisitSetProjectDotfilesSourceResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(403)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type SetProjectDotfilesSource404JSONResponse = SetProjectDotfilesSource404JSONResponseBody
-
-func (response SetProjectDotfilesSource404JSONResponse) VisitSetProjectDotfilesSourceResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response.union); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(404)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type SetProjectDotfilesSource409JSONResponse TaskError
-
-func (response SetProjectDotfilesSource409JSONResponse) VisitSetProjectDotfilesSourceResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(409)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type SetProjectDotfilesSource422JSONResponse = SetProjectDotfilesSource422JSONResponseBody
-
-func (response SetProjectDotfilesSource422JSONResponse) VisitSetProjectDotfilesSourceResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response.union); err != nil {
@@ -27030,197 +26165,6 @@ func (response GetSessionConversation422JSONResponse) VisitGetSessionConversatio
 	return err
 }
 
-type GetSessionDotfilesRequestObject struct {
-	SessionId string `json:"session_id"`
-}
-
-type GetSessionDotfilesResponseObject interface {
-	VisitGetSessionDotfilesResponse(w http.ResponseWriter) error
-}
-
-type GetSessionDotfiles200JSONResponse SessionDotfilesInfo
-
-func (response GetSessionDotfiles200JSONResponse) VisitGetSessionDotfilesResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(200)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type GetSessionDotfiles401JSONResponse struct{ UnauthorizedJSONResponse }
-
-func (response GetSessionDotfiles401JSONResponse) VisitGetSessionDotfilesResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	if response.Headers.WWWAuthenticate != nil {
-		w.Header().Set("WWW-Authenticate", fmt.Sprint(*response.Headers.WWWAuthenticate))
-	}
-	w.WriteHeader(401)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type GetSessionDotfiles403JSONResponse HTTPError
-
-func (response GetSessionDotfiles403JSONResponse) VisitGetSessionDotfilesResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(403)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type GetSessionDotfiles404JSONResponse HTTPError
-
-func (response GetSessionDotfiles404JSONResponse) VisitGetSessionDotfilesResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(404)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type RefreshSessionDotfilesRequestObject struct {
-	SessionId string `json:"session_id"`
-	Body      *RefreshSessionDotfilesJSONRequestBody
-}
-
-type RefreshSessionDotfilesResponseObject interface {
-	VisitRefreshSessionDotfilesResponse(w http.ResponseWriter) error
-}
-
-type RefreshSessionDotfiles200JSONResponse SessionDotfilesRefresh
-
-func (response RefreshSessionDotfiles200JSONResponse) VisitRefreshSessionDotfilesResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(200)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type RefreshSessionDotfiles401JSONResponse struct{ UnauthorizedJSONResponse }
-
-func (response RefreshSessionDotfiles401JSONResponse) VisitRefreshSessionDotfilesResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	if response.Headers.WWWAuthenticate != nil {
-		w.Header().Set("WWW-Authenticate", fmt.Sprint(*response.Headers.WWWAuthenticate))
-	}
-	w.WriteHeader(401)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type RefreshSessionDotfiles403JSONResponse HTTPError
-
-func (response RefreshSessionDotfiles403JSONResponse) VisitRefreshSessionDotfilesResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(403)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type RefreshSessionDotfiles404JSONResponse HTTPError
-
-func (response RefreshSessionDotfiles404JSONResponse) VisitRefreshSessionDotfilesResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(404)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type RefreshSessionDotfiles409JSONResponse HTTPError
-
-func (response RefreshSessionDotfiles409JSONResponse) VisitRefreshSessionDotfilesResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(409)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type RefreshSessionDotfiles413JSONResponse HTTPError
-
-func (response RefreshSessionDotfiles413JSONResponse) VisitRefreshSessionDotfilesResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(413)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type RefreshSessionDotfiles422JSONResponse HTTPValidationError
-
-func (response RefreshSessionDotfiles422JSONResponse) VisitRefreshSessionDotfilesResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(422)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type RefreshSessionDotfiles502JSONResponse HTTPError
-
-func (response RefreshSessionDotfiles502JSONResponse) VisitRefreshSessionDotfilesResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(502)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
 type SetSessionEffortRequestObject struct {
 	SessionId string `json:"session_id"`
 	Body      *SetSessionEffortJSONRequestBody
@@ -30292,12 +29236,6 @@ type StrictServerInterface interface {
 	// ListDevloopOperations List Devloop Syncs
 	// (GET /devloop/operations)
 	ListDevloopOperations(ctx context.Context, request ListDevloopOperationsRequestObject) (ListDevloopOperationsResponseObject, error)
-	// GetDotfilesSource Get Dotfiles Source
-	// (GET /dotfiles)
-	GetDotfilesSource(ctx context.Context, request GetDotfilesSourceRequestObject) (GetDotfilesSourceResponseObject, error)
-	// SetDotfilesSource Set Dotfiles Source
-	// (PUT /dotfiles)
-	SetDotfilesSource(ctx context.Context, request SetDotfilesSourceRequestObject) (SetDotfilesSourceResponseObject, error)
 	// ListEnvironments List Environments
 	// (GET /environments)
 	ListEnvironments(ctx context.Context, request ListEnvironmentsRequestObject) (ListEnvironmentsResponseObject, error)
@@ -30376,6 +29314,12 @@ type StrictServerInterface interface {
 	// HealthEvents Read Events
 	// (GET /orchestration-health/events)
 	HealthEvents(ctx context.Context, request HealthEventsRequestObject) (HealthEventsResponseObject, error)
+	// GetOwnerInstructions Get Owner Instructions
+	// (GET /owner/instructions)
+	GetOwnerInstructions(ctx context.Context, request GetOwnerInstructionsRequestObject) (GetOwnerInstructionsResponseObject, error)
+	// UpdateOwnerInstructions Update Owner Instructions
+	// (PUT /owner/instructions)
+	UpdateOwnerInstructions(ctx context.Context, request UpdateOwnerInstructionsRequestObject) (UpdateOwnerInstructionsResponseObject, error)
 	// GetOwnerMemory Get Owner Memory
 	// (GET /owner/memory)
 	GetOwnerMemory(ctx context.Context, request GetOwnerMemoryRequestObject) (GetOwnerMemoryResponseObject, error)
@@ -30409,12 +29353,6 @@ type StrictServerInterface interface {
 	// UpdateProjectDevloopTarget Set Project Devloop Target
 	// (PUT /projects/{project_id}/devloop-target)
 	UpdateProjectDevloopTarget(ctx context.Context, request UpdateProjectDevloopTargetRequestObject) (UpdateProjectDevloopTargetResponseObject, error)
-	// GetProjectDotfilesSource Get Project Dotfiles Source
-	// (GET /projects/{project_id}/dotfiles)
-	GetProjectDotfilesSource(ctx context.Context, request GetProjectDotfilesSourceRequestObject) (GetProjectDotfilesSourceResponseObject, error)
-	// SetProjectDotfilesSource Set Project Dotfiles Source
-	// (PUT /projects/{project_id}/dotfiles)
-	SetProjectDotfilesSource(ctx context.Context, request SetProjectDotfilesSourceRequestObject) (SetProjectDotfilesSourceResponseObject, error)
 	// GetProjectEnvironment Selection
 	// (GET /projects/{project_id}/environment)
 	GetProjectEnvironment(ctx context.Context, request GetProjectEnvironmentRequestObject) (GetProjectEnvironmentResponseObject, error)
@@ -30547,12 +29485,6 @@ type StrictServerInterface interface {
 	// GetSessionConversation Get Session Conversation
 	// (GET /sessions/{session_id}/conversation)
 	GetSessionConversation(ctx context.Context, request GetSessionConversationRequestObject) (GetSessionConversationResponseObject, error)
-	// GetSessionDotfiles Get Session Dotfiles
-	// (GET /sessions/{session_id}/dotfiles)
-	GetSessionDotfiles(ctx context.Context, request GetSessionDotfilesRequestObject) (GetSessionDotfilesResponseObject, error)
-	// RefreshSessionDotfiles Refresh Session Dotfiles
-	// (POST /sessions/{session_id}/dotfiles/refresh)
-	RefreshSessionDotfiles(ctx context.Context, request RefreshSessionDotfilesRequestObject) (RefreshSessionDotfilesResponseObject, error)
 	// SetSessionEffort Set Session Effort
 	// (POST /sessions/{session_id}/effort)
 	SetSessionEffort(ctx context.Context, request SetSessionEffortRequestObject) (SetSessionEffortResponseObject, error)
@@ -31204,61 +30136,6 @@ func (sh *strictHandler) ListDevloopOperations(w http.ResponseWriter, r *http.Re
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ListDevloopOperationsResponseObject); ok {
 		if err := validResponse.VisitListDevloopOperationsResponse(w); err != nil {
-			sh.options.ResponseErrorHandlerFunc(w, r, err)
-		}
-	} else if response != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
-	}
-}
-
-// GetDotfilesSource operation middleware
-func (sh *strictHandler) GetDotfilesSource(w http.ResponseWriter, r *http.Request) {
-	var request GetDotfilesSourceRequestObject
-
-	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
-		return sh.ssi.GetDotfilesSource(ctx, request.(GetDotfilesSourceRequestObject))
-	}
-	for _, middleware := range sh.middlewares {
-		handler = middleware(handler, "GetDotfilesSource")
-	}
-
-	response, err := handler(r.Context(), w, r, request)
-
-	if err != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, err)
-	} else if validResponse, ok := response.(GetDotfilesSourceResponseObject); ok {
-		if err := validResponse.VisitGetDotfilesSourceResponse(w); err != nil {
-			sh.options.ResponseErrorHandlerFunc(w, r, err)
-		}
-	} else if response != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
-	}
-}
-
-// SetDotfilesSource operation middleware
-func (sh *strictHandler) SetDotfilesSource(w http.ResponseWriter, r *http.Request) {
-	var request SetDotfilesSourceRequestObject
-
-	var body SetDotfilesSourceJSONRequestBody
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
-		return
-	}
-	request.Body = &body
-
-	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
-		return sh.ssi.SetDotfilesSource(ctx, request.(SetDotfilesSourceRequestObject))
-	}
-	for _, middleware := range sh.middlewares {
-		handler = middleware(handler, "SetDotfilesSource")
-	}
-
-	response, err := handler(r.Context(), w, r, request)
-
-	if err != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, err)
-	} else if validResponse, ok := response.(SetDotfilesSourceResponseObject); ok {
-		if err := validResponse.VisitSetDotfilesSourceResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -31987,6 +30864,61 @@ func (sh *strictHandler) HealthEvents(w http.ResponseWriter, r *http.Request, pa
 	}
 }
 
+// GetOwnerInstructions operation middleware
+func (sh *strictHandler) GetOwnerInstructions(w http.ResponseWriter, r *http.Request) {
+	var request GetOwnerInstructionsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetOwnerInstructions(ctx, request.(GetOwnerInstructionsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetOwnerInstructions")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetOwnerInstructionsResponseObject); ok {
+		if err := validResponse.VisitGetOwnerInstructionsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UpdateOwnerInstructions operation middleware
+func (sh *strictHandler) UpdateOwnerInstructions(w http.ResponseWriter, r *http.Request) {
+	var request UpdateOwnerInstructionsRequestObject
+
+	var body UpdateOwnerInstructionsJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.UpdateOwnerInstructions(ctx, request.(UpdateOwnerInstructionsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpdateOwnerInstructions")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UpdateOwnerInstructionsResponseObject); ok {
+		if err := validResponse.VisitUpdateOwnerInstructionsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // GetOwnerMemory operation middleware
 func (sh *strictHandler) GetOwnerMemory(w http.ResponseWriter, r *http.Request) {
 	var request GetOwnerMemoryRequestObject
@@ -32295,65 +31227,6 @@ func (sh *strictHandler) UpdateProjectDevloopTarget(w http.ResponseWriter, r *ht
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(UpdateProjectDevloopTargetResponseObject); ok {
 		if err := validResponse.VisitUpdateProjectDevloopTargetResponse(w); err != nil {
-			sh.options.ResponseErrorHandlerFunc(w, r, err)
-		}
-	} else if response != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
-	}
-}
-
-// GetProjectDotfilesSource operation middleware
-func (sh *strictHandler) GetProjectDotfilesSource(w http.ResponseWriter, r *http.Request, projectId string) {
-	var request GetProjectDotfilesSourceRequestObject
-
-	request.ProjectId = projectId
-
-	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
-		return sh.ssi.GetProjectDotfilesSource(ctx, request.(GetProjectDotfilesSourceRequestObject))
-	}
-	for _, middleware := range sh.middlewares {
-		handler = middleware(handler, "GetProjectDotfilesSource")
-	}
-
-	response, err := handler(r.Context(), w, r, request)
-
-	if err != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, err)
-	} else if validResponse, ok := response.(GetProjectDotfilesSourceResponseObject); ok {
-		if err := validResponse.VisitGetProjectDotfilesSourceResponse(w); err != nil {
-			sh.options.ResponseErrorHandlerFunc(w, r, err)
-		}
-	} else if response != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
-	}
-}
-
-// SetProjectDotfilesSource operation middleware
-func (sh *strictHandler) SetProjectDotfilesSource(w http.ResponseWriter, r *http.Request, projectId string) {
-	var request SetProjectDotfilesSourceRequestObject
-
-	request.ProjectId = projectId
-
-	var body SetProjectDotfilesSourceJSONRequestBody
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
-		return
-	}
-	request.Body = &body
-
-	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
-		return sh.ssi.SetProjectDotfilesSource(ctx, request.(SetProjectDotfilesSourceRequestObject))
-	}
-	for _, middleware := range sh.middlewares {
-		handler = middleware(handler, "SetProjectDotfilesSource")
-	}
-
-	response, err := handler(r.Context(), w, r, request)
-
-	if err != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, err)
-	} else if validResponse, ok := response.(SetProjectDotfilesSourceResponseObject); ok {
-		if err := validResponse.VisitSetProjectDotfilesSourceResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -33608,65 +32481,6 @@ func (sh *strictHandler) GetSessionConversation(w http.ResponseWriter, r *http.R
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetSessionConversationResponseObject); ok {
 		if err := validResponse.VisitGetSessionConversationResponse(w); err != nil {
-			sh.options.ResponseErrorHandlerFunc(w, r, err)
-		}
-	} else if response != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
-	}
-}
-
-// GetSessionDotfiles operation middleware
-func (sh *strictHandler) GetSessionDotfiles(w http.ResponseWriter, r *http.Request, sessionId string) {
-	var request GetSessionDotfilesRequestObject
-
-	request.SessionId = sessionId
-
-	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
-		return sh.ssi.GetSessionDotfiles(ctx, request.(GetSessionDotfilesRequestObject))
-	}
-	for _, middleware := range sh.middlewares {
-		handler = middleware(handler, "GetSessionDotfiles")
-	}
-
-	response, err := handler(r.Context(), w, r, request)
-
-	if err != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, err)
-	} else if validResponse, ok := response.(GetSessionDotfilesResponseObject); ok {
-		if err := validResponse.VisitGetSessionDotfilesResponse(w); err != nil {
-			sh.options.ResponseErrorHandlerFunc(w, r, err)
-		}
-	} else if response != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
-	}
-}
-
-// RefreshSessionDotfiles operation middleware
-func (sh *strictHandler) RefreshSessionDotfiles(w http.ResponseWriter, r *http.Request, sessionId string) {
-	var request RefreshSessionDotfilesRequestObject
-
-	request.SessionId = sessionId
-
-	var body RefreshSessionDotfilesJSONRequestBody
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
-		return
-	}
-	request.Body = &body
-
-	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
-		return sh.ssi.RefreshSessionDotfiles(ctx, request.(RefreshSessionDotfilesRequestObject))
-	}
-	for _, middleware := range sh.middlewares {
-		handler = middleware(handler, "RefreshSessionDotfiles")
-	}
-
-	response, err := handler(r.Context(), w, r, request)
-
-	if err != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, err)
-	} else if validResponse, ok := response.(RefreshSessionDotfilesResponseObject); ok {
-		if err := validResponse.VisitRefreshSessionDotfilesResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

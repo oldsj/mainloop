@@ -797,30 +797,6 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
-  '/projects/{project_id}/dotfiles': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /**
-     * Get Project Dotfiles Source
-     * @description The project's own dotfiles source, which replaces the owner-wide one for this project's sessions while `repository` is set. With none set, `repository` is `null` at version 0 and the owner-wide source applies.
-     */
-    get: operations['getProjectDotfilesSource'];
-    /**
-     * Set Project Dotfiles Source
-     * @description Set or clear (`repository: null`, reverting to the owner-wide source) the project's source, with the same compare-and-swap and field rules as `PUT /dotfiles`.
-     */
-    put: operations['setProjectDotfilesSource'];
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
   '/projects/{project_id}/detail': {
     parameters: {
       query?: never;
@@ -1157,7 +1133,7 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
-  '/dotfiles': {
+  '/owner/instructions': {
     parameters: {
       query?: never;
       header?: never;
@@ -1165,15 +1141,15 @@ export interface paths {
       cookie?: never;
     };
     /**
-     * Get Dotfiles Source
-     * @description The owner-wide agent dotfiles source: a GitHub repository, a ref and a directory in it whose `AGENTS.md`, skills, subagents and commands every agent session receives as native user-level files (see docs/specs/agent-dotfiles.md). A project's own source, when set, replaces it for that project. With none set, `repository` is `null` at version 0.
+     * Get Owner Instructions
+     * @description The owner's standing instructions for every agent in every project, and their version. Version 0 with empty text means none were ever set. Every task brief carries the version current when its attempt first got its brief; the main session's context block carries the current one.
      */
-    get: operations['getDotfilesSource'];
+    get: operations['getOwnerInstructions'];
     /**
-     * Set Dotfiles Source
-     * @description Set or clear (`repository: null`) the owner-wide source: a compare-and-swap on `version` (`expected_version` 0 when none was ever set), `409` when stale. `ref` empty means the repository's default branch; `path` empty means its root. A new value reaches sessions created after it; a running session keeps the commit it was given.
+     * Update Owner Instructions
+     * @description Replace the owner's instructions if expected_version is still current. Each change is kept as a new version; writing the current text again changes nothing. Empty text clears them. The text is at most 8192 bytes of UTF-8 without NUL.
      */
-    put: operations['setDotfilesSource'];
+    put: operations['updateOwnerInstructions'];
     post?: never;
     delete?: never;
     options?: never;
@@ -1232,7 +1208,7 @@ export interface paths {
     put?: never;
     /**
      * Decide Owner Memory Entry
-     * @description The owner's decision on one entry. accept activates a proposal (replacing the active entry it names); reject declines one; keep confirms an active entry, or makes a lapsed one active again; forget ends an active or lapsed entry; moved ends one the owner moved to their dotfiles; move_to_project adds the text to the project's memory as an active entry and ends this one as moved. A decision on an entry already where it would leave it answers it again. Any other state is 409, as is an accept, keep or move past a memory bound.
+     * @description The owner's decision on one entry. accept activates a proposal (replacing the active entry it names); reject declines one; keep confirms an active entry, or makes a lapsed one active again; forget ends an active or lapsed entry; moved ends one the owner moved to their owner instructions; move_to_project adds the text to the project's memory as an active entry and ends this one as moved. A decision on an entry already where it would leave it answers it again. Any other state is 409, as is an accept, keep or move past a memory bound.
      */
     post: operations['decideOwnerMemoryEntry'];
     delete?: never;
@@ -1721,61 +1697,6 @@ export interface paths {
      *     continues it).
      */
     post: operations['restartSession'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/sessions/{session_id}/dotfiles': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /**
-     * Get Session Dotfiles
-     * @description The agent dotfiles the session's native Session holds, the source they come from as it is
-     *     now, and the session's latest refresh. ``behind`` is true when the source's ref names another
-     *     commit than the one held (or the source moved to another repository or directory), so a
-     *     refresh would give the Session other files. The ref is read from GitHub at most once a
-     *     minute per source. See docs/specs/agent-dotfiles.md.
-     */
-    get: operations['getSessionDotfiles'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/sessions/{session_id}/dotfiles/refresh': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /**
-     * Refresh Session Dotfiles
-     * @description Give the session's running native Session the agent dotfiles of its source's current commit,
-     *     keeping the conversation. The new files are laid out before the Session's next turn, never
-     *     during one; a CLI that outlives turns is restarted between them and resumes the
-     *     conversation. The main thread and standalone native sessions can be refreshed; a workspace
-     *     session, an ended or archived one, one without a native Session yet and a main thread
-     *     switching provider cannot (409).
-     *
-     *     ``request_id`` is the idempotency key: repeating it returns the refresh's recorded outcome,
-     *     or continues one that was interrupted. One refresh per session is pending at a time; a new
-     *     request while one is pending returns that one. ``state`` is ``applied`` once kagent holds
-     *     the dotfiles, or ``failed`` with a ``reason``. An attempt kagent did not answer is 502 and
-     *     stays ``pending``; repeating the request, or a background sweep, continues it.
-     */
-    post: operations['refreshSessionDotfiles'];
     delete?: never;
     options?: never;
     head?: never;
@@ -2887,6 +2808,33 @@ export interface components {
        */
       decision: 'accept' | 'reject' | 'revoke';
     };
+    /** OwnerInstructions */
+    OwnerInstructions: {
+      /**
+       * Version
+       * @description 0 when instructions were never set.
+       */
+      version: number;
+      /** Text */
+      text: string;
+      /**
+       * Max Bytes
+       * @description The most UTF-8 bytes the text may hold.
+       */
+      max_bytes: number;
+      /** Updated At */
+      updated_at: string | null;
+    };
+    /** OwnerInstructionsUpdate */
+    OwnerInstructionsUpdate: {
+      /**
+       * Text
+       * @description At most 8192 UTF-8 bytes; empty clears the instructions.
+       */
+      text: string;
+      /** Expected Version */
+      expected_version: number;
+    };
     /** OwnerMemory */
     OwnerMemory: {
       /**
@@ -2958,11 +2906,6 @@ export interface components {
        * @description When a lapsed entry stopped being loaded.
        */
       lapsed_at: string | null;
-      /**
-       * In Dotfiles Commit
-       * @description The dotfiles commit whose AGENTS.md was found to hold this text, whitespace and case aside. Null when not found.
-       */
-      in_dotfiles_commit: string | null;
       /** Moved To Project Id */
       moved_to_project_id: string | null;
       /**
@@ -3186,114 +3129,6 @@ export interface components {
       source: string;
     };
     /**
-     * NativePreparationTimestamp
-     * @description Present protobuf Timestamp, retaining epoch zero and nanosecond precision.
-     */
-    NativePreparationTimestamp: {
-      /**
-       * Seconds
-       * Format: int64
-       */
-      seconds: number;
-      /** Nanos */
-      nanos: number;
-    };
-    /**
-     * NativeRuntimeAssociationInfo
-     * @description Observed active runtime identity; absence does not prove replacement.
-     */
-    NativeRuntimeAssociationInfo: {
-      /** Generation Id */
-      generation_id: string;
-      /** Actor Uid */
-      actor_uid: string;
-      /** Phase */
-      phase: string;
-      /** Current Active */
-      current_active: boolean;
-    };
-    /**
-     * NativePreparationActionInfo
-     * @description Allowlisted original preparation inputs, with no workspace or configuration. An empty value is absent.
-     */
-    NativePreparationActionInfo: {
-      /** Session Id */
-      session_id: string;
-      /** Action Id */
-      action_id?: string;
-      /** Create Request Id */
-      create_request_id?: string;
-      /** Generation Id */
-      generation_id?: string;
-      /** Actor Uid */
-      actor_uid?: string;
-      /** Prepared Revision */
-      prepared_revision?: string;
-      /**
-       * Setup Profile
-       * @enum {string}
-       */
-      setup_profile?: 'supervisor' | 'child' | 'agent';
-      /** Setup Digest */
-      setup_digest?: string;
-    };
-    /**
-     * NativePreparationReceiptInfo
-     * @description Saved action evidence, never a current dispatch grant.
-     */
-    NativePreparationReceiptInfo: {
-      original: components['schemas']['NativePreparationActionInfo'];
-      /** Context Id */
-      context_id: string;
-      /**
-       * Classification
-       * @enum {string}
-       */
-      classification?: 'pending' | 'uncertain' | 'confirmed' | 'definite-failure';
-      /** Historical */
-      historical: boolean;
-      /** Challenge Id */
-      challenge_id?: string;
-      /**
-       * Observation Sequence
-       * Format: uint64
-       */
-      observation_sequence: number;
-      effect_observed_at?: components['schemas']['NativePreparationTimestamp'];
-      observed_at?: components['schemas']['NativePreparationTimestamp'];
-    };
-    /**
-     * NativePreparationObservation
-     * @description Bounded projection of one existing GetSession response; no readiness claim. Optional fields are absent when unknown.
-     */
-    NativePreparationObservation: {
-      /** Session Id */
-      session_id: string;
-      /** Context Id */
-      context_id: string;
-      /** Context Confirmed */
-      context_confirmed: boolean;
-      /**
-       * State
-       * @enum {string}
-       */
-      state: 'unspecified' | 'creating' | 'ready' | 'suspended' | 'failed' | 'deleting' | 'deleted';
-      /**
-       * Operation
-       * @enum {string}
-       */
-      operation: 'unspecified' | 'create' | 'suspend' | 'resume' | 'delete' | 'revert' | 'none';
-      /** Prepared Revision */
-      prepared_revision?: string;
-      runtime_association?: components['schemas']['NativeRuntimeAssociationInfo'];
-      /**
-       * Receipt Status
-       * @enum {string}
-       */
-      receipt_status: 'missing' | 'observed' | 'unavailable';
-      receipt?: components['schemas']['NativePreparationReceiptInfo'];
-    };
-    /**
      * NativeSessionInfo
      * @description Identity strip for a session bound to a native agent session in kagent.
      */
@@ -3317,7 +3152,6 @@ export interface components {
       kagent_session_id: string | null;
       /** Session State */
       session_state: string | null;
-      preparation_observation?: components['schemas']['NativePreparationObservation'];
       /** Model */
       model: string | null;
       /**
@@ -3573,37 +3407,6 @@ export interface components {
       url: string;
       /** Is Mainloop */
       is_mainloop: boolean;
-    };
-    /**
-     * DotfilesSource
-     * @description An agent dotfiles source. `repository` is a GitHub `owner/name` the Mainloop GitHub App can read, or `null` when none is set. `ref` is a branch, tag or full commit SHA, empty for the default branch. `path` is a directory in the repository, empty for its root.
-     */
-    DotfilesSource: {
-      /** Repository */
-      repository: string | null;
-      /** Ref */
-      ref: string;
-      /** Path */
-      path: string;
-      /** Version */
-      version: number;
-    };
-    /** DotfilesSourceUpdate */
-    DotfilesSourceUpdate: {
-      /** Repository */
-      repository: string | null;
-      /**
-       * Ref
-       * @default
-       */
-      ref: string;
-      /**
-       * Path
-       * @default
-       */
-      path: string;
-      /** Expected Version */
-      expected_version: number;
     };
     /** ProjectProviderUpdate */
     ProjectProviderUpdate: {
@@ -4398,51 +4201,6 @@ export interface components {
       from_task: boolean;
     };
     /**
-     * SessionDotfiles
-     * @description The agent dotfiles a native Session holds, pinned when its create was first sent or by its latest applied refresh; a fork has its source's.
-     */
-    SessionDotfiles: {
-      /**
-       * Status
-       * @description `ready`: the source's directory at `commit` was exported; `digest` names the bundle.
-       *     `none`: no source applies to the session. `unavailable`: the source could not be read
-       *     when the Session was created (see `reason`). `refused`: the commit's directory cannot be
-       *     exported (see `reason`).
-       * @enum {string}
-       */
-      status: 'ready' | 'none' | 'unavailable' | 'refused';
-      /**
-       * Reason
-       * @description Why there is no bundle, empty when `status` is `ready` or `none`. One of `app_not_installed`, `ref_not_found`, `repository_unavailable`, `over_limits`, `unsupported_file`, `nothing_to_export`, `secret_found` or `invalid_settings`.
-       */
-      reason: string;
-      /**
-       * Repository
-       * @description The source's repository, "owner/name"; empty when `status` is `none`.
-       */
-      repository: string;
-      /**
-       * Ref
-       * @description The configured branch, tag or commit; empty means the default branch.
-       */
-      ref: string;
-      /**
-       * Path
-       * @description The configured directory; empty means the repository root.
-       */
-      path: string;
-      /**
-       * Commit
-       * @description The commit `ref` named when the dotfiles were pinned.
-       */
-      commit: string | null;
-      /**
-       * Digest
-       * @description The SHA-256 of the exported bundle, when `status` is `ready`.
-       */
-      digest: string | null;
-    };
-    /**
      * SessionStatus
      * @description Status of a session.
      * @enum {string}
@@ -4707,11 +4465,12 @@ export interface components {
     };
     /**
      * WorkspaceManifest
-     * @description What kagent clones into the harness (``repo_url``/``ref``/``branch``/``depth``), which
-     *     agent runs there, and the dev server settings.
+     * @description The repository the agent clones and the branch it checks out on its first turn
+     *     (``repo_url``/``ref``/``branch``/``depth``), which agent runs there, and the dev server
+     *     settings.
      *
-     *     The repository fields are the Session's ``workspace``. They are stored once and resent
-     *     unchanged if the Session is replaced.
+     *     The repository fields are Mainloop's record, named in the agent's brief; kagent's Session
+     *     carries no workspace. They are stored once and unchanged if the Session is replaced.
      */
     WorkspaceManifest: {
       /** Repo Url */
@@ -4744,19 +4503,12 @@ export interface components {
     };
     /**
      * WorkspaceObservedState
-     * @description `running`: the Session is ready and its runtime is awake. `suspended`: the Session is ready
-     *     and asleep; kagent parks an idle runtime itself, and the next message, preview or live attach
-     *     wakes it (there is no suspend or resume request). `resuming`: starting, or kagent is doing its
-     *     own brief lifecycle work. `suspending` is no longer reported.
+     * @description `running`: the Session is ready; kagent parks an idle runtime itself and the next message,
+     *     preview or live attach wakes it (there is no suspend or resume request). `resuming`:
+     *     starting, or kagent is doing its own brief lifecycle work. `suspending` is no longer reported.
      * @enum {string}
      */
-    WorkspaceObservedState:
-      | 'running'
-      | 'suspending'
-      | 'suspended'
-      | 'resuming'
-      | 'failed'
-      | 'unknown';
+    WorkspaceObservedState: 'running' | 'suspending' | 'resuming' | 'failed' | 'unknown';
     /** WorkspacePort */
     WorkspacePort: {
       /** Name */
@@ -4905,58 +4657,6 @@ export interface components {
     SessionStopTurnResponse: {
       /** @enum {string} */
       status: 'stopped' | 'finished' | 'no_open_turn';
-    };
-    SessionDotfilesRefreshRequest: {
-      /**
-       * Format: uuid
-       * @description Idempotency key chosen by the caller; repeat it to retry the same refresh.
-       */
-      request_id: string;
-    };
-    /** @description One refresh of a session's agent dotfiles. */
-    SessionDotfilesRefresh: {
-      /** @description The refresh's request id. */
-      id: string;
-      /**
-       * @description `pending` until kagent holds the dotfiles (`applied`) or the refresh cannot apply
-       *     (`failed`).
-       * @enum {string}
-       */
-      state: 'pending' | 'applied' | 'failed';
-      /**
-       * @description Why it failed, empty otherwise. `no_bundle`: the source gave no bundle (see the pin's
-       *     `status` and `reason`). `not_deliverable`: the Session cannot download a bundle from
-       *     Mainloop (no MCP credential). `session_gone`: the native Session it targeted no longer
-       *     runs. `unsupported`: kagent cannot update a Session's dotfiles.
-       * @enum {string}
-       */
-      reason: '' | 'no_bundle' | 'not_deliverable' | 'session_gone' | 'unsupported';
-      /** @description The dotfiles the refresh pinned; null until it has pinned them. */
-      dotfiles: components['schemas']['SessionDotfiles'] | null;
-      /** Format: date-time */
-      created_at: string;
-    };
-    /** @description A session's dotfiles source as it is now, and the commit its ref names. */
-    DotfilesHead: {
-      repository: string;
-      ref: string;
-      path: string;
-      /** @description The commit `ref` names now; null when it could not be resolved (see `reason`). */
-      commit: string | null;
-      /** @description Why `commit` is null; one of `app_not_installed`, `ref_not_found` or `repository_unavailable`. */
-      reason: string;
-    };
-    SessionDotfilesInfo: {
-      /** @description The dotfiles the session's native Session holds; null when none were recorded. */
-      current: components['schemas']['SessionDotfiles'] | null;
-      /** @description The source that applies to the session now; null when none does. */
-      source: components['schemas']['DotfilesHead'] | null;
-      /** @description Whether a refresh would give the Session other dotfiles than `current`. */
-      behind: boolean;
-      /** @description Whether POST /sessions/{session_id}/dotfiles/refresh applies to the session. */
-      refreshable: boolean;
-      /** @description The session's latest refresh, if any. */
-      refresh: components['schemas']['SessionDotfilesRefresh'] | null;
     };
     SessionRestartRequest: {
       /**
@@ -9754,116 +9454,6 @@ export interface operations {
       };
     };
   };
-  getProjectDotfilesSource: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        project_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['DotfilesSource'];
-        };
-      };
-      401: components['responses']['Unauthorized'];
-      /** @description Forbidden */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['HTTPError'];
-        };
-      };
-      /** @description Not Found */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json':
-            | components['schemas']['TaskError']
-            | components['schemas']['HTTPError'];
-        };
-      };
-    };
-  };
-  setProjectDotfilesSource: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        project_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['DotfilesSourceUpdate'];
-      };
-    };
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['DotfilesSource'];
-        };
-      };
-      401: components['responses']['Unauthorized'];
-      /** @description Forbidden */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['HTTPError'];
-        };
-      };
-      /** @description Not Found */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json':
-            | components['schemas']['TaskError']
-            | components['schemas']['HTTPError'];
-        };
-      };
-      /** @description Conflict */
-      409: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['TaskError'];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json':
-            | components['schemas']['HTTPValidationError']
-            | components['schemas']['HTTPError'];
-        };
-      };
-    };
-  };
   getProjectDetail: {
     parameters: {
       query?: never;
@@ -11150,7 +10740,7 @@ export interface operations {
       };
     };
   };
-  getDotfilesSource: {
+  getOwnerInstructions: {
     parameters: {
       query?: never;
       header?: never;
@@ -11165,7 +10755,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['DotfilesSource'];
+          'application/json': components['schemas']['OwnerInstructions'];
         };
       };
       401: components['responses']['Unauthorized'];
@@ -11180,7 +10770,7 @@ export interface operations {
       };
     };
   };
-  setDotfilesSource: {
+  updateOwnerInstructions: {
     parameters: {
       query?: never;
       header?: never;
@@ -11189,7 +10779,7 @@ export interface operations {
     };
     requestBody: {
       content: {
-        'application/json': components['schemas']['DotfilesSourceUpdate'];
+        'application/json': components['schemas']['OwnerInstructionsUpdate'];
       };
     };
     responses: {
@@ -11199,7 +10789,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['DotfilesSource'];
+          'application/json': components['schemas']['OwnerInstructions'];
         };
       };
       401: components['responses']['Unauthorized'];
@@ -11218,7 +10808,16 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['TaskError'];
+          'application/json': components['schemas']['HTTPError'];
+        };
+      };
+      /** @description Request Entity Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPError'];
         };
       };
       /** @description Validation Error */
@@ -13088,128 +12687,6 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['SessionRestartResponse'];
-        };
-      };
-      401: components['responses']['Unauthorized'];
-      /** @description Forbidden */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['HTTPError'];
-        };
-      };
-      /** @description Not Found */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['HTTPError'];
-        };
-      };
-      /** @description Conflict */
-      409: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['HTTPError'];
-        };
-      };
-      /** @description Request Entity Too Large */
-      413: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['HTTPError'];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['HTTPValidationError'];
-        };
-      };
-      /** @description Bad Gateway */
-      502: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['HTTPError'];
-        };
-      };
-    };
-  };
-  getSessionDotfiles: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        session_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['SessionDotfilesInfo'];
-        };
-      };
-      401: components['responses']['Unauthorized'];
-      /** @description Forbidden */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['HTTPError'];
-        };
-      };
-      /** @description Not Found */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['HTTPError'];
-        };
-      };
-    };
-  };
-  refreshSessionDotfiles: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        session_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['SessionDotfilesRefreshRequest'];
-      };
-    };
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['SessionDotfilesRefresh'];
         };
       };
       401: components['responses']['Unauthorized'];

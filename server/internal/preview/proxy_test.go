@@ -221,9 +221,8 @@ type env struct {
 type fakeSessions struct{}
 
 func (fakeSessions) ObserveSession(_ context.Context, id string) (*kagentapi.Session, error) {
-	return &kagentapi.Session{Id: id, State: kagentapi.RuntimeState_RUNTIME_STATE_READY, RuntimeAssociation: &kagentapi.RuntimeAssociation{
-		Atespace: "kagent", ActorName: "session-" + id + "-ab12", CurrentActive: true,
-	}}, nil
+	return &kagentapi.Session{Id: id, State: kagentapi.RuntimeState_RUNTIME_STATE_READY,
+		A2AAuthority: "session-" + id + "-ab12.kagent.actors.resources.substrate.ate.dev"}, nil
 }
 
 func newEnv(t *testing.T) *env {

@@ -14,7 +14,6 @@ import { useConnection } from '@/shell/ConnectionBanner';
 import { PanelBoundary } from '@/shell/PanelBoundary';
 import { needsOwner } from '@/features/tasks/cache';
 import { StuckBanner } from '@/features/tasks/StuckBanner';
-import { DotfilesRefresh } from '@/features/dotfiles/DotfilesRefresh';
 import { TranscriptView } from '@/features/transcripts';
 import { IdentityStrip } from './IdentityStrip';
 import {
@@ -277,11 +276,6 @@ export function SessionPage({
       </header>
 
       {stuck && task ? <StuckBanner stuck={stuck} taskId={task.view.task.id} /> : null}
-
-      {/* Only a session whose source moved on and that a refresh applies to. */}
-      <PanelBoundary name="Dotfiles">
-        <DotfilesRefresh sessionId={session.id} />
-      </PanelBoundary>
 
       {transcript ? (
         <PanelBoundary name="Transcript">

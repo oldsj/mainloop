@@ -4,9 +4,9 @@ import { PageHeader } from '@/components/shared/page-header';
 import { API_SAME_ORIGIN, SIGN_OUT_PATH } from '@/api/signin';
 import { inNativeShell, openNativeDeviceSettings } from '@/lib/nativeShell';
 import { ThemeSelector } from '@/shell/ThemeSelector';
-import { OwnerDotfilesSection } from '@/features/dotfiles/DotfilesSection';
 import { DevicesSection } from './DevicesSection';
 import { ImportProjectSection } from './ImportProjectSection';
+import { OwnerInstructionsSection } from './OwnerInstructionsSection';
 import { OwnerMemorySection } from './OwnerMemorySection';
 import { SessionDefaultsSection } from './SessionDefaultsSection';
 
@@ -15,9 +15,9 @@ export function SettingsPage() {
   return (
     <div className={cn(PAGE, 'gap-lg')} data-testid="settings-page">
       <PageHeader title="Settings" />
+      <OwnerInstructionsSection />
       <SessionDefaultsSection />
       <OwnerMemorySection />
-      <OwnerDotfilesSection />
       <ImportProjectSection />
       <DevicesSection />
       <section aria-labelledby="appearance-heading" className="gap-sm flex flex-col">

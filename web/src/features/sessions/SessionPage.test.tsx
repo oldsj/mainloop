@@ -5,7 +5,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { connection } from '@/api';
 import { backendUnreachable } from '@/test/offline';
 import { API_URL } from '@/api/config';
-import { dotfilesHandlers } from '@/test/msw/handlers';
 import { server } from '@/test/msw/server';
 import { workspaceFixture } from '@/test/fixtures';
 import { attempt, projection, view } from '@/test/fixtures/tasks';
@@ -404,113 +403,6 @@ describe('identity strip', () => {
     expect(screen.getByTestId('id-session')).toHaveTextContent('kagent-s');
     expect(screen.getByRole('button', { name: 'Copy full session ID' })).toBeInTheDocument();
     expect(screen.getByTestId('id-turns')).toHaveTextContent('4');
-  });
-
-  it('shows the pinned dotfiles commit, linked, with the digest on hover', async () => {
-    const commit = 'a1b2c3d'.padEnd(40, '0');
-    const digest = `sha256:${'ab'.repeat(32)}`;
-    server.use(
-      ...serveSession(
-        session({ id: 's1' }),
-        native({
-          session_id: 's1',
-          dotfiles: {
-            status: 'ready',
-            reason: '',
-            repository: 'example/dotfiles',
-            ref: 'main',
-            path: 'home/.agents',
-            commit,
-            digest
-          }
-        })
-      )
-    );
-    const user = userEvent.setup();
-    renderSessions('/sessions/s1');
-    await heading('Fix login redirect');
-    await user.click(await screen.findByTestId('identity-toggle'));
-
-    const link = within(screen.getByTestId('id-dotfiles')).getByRole('link');
-    expect(link).toHaveTextContent('example/dotfiles @ a1b2c3d, home/.agents/');
-    expect(link).toHaveAttribute(
-      'href',
-      `https://github.com/example/dotfiles/tree/${commit}/home/.agents`
-    );
-    expect(link).toHaveAttribute('rel', 'noopener noreferrer');
-    expect(link).toHaveAttribute('title', digest);
-  });
-
-  it('shows that the source moved on and refreshes the session to it', async () => {
-    const held = 'a1b2c3d'.padEnd(40, '0');
-    const now = 'e4f5a6b'.padEnd(40, '0');
-    server.use(
-      ...serveSession(session({ id: 's1' }), native({ session_id: 's1' })),
-      ...dotfilesHandlers({
-        sessions: {
-          s1: {
-            current: {
-              status: 'ready',
-              reason: '',
-              repository: 'example/dotfiles',
-              ref: 'main',
-              path: '',
-              commit: held,
-              digest: `sha256:${'ab'.repeat(32)}`
-            },
-            source: {
-              repository: 'example/dotfiles',
-              ref: 'main',
-              path: '',
-              commit: now,
-              reason: ''
-            },
-            behind: true,
-            refreshable: true,
-            refresh: null
-          }
-        }
-      })
-    );
-    const user = userEvent.setup();
-    renderSessions('/sessions/s1');
-    await heading('Fix login redirect');
-
-    expect(await screen.findByTestId('dotfiles-change')).toHaveTextContent(
-      'dotfiles changed: a1b2c3d → e4f5a6b'
-    );
-    await user.click(screen.getByRole('button', { name: 'Refresh' }));
-    expect(await screen.findByTestId('dotfiles-done')).toHaveTextContent(
-      'dotfiles refreshed to e4f5a6b; the next turn reads them'
-    );
-  });
-
-  it('says why a session has no dotfiles', async () => {
-    server.use(
-      ...serveSession(
-        session({ id: 's1' }),
-        native({
-          session_id: 's1',
-          dotfiles: {
-            status: 'refused',
-            reason: 'secret_found',
-            repository: 'example/dotfiles',
-            ref: '',
-            path: '',
-            commit: 'f'.repeat(40),
-            digest: null
-          }
-        })
-      )
-    );
-    const user = userEvent.setup();
-    renderSessions('/sessions/s1');
-    await heading('Fix login redirect');
-    await user.click(await screen.findByTestId('identity-toggle'));
-
-    expect(screen.getByTestId('id-dotfiles')).toHaveTextContent(
-      'example/dotfiles @ fffffff: refused, a possible secret was found'
-    );
   });
 
   it('shows a failed last delivery as a problem, never as ready', async () => {

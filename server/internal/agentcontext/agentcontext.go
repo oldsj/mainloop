@@ -9,7 +9,8 @@ package agentcontext
 //
 // The version covers the whole context a main Session is given, which is its role line
 // (sessions.mainContext, the async-by-default rule) as well as the text below, so a change to
-// either bumps it. v14: `steer` is gone; a message to a busy task queues as its next turn
+// either bumps it. v13: the owner's instructions render after the guidance, in place of agent
+// dotfiles. v14: `steer` is gone; a message to a busy task queues as its next turn
 // (`follow_up`).
 const Version = 14
 

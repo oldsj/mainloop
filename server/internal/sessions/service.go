@@ -44,7 +44,6 @@ import (
 	"github.com/oldsj/mainloop/server/internal/db"
 	"github.com/oldsj/mainloop/server/internal/db/dbq"
 	"github.com/oldsj/mainloop/server/internal/db/dbstate"
-	"github.com/oldsj/mainloop/server/internal/dotfiles"
 	"github.com/oldsj/mainloop/server/internal/kagent"
 	"github.com/oldsj/mainloop/server/internal/progress"
 	"github.com/oldsj/mainloop/server/internal/providers"
@@ -140,17 +139,6 @@ func reason(err, sentinel error) string {
 	return strings.TrimPrefix(err.Error(), sentinel.Error()+": ")
 }
 
-// DotfilesPinner chooses, once per create request, the agent dotfiles a native Session is created
-// with (see [dotfiles.Exports.Pin]).
-type DotfilesPinner interface {
-	// mcpOrigin is the origin of the MCP credential the create carries, or empty when it carries
-	// none; the pin's Request is what the create sends.
-	Pin(ctx context.Context, sessionID, requestID, mcpOrigin string) (dotfiles.Pinned, error)
-	// Head is the session's source now and the commit its ref names, for the "dotfiles changed"
-	// hint; it may reuse a recent resolve.
-	Head(ctx context.Context, sessionID string) (dotfiles.Head, error)
-}
-
 // Kagent is the part of the kagent client the sessions use.
 type Kagent interface {
 	CreateSession(ctx context.Context, req *kagentapi.CreateSessionRequest) (*kagentapi.Session, error)
@@ -161,7 +149,6 @@ type Kagent interface {
 	ForceDeleteSession(ctx context.Context, id string) (*kagentapi.Session, error)
 	// RevertSession recovers a Session whose runtime crashed; see [kagent.Client.RevertSession].
 	RevertSession(ctx context.Context, id string) (*kagentapi.Session, error)
-	UpdateSessionDotfiles(ctx context.Context, id string, dotfiles *kagentapi.Dotfiles, previousDigest string) (*kagentapi.Session, error)
 	GetAgent(ctx context.Context, ref kagent.AgentRef) (*kagentapi.Agent, error)
 	SendMessage(ctx context.Context, agent kagent.AgentRef, p kagent.SendParams) iter.Seq2[a2a.Event, error]
 	GetTask(ctx context.Context, agent kagent.AgentRef, taskID string) (*a2a.Task, error)
@@ -309,8 +296,6 @@ type Service struct {
 	Credentials *agentauth.Credentials
 	// MCPOrigin is where those credentials are valid: the MCP Service's in-cluster URL.
 	MCPOrigin string
-	// Dotfiles pins the agent dotfiles of each native Session before it is created. Nil pins none.
-	Dotfiles DotfilesPinner
 	// Health, when set, stores a finished turn's health observations in the transaction that ends it.
 	// The health recovery sweep collects whatever this misses, so nil only costs a later read.
 	Health HealthSink
@@ -884,8 +869,8 @@ func LockSend(ctx context.Context, tx pgx.Tx, sessionID string) error {
 // health stores a finished turn's observations in the transaction that ends it; waker readies a
 // workspace session's runtime before each send. A test with none of these passes nil.
 func NewService(cfg *config.Config, pool *pgxpool.Pool, k Kagent, reg *providers.Registry, creds *agentauth.Credentials,
-	health HealthSink, waker Waker, prog *progress.Tracker, log *slog.Logger, opts ...ServiceOption) *Service {
-	s := &Service{
+	health HealthSink, waker Waker, prog *progress.Tracker, log *slog.Logger) *Service {
+	return &Service{
 		Pool: pool, Kagent: k, OwnerID: cfg.Identity.OwnerID, Log: log,
 		Providers: reg, Credentials: creds, Health: health, Waker: waker, Progress: prog,
 		Agent:          kagent.AgentRef{Namespace: cfg.Kagent.Namespace, Name: cfg.Kagent.MainAgent},
@@ -894,14 +879,4 @@ func NewService(cfg *config.Config, pool *pgxpool.Pool, k Kagent, reg *providers
 		Opts:           OptionsFrom(cfg.Sessions),
 		MCPOrigin:      cfg.MCPOrigin(),
 	}
-	for _, o := range opts {
-		o(s)
-	}
-	return s
 }
-
-// ServiceOption sets an optional collaborator of a [Service] at construction.
-type ServiceOption func(*Service)
-
-// WithDotfiles pins each native Session's agent dotfiles before it is created.
-func WithDotfiles(p DotfilesPinner) ServiceOption { return func(s *Service) { s.Dotfiles = p } }

@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { workspaceFixture } from '@/test/fixtures';
 import {
-  ASLEEP,
   declaredPorts,
   digestPrefix,
   isWorkspace,
@@ -78,11 +77,6 @@ describe('previewLinks', () => {
 });
 
 describe('lifecycle rules', () => {
-  it('says a suspended workspace is asleep and wakes on use', () => {
-    expect(stateHint('suspended')).toBe(ASLEEP);
-    expect(ASLEEP).toBe('Asleep. It wakes when you send a message or open a preview.');
-  });
-
   it('says so while a state change is in flight, and when kagent has not confirmed', () => {
     expect(stateHint('suspending')).toMatch(/Changing state/);
     expect(stateHint('resuming')).toMatch(/Changing state/);
@@ -96,7 +90,7 @@ describe('lifecycle rules', () => {
       tone: 'warn',
       text: UNCONFIRMED
     });
-    expect(lifecycleNotice(workspaceFixture({ observed_state: 'suspended' }))).toBeNull();
+    expect(lifecycleNotice(workspaceFixture({ observed_state: 'running' }))).toBeNull();
   });
 });
 

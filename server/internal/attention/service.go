@@ -20,7 +20,7 @@
 //     opened, updated with the count and resolved by [Service.SyncTasks] from
 //     project_memory_entries. It is a low-priority decision: counted, listed last, never pushed.
 //   - owner_memory: one 'review' item per owner while owner memory proposals wait, or entries are
-//     due for review, lapsed or already in the dotfiles (docs/specs/owner-memory.md), opened,
+//     due for review or lapsed (docs/specs/owner-memory.md), opened,
 //     rewritten and resolved by [Service.SyncTasks] like project_memory. The same sweep first
 //     lapses the entries whose review window and grace have run out.
 //   - loop_no_progress: one owner_decision item per loop that stopped for no progress, on the task it

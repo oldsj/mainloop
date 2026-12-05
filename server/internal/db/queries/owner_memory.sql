@@ -107,13 +107,6 @@ WHERE e.user_id = sqlc.arg(user_id) AND e.state = 'active'
   AND e.last_confirmed_at + make_interval(days => coalesce(s.review_after_days, 14) + sqlc.arg(grace_days)::integer) <= sqlc.arg(now)::timestamptz
 ORDER BY e.created_at, e.id;
 
--- name: ListOwnerMemoryForDotfiles :many
-SELECT * FROM owner_memory_entries WHERE user_id = $1 AND state IN ('active', 'lapsed') ORDER BY created_at, id;
-
--- name: SetOwnerMemoryInDotfiles :exec
-UPDATE owner_memory_entries SET in_dotfiles_commit = sqlc.narg(commit)
-WHERE id = sqlc.arg(id) AND in_dotfiles_commit IS DISTINCT FROM sqlc.narg(commit);
-
 -- The pinned owner memory sequence of an attempt's brief, pinned once at the owner's current one.
 -- name: PinAttemptOwnerMemorySeq :one
 UPDATE task_attempts SET owner_memory_seq = coalesce(owner_memory_seq, (
@@ -141,8 +134,8 @@ WITH g AS (
 )
 SELECT (g.seq IS NOT NULL)::boolean AS given, coalesce(g.seq, 0)::bigint AS seq FROM g;
 
--- One 'review' item per owner while any owner memory proposal waits, or any entry is due, lapsed
--- or already in the dotfiles. Its line counts both; a changed count rewrites it.
+-- One 'review' item per owner while any owner memory proposal waits, or any entry is due or
+-- lapsed. Its line counts both; a changed count rewrites it.
 -- name: OpenOwnerMemoryAttention :many
 INSERT INTO attention_items AS a (id, owner_id, kind, source_kind, source_id, title, needed, href)
 SELECT 'attn_owner_memory_' || n.user_id, n.user_id, 'review', 'owner_memory', n.user_id, 'Owner memory',
@@ -157,10 +150,9 @@ SELECT 'attn_owner_memory_' || n.user_id, n.user_id, 'review', 'owner_memory', n
 FROM (
     SELECT sqlc.arg(user_id)::text AS user_id,
            count(*) FILTER (WHERE e.state = 'proposed')::int AS proposed,
-           count(*) FILTER (WHERE e.state = 'lapsed' OR (e.state = 'active' AND (
-               e.in_dotfiles_commit IS NOT NULL
-               OR e.last_confirmed_at + make_interval(days => coalesce(s.review_after_days, 14)) <= sqlc.arg(now)::timestamptz
-           )))::int AS review
+           count(*) FILTER (WHERE e.state = 'lapsed' OR (e.state = 'active'
+               AND e.last_confirmed_at + make_interval(days => coalesce(s.review_after_days, 14)) <= sqlc.arg(now)::timestamptz
+           ))::int AS review
     FROM owner_memory_entries e
     LEFT JOIN owner_memory_settings s ON s.user_id = e.user_id
     WHERE e.user_id = sqlc.arg(user_id)::text AND e.state IN ('proposed', 'active', 'lapsed')
@@ -180,7 +172,6 @@ WHERE a.owner_id = sqlc.arg(user_id)::text AND a.source_kind = 'owner_memory' AN
       SELECT 1 FROM owner_memory_entries e
       LEFT JOIN owner_memory_settings s ON s.user_id = e.user_id
       WHERE e.user_id = a.owner_id AND (
-          e.state = 'proposed' OR e.state = 'lapsed' OR (e.state = 'active' AND (
-              e.in_dotfiles_commit IS NOT NULL
-              OR e.last_confirmed_at + make_interval(days => coalesce(s.review_after_days, 14)) <= sqlc.arg(now)::timestamptz))))
+          e.state = 'proposed' OR e.state = 'lapsed' OR (e.state = 'active'
+              AND e.last_confirmed_at + make_interval(days => coalesce(s.review_after_days, 14)) <= sqlc.arg(now)::timestamptz)))
 RETURNING a.id;

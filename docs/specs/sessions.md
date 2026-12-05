@@ -179,34 +179,17 @@ Assistant message prompts and processing indicators use the native runtime kind 
 
 The session view shows the conversation, session status, and a native identity strip with the agent kind, model, kagent Agent and Session state, turn count, delivery states, and the reason for the last failed or unconfirmed delivery. Workspace health and lifecycle controls are shown separately.
 
-The owner-only `GET /sessions/{id}/native` (and the main thread's `native`) also returns an optional
-`preparation_observation`, projected from the kagent GetSession response it already reads for the
-Session state: one GetSession, no second RPC. It includes Session/context identity and whether the
-context was explicit, state/operation and prepared revision, the observed runtime generation/Actor UID,
-and allowlisted original preparation action/create/generation identity, setup profile/digest,
-classification, historical flag, challenge/sequence and effect/observation timestamps. Timestamps
-retain protobuf seconds/nanoseconds. Absent optional messages and empty identity fields stay
-unavailable; proto3 scalar defaults are retained without claiming field presence. `receipt_status`
-distinguishes `observed`, `missing` and `unavailable` (a receipt that cannot be safely projected,
-including a foreign identity or a value outside the contract's bounds). Runtime association and
-receipt are independently optional. The observation itself is absent, and with it `session_state`
-(the note says "kagent session unavailable"), when GetSession is unavailable or its reply is for
-another Session or context, repeats the workspace preparation or the runtime association on the wire,
-carries a receipt that names no original request, or has runtime fields that cannot be projected
-(an unknown state or operation, an identity outside its bounds). The duplicate check runs on the raw
-reply before protobuf merges the copies, in the kagent client's session codec, and also refuses a
-repeated singular field inside the receipt; the call then has an unknown outcome. A reply that carries the Session or the receipt twice at its top level (for example a
-split `GetSessionResponse.session`) is refused the same way, while the repeated `sessions` of a list
-reply stay allowed. A Session that states no context id is shown with its own id as the context and
-`context_confirmed: false`, read through a display-only client call (`ObserveSession`); delivery,
-lifecycle and readiness keep requiring a confirmed context, and a context naming another Session is
-refused either way.
-The response excludes credentials, configuration documents, checkout content and arbitrary runtime
-data: only the fields in `NativePreparationObservation` of `api/openapi.yaml` are ever copied. This
-diagnostic API does not add a UI flow or a second RPC, refresh preparation, start work, or grant
-dispatch authority. Runtime `ready` alone does not prove preparation; saved receipt evidence does
-not identify an earlier runtime admission failure's cause. The `web/` client has the generated types
-only; no screen shows the observation yet.
+The owner-only `GET /sessions/{id}/native` (and the main thread's `native`) returns the kagent
+Session state from one GetSession; it no longer returns a preparation observation (workspace
+preparation and the runtime association are not read). When GetSession is unavailable or its reply
+is for another Session or context, `session_state` is absent and the note says "kagent session
+unavailable". The kagent client's session codec refuses, on the raw reply before protobuf merges
+the copies, a reply that carries the singular Session twice at its top level (for example a split
+`GetSessionResponse.session`); the call then has an unknown outcome, while the repeated `sessions`
+of a list reply stay allowed. A Session that states no context id is shown with its own id as the
+context, read through a display-only client call (`ObserveSession`); delivery, lifecycle and
+readiness keep requiring a confirmed context, and a context naming another Session is refused
+either way.
 
 ### The transcript
 

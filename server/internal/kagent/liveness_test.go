@@ -54,29 +54,6 @@ func TestObserveLivenessReportsTerminalRuntimeStates(t *testing.T) {
 			}
 		})
 	}
-	// A sleeping Session is READY with an association that is not current; an awake one carries a
-	// current association. Without an association kagent said nothing, which is not asleep.
-	session := marshal(t, &api.Session{Id: "s-1", ContextId: "s-1", State: api.RuntimeState_RUNTIME_STATE_READY})
-	live, err := rawSessionServer(t, session).ObserveLiveness(ctx, "s-1")
-	if err != nil || !live.Exists || live.Terminal || live.Asleep {
-		t.Fatalf("no association: live = %+v, err = %v, want Exists and not Asleep", live, err)
-	}
-	session = marshal(t, &api.Session{
-		Id: "s-1", ContextId: "s-1", State: api.RuntimeState_RUNTIME_STATE_READY,
-		RuntimeAssociation: &api.RuntimeAssociation{GenerationId: "g", Atespace: "ate", ActorName: "session-s-1", ActorUid: "u", Phase: "active"},
-	})
-	live, err = rawSessionServer(t, session).ObserveLiveness(ctx, "s-1")
-	if err != nil || !live.Exists || live.Terminal || !live.Asleep {
-		t.Fatalf("asleep: live = %+v, err = %v, want Exists, Asleep and not Terminal", live, err)
-	}
-	session = marshal(t, &api.Session{
-		Id: "s-1", ContextId: "s-1", State: api.RuntimeState_RUNTIME_STATE_READY,
-		RuntimeAssociation: &api.RuntimeAssociation{GenerationId: "g", Atespace: "ate", ActorName: "session-s-1", ActorUid: "u", CurrentActive: true},
-	})
-	live, err = rawSessionServer(t, session).ObserveLiveness(ctx, "s-1")
-	if err != nil || !live.Exists || live.Terminal || live.Asleep {
-		t.Fatalf("awake: live = %+v, err = %v, want Exists and not Asleep", live, err)
-	}
 }
 
 // A forced delete carries force on the wire; an ordinary one is refused while a turn runs.

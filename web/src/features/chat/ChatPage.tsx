@@ -1,5 +1,4 @@
 import type { ReactNode } from 'react';
-import { DotfilesRefresh } from '@/features/dotfiles/DotfilesRefresh';
 import { HITLCard } from '@/features/hitl';
 import { MainLoops, useLiveMainLoopCount } from '@/features/tasks/TaskLoops';
 import { PanelBoundary } from '@/shell/PanelBoundary';
@@ -73,7 +72,6 @@ export function ChatPage({
           renderIdentity={renderIdentity}
           provider={provider}
           loops={{ live: liveLoops, list: <MainLoops offline={offline} /> }}
-          dotfiles={sessionId ? <DotfilesRefresh sessionId={sessionId} /> : null}
         />
       ) : null}
       <ThreadBody

@@ -37,19 +37,16 @@ var actorSafe = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,62}/[A-Za-z0-9][A-Za-z0
 func validActor(actor string) bool { return actorSafe.MatchString(actor) }
 
 // actorName is the router's "<atespace>/<actor>" name of the Session's Actor. It comes from the
-// runtime association when kagent reports one, current or not; otherwise from the Session's A2A
-// authority, which kagent records when it creates the Actor; and failing both from kagent's stable
-// name "session-<id>" in defaultAtespace (the atespace Sessions run in). The caller's connection
-// through the Substrate router wakes a sleeping Actor. ok is false for a Session that cannot have an
-// Actor (not READY) or a name that is not safe for the CONNECT request head.
+// Session's A2A authority, which kagent records when it creates the Actor, and failing that from
+// kagent's stable name "session-<id>" in defaultAtespace (the atespace Sessions run in). The
+// caller's connection through the Substrate router wakes a sleeping Actor. ok is false for a Session
+// that cannot have an Actor (not READY) or a name that is not safe for the CONNECT request head.
 func actorName(ks *kagentapi.Session, defaultAtespace string) (string, bool) {
 	if ks.GetState() != kagentapi.RuntimeState_RUNTIME_STATE_READY {
 		return "", false
 	}
 	atespace, name := defaultAtespace, kagent.ActorName(ks.GetId())
-	if ra := ks.GetRuntimeAssociation(); ra.GetAtespace() != "" && ra.GetActorName() != "" {
-		atespace, name = ra.GetAtespace(), ra.GetActorName()
-	} else if a, n, ok := kagent.ActorOf(ks); ok {
+	if a, n, ok := kagent.ActorOf(ks); ok {
 		atespace, name = a, n
 	}
 	if atespace == "" || ks.GetId() == "" {
