@@ -40,7 +40,7 @@ MCP-created coding briefs include a Workspace environment section after the shar
 
 ### Shared agent guidance
 
-Status: **implemented** (guidance v11, `server/internal/agentcontext`); wording is checked in, not owner-editable. It is the same text for every role and any project, so it holds no repository specifics; those belong in the repository's own `AGENTS.md`, and the owner's per-project direction in [project instructions](project-context.md). It is bounded (1.5 KiB, enforced by a test) and rendered, not stored: every task brief carries it after the assigned work, and the stored brief stays as written. The main session gets it in the first message of each kagent Session, after one line naming its role, and in the next message of an existing Session that was given an older version or none (see [chat](chat.md)). The text is the same for every role, so it keys what differs on the task's mode, not its role: a supervisor is any task without a parent, and a root code task has a checkout. What only code tasks need (checks, publishing, caches, `dev_*`) is in the coding guidance above, not here, because coordination tasks have none of those tools. It tells the agent:
+Status: **implemented** (guidance v12, `server/internal/agentcontext`); wording is checked in, not owner-editable. It is the same text for every role and any project, so it holds no repository specifics; those belong in the repository's own `AGENTS.md`, and the owner's per-project direction in [project instructions](project-context.md). It is bounded (1.5 KiB, enforced by a test) and rendered, not stored: every task brief carries it after the assigned work, and the stored brief stays as written. The main session gets it in the first message of each kagent Session, after one line naming its role, and in the next message of an existing Session that was given an older version or none (see [chat](chat.md)). The text is the same for every role, so it keys what differs on the task's mode, not its role: a supervisor is any task without a parent, and a root code task has a checkout. What only code tasks need (checks, publishing, caches, `dev_*`) is in the coding guidance above, not here, because coordination tasks have none of those tools. It tells the agent:
 
 - Where it runs: Mainloop sessions are isolated; code tasks, whatever their role, run in an isolated workspace whose checkout is `/data/workspace`, and the main session and coordination tasks have no checkout, so code work goes to code tasks.
 - What survives a pause: committed work and `/data`; writes elsewhere, `/tmp` and processes may be reset. It runs builds and tests in the foreground.
@@ -70,12 +70,14 @@ v11's length). The `delegate` tool's `title` property gets a matching descriptio
 What the task delivers, in plain words the owner would use (for example "Rename a task from the Board"); never an internal label like "slice 1" or "S1".
 ```
 
-The version is the next one free on `main` when the change merges: work items take 12
-([work items](work-items.md#mcp)), so this is expected to be 13. Owner-created tasks are named by
+The version is the next one free on `main` when the change merges: async-by-default took 12 and
+work items take 13 ([work items](work-items.md#mcp)), so this is expected to be 14. Owner-created tasks are named by
 the owner; a title an agent got wrong is fixed by the owner's [rename](tasks.md#rename). Not
 measured: whether agents follow it.
 
 A change of substance to the wording bumps the version in the code and its heading; the main binding records the version it was given, so a bump reaches a running main on its next message. Not measured: whether agents follow it.
+
+<a id="main-async"></a>**Main stays free** (implemented, guidance v12; a prompt rule, not enforcement). The line that names main's role (`sessions.mainContext`, not the shared text, because only main has a chat to block) adds: research and any multi-step job go async through `delegate`, `supervisor_send` or `follow_up`, never as a blocking foreground subagent; main replies at once with each task as `[<title>](/tasks/<id>)` and relays the result when it comes back; a quick single lookup may stay inline. Nothing in Mainloop stops main from calling its harness's own subagent tool, and `web_fetch` is not part of this rule. Both are open follow-ups: whether to remove the foreground subagent tool from main's Agent in the infrastructure repository, and whether `delegate` may grant `web_fetch` ([web fetch](web-fetch.md#who-has-it)). Not measured: whether main follows it.
 
 Agent dotfiles ([docs/specs/agent-dotfiles.md](agent-dotfiles.md)) carry owner-level instructions and skills as native user-level files rather than rendered guidance text. Their source can be configured, each session records the commit and bundle chosen for it, and kagent lays that bundle out read-only before the agent's first turn.
 

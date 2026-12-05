@@ -51,17 +51,8 @@ import Testing
 }
 
 @Suite struct ShellMessageTests {
-    @Test func approveNamesTheCardAndIgnoresThePagesDigest() {
-        let message = ShellMessage(body: ["type": "approve", "item_id": "q-1", "action_id": "pa-1", "digest": String(repeating: "f", count: 64)] as [String: Any])
-        #expect(message == .approve(ApprovalRequest(queueItemID: "q-1", actionID: "pa-1")!))
-    }
-
     @Test(arguments: [
-        ["type": "approve", "item_id": "q-1"],
-        ["type": "approve", "item_id": "", "action_id": "pa-1"],
-        ["type": "approve", "item_id": "q 1", "action_id": "pa-1"],
-        ["type": "approve", "item_id": "q-1", "action_id": "pa-\u{202E}1"],
-        ["type": "approve", "item_id": "q-1", "action_id": 7],
+        ["type": "approve", "item_id": "q-1", "action_id": "pa-1"],
         ["type": "signOut"],
         ["item_id": "q-1"],
     ] as [[String: any Sendable]])
@@ -69,7 +60,7 @@ import Testing
         #expect(ShellMessage(body: body as [String: Any]) == nil)
     }
 
-    @Test func theOtherMessages() {
+    @Test func theMessages() {
         #expect(ShellMessage(body: ["type": "sessionExpired"]) == .sessionExpired)
         #expect(ShellMessage(body: ["type": "openDeviceSettings"]) == .openDeviceSettings)
         #expect(ShellMessage(body: "approve") == nil)

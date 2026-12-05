@@ -16,7 +16,6 @@ import (
 	"strings"
 	"testing"
 
-	admissionv1 "k8s.io/api/admissionregistration/v1"
 	appsv1 "k8s.io/api/apps/v1"
 	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
@@ -40,66 +39,6 @@ var installs = map[string]struct {
 	"kind":       {"mainloop", "values-kind.yaml", nil},
 	// Production with its canary on, as the real production values have it.
 	"production-canary": {"mainloop", "ci/production-values.yaml", []string{"canary.enabled=true"}},
-	// Production with serve-executor on (docs/specs/privileged-actions.md).
-	"production-executor": {"mainloop", "ci/production-values.yaml", []string{
-		"executor.enabled=true", "executor.approvals.mode=web", "executor.namespace=mainloop-executor", "executor.secretNamespaces={widgets,billing}",
-	}},
-	// The same, with the typed Kubernetes actions on.
-	"production-executor-kubernetes": {"mainloop", "ci/production-values.yaml", []string{
-		"executor.enabled=true", "executor.approvals.mode=web", "executor.namespace=mainloop-executor", "executor.kubernetes.enabled=true",
-		"executor.kubernetes.clusterName=internal-01",
-	}},
-	// The same, with omnictl and talosctl on.
-	"production-executor-omni": {"mainloop", "ci/production-values.yaml", []string{
-		"executor.enabled=true", "executor.approvals.mode=web", "executor.namespace=mainloop-executor", "executor.omni.enabled=true",
-		"executor.omni.endpoint=https://omni.example.com", "executor.omni.clusters={internal-01,lab-02}",
-	}},
-	// The same, with command.ssh on for two hosts.
-	"production-executor-ssh": {"mainloop", "ci/production-values.yaml", []string{
-		"executor.enabled=true", "executor.approvals.mode=web", "executor.namespace=mainloop-executor", "executor.ssh.enabled=true",
-		"executor.ssh.hosts[0].name=nas-01", "executor.ssh.hosts[0].address=192.0.2.20:22",
-		"executor.ssh.hosts[1].name=router", "executor.ssh.hosts[1].address=192.0.2.1:2222",
-	}},
-	// The same, with command.exec on, and no Kubernetes access (the toolbox does not need it).
-	"production-executor-toolbox": {"mainloop", "ci/production-values.yaml", []string{
-		"executor.enabled=true", "executor.namespace=mainloop-executor", "executor.approvals.mode=web", "executor.toolbox.enabled=true",
-		"executor.toolbox.image=ghcr.io/oldsj/mainloop-toolbox@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
-		"executor.toolbox.imagePullSecrets={ghcr-pull}",
-	}},
-	// The toolbox with cluster reach: Kubernetes access (the proxy's token is for its admin account)
-	// and the executor's image pinned by digest, which the proxy sidecar runs.
-	"production-executor-toolbox-cluster": {"mainloop", "ci/production-values.yaml", []string{
-		"executor.enabled=true", "executor.namespace=mainloop-executor", "executor.approvals.mode=web",
-		"executor.kubernetes.enabled=true", "executor.kubernetes.clusterName=internal-01",
-		"executor.image.repository=ghcr.io/oldsj/mainloop-backend",
-		"executor.image.digest=sha256:fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210",
-		"executor.toolbox.enabled=true", "executor.toolbox.clusterReach=true",
-		"executor.toolbox.image=ghcr.io/oldsj/mainloop-toolbox@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
-	}},
-	// The toolbox with run secrets: each such run gets a network policy of its own, which the
-	// toolbox account makes.
-	"production-executor-toolbox-secrets": {"mainloop", "ci/production-values.yaml", []string{
-		"executor.enabled=true", "executor.namespace=mainloop-executor", "executor.approvals.mode=web", "executor.toolbox.enabled=true",
-		"executor.toolbox.image=ghcr.io/oldsj/mainloop-toolbox@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
-		"executor.toolbox.secrets.enabled=true", "executor.toolbox.secrets.guardedItems={mainloop-executor-*,op-gate*,dns-admin}",
-	}},
-	// The same, with 1Password writes on and a guard list.
-	"production-executor-opwrite": {"mainloop", "ci/production-values.yaml", []string{
-		"executor.enabled=true", "executor.approvals.mode=web", "executor.namespace=mainloop-executor", "executor.onePasswordWrite.enabled=true",
-		"executor.onePasswordWrite.guardedItems={mainloop-executor-*,op-gate*,dns-admin}",
-	}},
-	// The same, with http.unifi on.
-	"production-executor-unifi": {"mainloop", "ci/production-values.yaml", []string{
-		"executor.enabled=true", "executor.approvals.mode=web", "executor.namespace=mainloop-executor", "executor.unifi.enabled=true",
-		"executor.unifi.address=192.0.2.2:443",
-	}},
-	// Production with serve-executor on, a phone's approval key pinned and the signed mode.
-	"production-executor-approvals": {"mainloop", "ci/production-values.yaml", []string{
-		"executor.enabled=true", "executor.approvals.mode=signed", "executor.namespace=mainloop-executor",
-		"executor.approvalKeys.pinned[0].kid=dev_0123456789abcdefghijklmnop", "executor.approvalKeys.pinned[0].kty=EC",
-		"executor.approvalKeys.pinned[0].crv=P-256", "executor.approvalKeys.pinned[0].x=VBY4eEqK2i_pljz6fJ7BYbPqbMOb-ZFPzBXzI1_w1mM",
-		"executor.approvalKeys.pinned[0].y=YNqLInY0XbP0fGgecdIgsmrHXiY9zDnuNAG4ozmCWgQ",
-	}},
 	// Production with Apple push on (docs/specs/push-notifications.md).
 	"production-apns": {"mainloop", "ci/production-values.yaml", []string{
 		"apns.existingSecret=opencozy-apns", "apns.keyFileKey=AuthKey_ABC123DEFG.p8", "apns.topic=org.example.mainloop",
@@ -123,13 +62,8 @@ type rendered struct {
 	clusterRoles []rbacv1.ClusterRole
 	bindings     []rbacv1.ClusterRoleBinding
 	roleBindings []rbacv1.RoleBinding
-	roles        []rbacv1.Role
 	cronJobs     map[string]batchv1.CronJob
 	accounts     map[string]corev1.ServiceAccount
-	// namespaceLabels is each rendered Namespace's labels.
-	namespaceLabels map[string]map[string]string
-	admission       []admissionv1.ValidatingAdmissionPolicy
-	admissionBy     []admissionv1.ValidatingAdmissionPolicyBinding
 	// objects is "Kind/name" for every object, so a test can assert what is absent.
 	objects []string
 }
@@ -167,8 +101,6 @@ func render(t *testing.T, path string) rendered {
 		services:     map[string]corev1.Service{},
 		cronJobs:     map[string]batchv1.CronJob{},
 		accounts:     map[string]corev1.ServiceAccount{},
-
-		namespaceLabels: map[string]map[string]string{},
 	}
 	docs := utilyaml.NewYAMLReader(bufio.NewReader(bytes.NewReader(out)))
 	for {
@@ -211,10 +143,6 @@ func render(t *testing.T, path string) rendered {
 			var s corev1.Service
 			mustUnmarshal(t, raw, &s)
 			r.services[name] = s
-		case "Namespace":
-			var n corev1.Namespace
-			mustUnmarshal(t, raw, &n)
-			r.namespaceLabels[name] = n.Labels
 		case "NetworkPolicy":
 			var p networkingv1.NetworkPolicy
 			mustUnmarshal(t, raw, &p)
@@ -227,10 +155,6 @@ func render(t *testing.T, path string) rendered {
 			var b rbacv1.ClusterRoleBinding
 			mustUnmarshal(t, raw, &b)
 			r.bindings = append(r.bindings, b)
-		case "Role":
-			var ro rbacv1.Role
-			mustUnmarshal(t, raw, &ro)
-			r.roles = append(r.roles, ro)
 		case "RoleBinding":
 			var b rbacv1.RoleBinding
 			mustUnmarshal(t, raw, &b)
@@ -243,14 +167,6 @@ func render(t *testing.T, path string) rendered {
 			var a corev1.ServiceAccount
 			mustUnmarshal(t, raw, &a)
 			r.accounts[name] = a
-		case "ValidatingAdmissionPolicy":
-			var p admissionv1.ValidatingAdmissionPolicy
-			mustUnmarshal(t, raw, &p)
-			r.admission = append(r.admission, p)
-		case "ValidatingAdmissionPolicyBinding":
-			var b admissionv1.ValidatingAdmissionPolicyBinding
-			mustUnmarshal(t, raw, &b)
-			r.admissionBy = append(r.admissionBy, b)
 		}
 	}
 	return r
@@ -660,7 +576,7 @@ func TestNoClusterScopedSecretAccess(t *testing.T) {
 }
 
 func TestFeatureFlagsDefaultOff(t *testing.T) {
-	flags := []string{"GIT_TRANSPORT_ENABLED", "PUSH_GATE_ENABLED", "MAINLOOP_MERGE_TOOLS_ENABLED", "MAINLOOP_OWNER_HITL_WRITES_ENABLED", "MAINLOOP_OWNER_POLICY_WRITES_ENABLED", "MAINLOOP_PRIVILEGED_ACTIONS_ENABLED", "MAINLOOP_PRIVILEGED_EXECUTOR_ENABLED", "MAINLOOP_PRIVILEGED_EXECUTOR_KUBERNETES_ENABLED", "MAINLOOP_PRIVILEGED_EXECUTOR_OMNI_ENABLED"}
+	flags := []string{"GIT_TRANSPORT_ENABLED", "PUSH_GATE_ENABLED", "MAINLOOP_MERGE_TOOLS_ENABLED", "MAINLOOP_OWNER_HITL_WRITES_ENABLED", "MAINLOOP_OWNER_POLICY_WRITES_ENABLED"}
 	// The live dev instance is a single-owner prototype, so it may turn HITL answers, Git transport
 	// and the push gate on (through its own proxies). Every other install keeps every flag off.
 	allowed := map[string][]string{

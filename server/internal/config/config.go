@@ -47,41 +47,6 @@ type Config struct {
 	// DevloopEnabled turns on the dev_* MCP tools (live sync to the shared mainloop-dev instance).
 	// Off by default; see docs/specs/devloop.md.
 	DevloopEnabled ExactTrue `env:"MAINLOOP_DEVLOOP_ENABLED"`
-	// PrivilegedActionsEnabled turns on privileged actions (docs/specs/privileged-actions.md): the
-	// request tools, the approval cards and the executor. serve-api refuses to start with it on
-	// unless MAINLOOP_AUTH_MODE is enforce, since an approval must be attributable to the owner.
-	PrivilegedActionsEnabled ExactTrue `env:"MAINLOOP_PRIVILEGED_ACTIONS_ENABLED"`
-	// PrivilegedExecutorEnabled says a serve-executor is deployed beside this Mainloop, so the
-	// executor types (onepassword.*) are accepted. Without it they answer unavailable.
-	PrivilegedExecutorEnabled ExactTrue `env:"MAINLOOP_PRIVILEGED_EXECUTOR_ENABLED"`
-	// PrivilegedKubernetesEnabled says that executor may mint Kubernetes credentials, so the k8s.*
-	// types are accepted.
-	PrivilegedKubernetesEnabled ExactTrue `env:"MAINLOOP_PRIVILEGED_EXECUTOR_KUBERNETES_ENABLED"`
-	// PrivilegedOmniEnabled accepts command.omnictl and command.talosctl: the executor has Omni
-	// access (executor.omni in the chart).
-	PrivilegedOmniEnabled ExactTrue `env:"MAINLOOP_PRIVILEGED_EXECUTOR_OMNI_ENABLED"`
-	// PrivilegedApprovalKeys is the executor's pinned approval keys (the same value as
-	// serve-executor's). With any pinned, serve-api accepts an approval of an executor type only
-	// from a phone whose key is pinned, signed with it.
-	PrivilegedApprovalKeys string `env:"MAINLOOP_PRIVILEGED_APPROVAL_KEYS"`
-	// PrivilegedApprovalsMode is "web" (no key pinned; an executor type is approved from the web
-	// app, with no signature to check) or "signed" (a key pinned; an executor type's approval
-	// needs a pinned key's signature). Required when PrivilegedExecutorEnabled: the process refuses
-	// to start without it.
-	PrivilegedApprovalsMode ApprovalsMode `env:"MAINLOOP_PRIVILEGED_APPROVALS_MODE"`
-	// PrivilegedSSHEnabled accepts command.ssh: the executor reaches home-network hosts over ssh
-	// (executor.ssh in the chart).
-	PrivilegedSSHEnabled ExactTrue `env:"MAINLOOP_PRIVILEGED_EXECUTOR_SSH_ENABLED"`
-	// PrivilegedUniFiEnabled accepts http.unifi: the executor reaches the UniFi console
-	// (executor.unifi in the chart).
-	PrivilegedUniFiEnabled ExactTrue `env:"MAINLOOP_PRIVILEGED_EXECUTOR_UNIFI_ENABLED"`
-	// PrivilegedToolboxEnabled accepts command.exec: the executor runs approved scripts in the
-	// toolbox (executor.toolbox in the chart).
-	PrivilegedToolboxEnabled ExactTrue `env:"MAINLOOP_PRIVILEGED_EXECUTOR_TOOLBOX_ENABLED"`
-	// PrivilegedOnePasswordWriteEnabled accepts onepassword.item_create and onepassword.item_update:
-	// the executor's 1Password account may write the kubernetes vault (executor.onePasswordWrite
-	// in the chart).
-	PrivilegedOnePasswordWriteEnabled ExactTrue `env:"MAINLOOP_PRIVILEGED_EXECUTOR_ONEPASSWORD_WRITE_ENABLED"`
 
 	// WebFetchPerMinute bounds the open-web web_fetch tool's fetches per owner per minute, and
 	// WebFetchDenyCIDRs adds comma-separated ranges it never connects to, beyond the built-in
@@ -151,11 +116,6 @@ type Kagent struct {
 	SessionReadyTimeout   Seconds          `env:"KAGENT_SESSION_READY_TIMEOUT_SECONDS" envDefault:"120"`
 	SendRetryBudget       Seconds          `env:"KAGENT_SEND_RETRY_BUDGET_SECONDS" envDefault:"30"`
 	ProviderProfiles      ProviderProfiles `env:"PROVIDER_PROFILES"`
-	// LockedAutoAgents are the Agents whose Harness runs Claude's auto permission mode, locked: the
-	// operator's declaration, which the Harness values must match (kagent's
-	// KAGENT_CLAUDE_PERMISSION_MODE=auto and KAGENT_CLAUDE_PERMISSION_MODE_LOCKED=true). Only a
-	// session on one of them may request command.exec. Empty, the default, is none: nobody may.
-	LockedAutoAgents AgentRefs `env:"MAINLOOP_LOCKED_AUTO_AGENTS"`
 
 	// WorkspaceClaudeOverflowAgent and WorkspaceCodexOverflowAgent are the built-in profiles'
 	// agent-overflow Agents: a code child task admitted in the overflow capacity tier
@@ -343,7 +303,7 @@ func (n Ntfy) Enabled() bool { return n.URL != "" && n.Topic != "" }
 
 // APNs configures Apple push to the owner's registered phones (docs/specs/push-notifications.md).
 // The credentials are files in CredentialsDir, from a Secret mounted optionally: until it exists,
-// APNs is off. serve-executor reads them at startup.
+// APNs is off. serve-api reads them at startup.
 type APNs struct {
 	// CredentialsDir holds key.p8 (the token-auth key, PEM), key-id and team-id.
 	CredentialsDir string `env:"MAINLOOP_APNS_CREDENTIALS_DIR"`
@@ -637,12 +597,6 @@ func (c *Config) validate() error {
 
 // IsDev reports whether loopback Hosts and localhost Origins are accepted.
 func (c *Config) IsDev() bool { return c.Identity.DevMode || c.Identity.IsTestEnv }
-
-// PrivilegedActionsOn reports whether privileged actions run: enabled, and owner authentication
-// enforced.
-func (c *Config) PrivilegedActionsOn() bool {
-	return bool(c.PrivilegedActionsEnabled) && c.Auth.Mode == "enforce"
-}
 
 // ServiceOrigin returns the in-cluster origin of one of this instance's Services.
 func (c *Config) ServiceOrigin(service string) string {
