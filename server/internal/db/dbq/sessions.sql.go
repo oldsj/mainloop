@@ -69,7 +69,6 @@ UPDATE agent_bindings
 SET kind = $1,
     kagent_agent_namespace = $2, kagent_agent_name = $3,
     kagent_session_id = NULL, kagent_request_id = $4,
-    credential_identity = $4,
     kagent_create_request_id = $4,
     kagent_create_agent_namespace = $2, kagent_create_agent_name = $3,
     standing_hash = NULL, guidance_version = NULL, guidance_delivery_id = NULL, model = NULL, turns = 0, queue_held = false,
@@ -296,7 +295,7 @@ const createMainBinding = `-- name: CreateMainBinding :one
 
 INSERT INTO agent_bindings (session_id, kind, role, mcp_grant_kind)
 VALUES ($1, $2, 'main', 'coordination')
-RETURNING session_id, kind, role, mcp_grant_kind, parent_session_id, topic_id, kagent_session_id, kagent_request_id, model, standing_hash, turns, queue_held, child_start_failure, reported_at, kagent_deleted_at, created_at, updated_at, kagent_agent_namespace, kagent_agent_name, kagent_create_request_id, kagent_create_agent_namespace, kagent_create_agent_name, main_pending, main_error, main_recoverable, credential_identity, main_released_at, guidance_version, guidance_delivery_id, model_override, effort_override, web_fetch
+RETURNING session_id, kind, role, mcp_grant_kind, parent_session_id, topic_id, kagent_session_id, kagent_request_id, model, standing_hash, turns, queue_held, child_start_failure, reported_at, kagent_deleted_at, created_at, updated_at, kagent_agent_namespace, kagent_agent_name, kagent_create_request_id, kagent_create_agent_namespace, kagent_create_agent_name, main_pending, main_error, main_recoverable, main_released_at, guidance_version, guidance_delivery_id, model_override, effort_override, web_fetch
 `
 
 type CreateMainBindingParams struct {
@@ -340,7 +339,6 @@ func (q *Queries) CreateMainBinding(ctx context.Context, arg CreateMainBindingPa
 		&i.MainPending,
 		&i.MainError,
 		&i.MainRecoverable,
-		&i.CredentialIdentity,
 		&i.MainReleasedAt,
 		&i.GuidanceVersion,
 		&i.GuidanceDeliveryID,
@@ -689,10 +687,9 @@ SELECT d.id, d.session_id, d.state, d.task_id, d.evidence_ref, d.created_at, d.u
        d.activity_at, d.activity_kind, d.stalled_at,
        b.session_id AS binding_session_id, b.kagent_session_id, b.kagent_request_id,
        b.kind AS binding_kind, coalesce(b.role::text, '')::text AS binding_role,
-       b.credential_identity,
        b.model_override, b.effort_override,
        coalesce(sd.model, sw.model) AS default_model, coalesce(sd.effort, sw.effort) AS default_effort,
-       coalesce(b.mcp_grant_kind::text, '')::text AS binding_grant, s.user_id, s.title AS session_title,
+       s.user_id, s.title AS session_title,
        w.id AS workspace_id,
        coalesce(b.kagent_agent_namespace, w.agent_namespace, '') AS resolved_agent_namespace,
        coalesce(b.kagent_agent_name, w.agent_name, '') AS resolved_agent_name,
@@ -728,12 +725,10 @@ type GetDeliveryContextRow struct {
 	KagentRequestID        *string
 	BindingKind            *string
 	BindingRole            string
-	CredentialIdentity     *string
 	ModelOverride          *string
 	EffortOverride         *string
 	DefaultModel           *string
 	DefaultEffort          *string
-	BindingGrant           string
 	UserID                 string
 	SessionTitle           string
 	WorkspaceID            *string
@@ -767,12 +762,10 @@ func (q *Queries) GetDeliveryContext(ctx context.Context, id string) (GetDeliver
 		&i.KagentRequestID,
 		&i.BindingKind,
 		&i.BindingRole,
-		&i.CredentialIdentity,
 		&i.ModelOverride,
 		&i.EffortOverride,
 		&i.DefaultModel,
 		&i.DefaultEffort,
-		&i.BindingGrant,
 		&i.UserID,
 		&i.SessionTitle,
 		&i.WorkspaceID,
@@ -807,7 +800,7 @@ func (q *Queries) GetLatestDelivery(ctx context.Context, sessionID string) (GetL
 
 const getMainBinding = `-- name: GetMainBinding :one
 
-SELECT b.session_id, b.kind, b.role, b.mcp_grant_kind, b.parent_session_id, b.topic_id, b.kagent_session_id, b.kagent_request_id, b.model, b.standing_hash, b.turns, b.queue_held, b.child_start_failure, b.reported_at, b.kagent_deleted_at, b.created_at, b.updated_at, b.kagent_agent_namespace, b.kagent_agent_name, b.kagent_create_request_id, b.kagent_create_agent_namespace, b.kagent_create_agent_name, b.main_pending, b.main_error, b.main_recoverable, b.credential_identity, b.main_released_at, b.guidance_version, b.guidance_delivery_id, b.model_override, b.effort_override, b.web_fetch, s.user_id, s.title, s.status AS session_status
+SELECT b.session_id, b.kind, b.role, b.mcp_grant_kind, b.parent_session_id, b.topic_id, b.kagent_session_id, b.kagent_request_id, b.model, b.standing_hash, b.turns, b.queue_held, b.child_start_failure, b.reported_at, b.kagent_deleted_at, b.created_at, b.updated_at, b.kagent_agent_namespace, b.kagent_agent_name, b.kagent_create_request_id, b.kagent_create_agent_namespace, b.kagent_create_agent_name, b.main_pending, b.main_error, b.main_recoverable, b.main_released_at, b.guidance_version, b.guidance_delivery_id, b.model_override, b.effort_override, b.web_fetch, s.user_id, s.title, s.status AS session_status
 FROM agent_bindings b
 JOIN sessions s ON s.id = b.session_id
 WHERE b.role = 'main' AND b.main_released_at IS NULL AND s.user_id = $1 AND s.archived_at IS NULL
@@ -841,7 +834,6 @@ type GetMainBindingRow struct {
 	MainPending                bool
 	MainError                  *string
 	MainRecoverable            bool
-	CredentialIdentity         *string
 	MainReleasedAt             *time.Time
 	GuidanceVersion            *int32
 	GuidanceDeliveryID         *string
@@ -887,7 +879,6 @@ func (q *Queries) GetMainBinding(ctx context.Context, userID string) (GetMainBin
 		&i.MainPending,
 		&i.MainError,
 		&i.MainRecoverable,
-		&i.CredentialIdentity,
 		&i.MainReleasedAt,
 		&i.GuidanceVersion,
 		&i.GuidanceDeliveryID,
@@ -923,7 +914,7 @@ func (q *Queries) GetOpenSessionRestart(ctx context.Context, sessionID string) (
 }
 
 const getOwnedSessionBinding = `-- name: GetOwnedSessionBinding :one
-SELECT b.session_id, b.kind, b.role, b.mcp_grant_kind, b.parent_session_id, b.topic_id, b.kagent_session_id, b.kagent_request_id, b.model, b.standing_hash, b.turns, b.queue_held, b.child_start_failure, b.reported_at, b.kagent_deleted_at, b.created_at, b.updated_at, b.kagent_agent_namespace, b.kagent_agent_name, b.kagent_create_request_id, b.kagent_create_agent_namespace, b.kagent_create_agent_name, b.main_pending, b.main_error, b.main_recoverable, b.credential_identity, b.main_released_at, b.guidance_version, b.guidance_delivery_id, b.model_override, b.effort_override, b.web_fetch, s.user_id, s.title, s.status AS session_status, s.archived_at,
+SELECT b.session_id, b.kind, b.role, b.mcp_grant_kind, b.parent_session_id, b.topic_id, b.kagent_session_id, b.kagent_request_id, b.model, b.standing_hash, b.turns, b.queue_held, b.child_start_failure, b.reported_at, b.kagent_deleted_at, b.created_at, b.updated_at, b.kagent_agent_namespace, b.kagent_agent_name, b.kagent_create_request_id, b.kagent_create_agent_namespace, b.kagent_create_agent_name, b.main_pending, b.main_error, b.main_recoverable, b.main_released_at, b.guidance_version, b.guidance_delivery_id, b.model_override, b.effort_override, b.web_fetch, s.user_id, s.title, s.status AS session_status, s.archived_at,
        w.agent_namespace AS workspace_agent_namespace, w.agent_name AS workspace_agent_name,
        coalesce(b.kagent_agent_namespace, w.agent_namespace, '') AS resolved_agent_namespace,
        coalesce(b.kagent_agent_name, w.agent_name, '') AS resolved_agent_name
@@ -964,7 +955,6 @@ type GetOwnedSessionBindingRow struct {
 	MainPending                bool
 	MainError                  *string
 	MainRecoverable            bool
-	CredentialIdentity         *string
 	MainReleasedAt             *time.Time
 	GuidanceVersion            *int32
 	GuidanceDeliveryID         *string
@@ -1011,7 +1001,6 @@ func (q *Queries) GetOwnedSessionBinding(ctx context.Context, arg GetOwnedSessio
 		&i.MainPending,
 		&i.MainError,
 		&i.MainRecoverable,
-		&i.CredentialIdentity,
 		&i.MainReleasedAt,
 		&i.GuidanceVersion,
 		&i.GuidanceDeliveryID,
@@ -2263,7 +2252,7 @@ func (q *Queries) ListTopicLines(ctx context.Context, userID string) ([]ListTopi
 }
 
 const listUnresolvedCreates = `-- name: ListUnresolvedCreates :many
-SELECT b.session_id, b.kind, b.role, b.mcp_grant_kind, b.credential_identity, b.kagent_create_request_id::text AS create_request_id,
+SELECT b.session_id, b.kind, b.role, b.mcp_grant_kind, b.kagent_create_request_id::text AS create_request_id,
        b.kagent_create_agent_namespace AS agent_namespace, b.kagent_create_agent_name AS agent_name
 FROM agent_bindings b
 WHERE b.kagent_create_request_id IS NOT NULL AND b.kagent_session_id IS NULL
@@ -2277,14 +2266,13 @@ LIMIT $1
 `
 
 type ListUnresolvedCreatesRow struct {
-	SessionID          string
-	Kind               string
-	Role               dbstate.BindingRole
-	MCPGrantKind       dbstate.MCPGrantKind
-	CredentialIdentity *string
-	CreateRequestID    string
-	AgentNamespace     *string
-	AgentName          *string
+	SessionID       string
+	Kind            string
+	Role            dbstate.BindingRole
+	MCPGrantKind    dbstate.MCPGrantKind
+	CreateRequestID string
+	AgentNamespace  *string
+	AgentName       *string
 }
 
 // The bindings that sent a create whose Session id never came back and whose session has nothing
@@ -2304,7 +2292,6 @@ func (q *Queries) ListUnresolvedCreates(ctx context.Context, limit int32) ([]Lis
 			&i.Kind,
 			&i.Role,
 			&i.MCPGrantKind,
-			&i.CredentialIdentity,
 			&i.CreateRequestID,
 			&i.AgentNamespace,
 			&i.AgentName,
@@ -2320,7 +2307,7 @@ func (q *Queries) ListUnresolvedCreates(ctx context.Context, limit int32) ([]Lis
 }
 
 const lockMainBinding = `-- name: LockMainBinding :one
-SELECT session_id, kind, role, mcp_grant_kind, parent_session_id, topic_id, kagent_session_id, kagent_request_id, model, standing_hash, turns, queue_held, child_start_failure, reported_at, kagent_deleted_at, created_at, updated_at, kagent_agent_namespace, kagent_agent_name, kagent_create_request_id, kagent_create_agent_namespace, kagent_create_agent_name, main_pending, main_error, main_recoverable, credential_identity, main_released_at, guidance_version, guidance_delivery_id, model_override, effort_override, web_fetch FROM agent_bindings
+SELECT session_id, kind, role, mcp_grant_kind, parent_session_id, topic_id, kagent_session_id, kagent_request_id, model, standing_hash, turns, queue_held, child_start_failure, reported_at, kagent_deleted_at, created_at, updated_at, kagent_agent_namespace, kagent_agent_name, kagent_create_request_id, kagent_create_agent_namespace, kagent_create_agent_name, main_pending, main_error, main_recoverable, main_released_at, guidance_version, guidance_delivery_id, model_override, effort_override, web_fetch FROM agent_bindings
 WHERE session_id = $1 AND role = 'main' AND main_released_at IS NULL
 FOR UPDATE
 `
@@ -2355,7 +2342,6 @@ func (q *Queries) LockMainBinding(ctx context.Context, sessionID string) (AgentB
 		&i.MainPending,
 		&i.MainError,
 		&i.MainRecoverable,
-		&i.CredentialIdentity,
 		&i.MainReleasedAt,
 		&i.GuidanceVersion,
 		&i.GuidanceDeliveryID,

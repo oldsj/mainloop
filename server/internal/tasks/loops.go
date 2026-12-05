@@ -338,7 +338,6 @@ func (s *Service) StopLoop(ctx context.Context, p Principal, loopID string) (dbq
 		return dbq.TaskLoop{}, err
 	}
 	var l dbq.TaskLoop
-	// A transaction, so the caller's credential is checked with the write (agentauth.Guarded).
 	err = db.InTx(ctx, s.Pool, func(tx pgx.Tx) error {
 		q := dbq.New(tx)
 		l, err = q.StopTaskLoop(ctx, dbq.StopTaskLoopParams{ID: loopID, OwnerID: p.OwnerID, RecipientKey: recipient})

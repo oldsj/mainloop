@@ -33,8 +33,8 @@ Two MCP servers, bound in the main thread's AgentTemplate (`mainloop-main`), bes
 
 Neither credential is in the Session. kagent's egress gateway adds each server's `Authorization`
 header from a Secret in the `kagent` namespace, the same way as the ops agent's tool server (see
-[ops agent](ops-agent.md#what-it-can-do-slice-1)). Mainloop names neither credential, and its own
-MCP credential stays the only Session credential it sends (see [credentials](credentials.md)). The
+[ops agent](ops-agent.md#what-it-can-do-slice-1)). Mainloop names neither credential and sends no MCP credential of its own; agents reach Mainloop's
+MCP with the kagent Actor JWT (see [credentials](credentials.md)). The
 Session reaches both servers only through the gateway, and both origins are on kagent's cleartext
 in-cluster MCP allowlist.
 

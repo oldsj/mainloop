@@ -43,7 +43,7 @@ func TestAWorkspaceIsEnrolledForGitReadAndItsSessionCarriesTheReference(t *testi
 	w := h.running()
 
 	reqs := h.fake.CreateRequests()
-	if len(reqs) != 1 || len(reqs[0].GetCredentials()) != 2 {
+	if len(reqs) != 1 || len(reqs[0].GetCredentials()) != 1 {
 		t.Fatalf("create requests = %v", reqs)
 	}
 	refs := gitReadRefs(reqs[0].GetCredentials())
@@ -65,7 +65,7 @@ func TestAWorkspaceIsEnrolledForGitReadAndItsSessionCarriesTheReference(t *testi
 	for _, c := range h.credentialRows(w.WorkspaceId) {
 		kinds[c.Kind] = c.State == dbstate.CredentialPublished
 	}
-	if !kinds[dbstate.CredentialMCP] || !kinds[dbstate.CredentialGitRead] || len(kinds) != 2 {
+	if !kinds[dbstate.CredentialGitRead] || len(kinds) != 1 {
 		t.Errorf("credential kinds = %v", kinds)
 	}
 }
@@ -89,7 +89,7 @@ func TestADeleteReplayCarriesTheGitReadReferenceAndIssuesNothing(t *testing.T) {
 	if len(reqs) == 0 {
 		t.Fatal("the delete did not replay the create")
 	}
-	want := []string{"mainloop-mcp-" + w.WorkspaceId, a.Creds.SecretName(dbstate.CredentialGitRead, w.WorkspaceId)}
+	want := []string{a.Creds.SecretName(dbstate.CredentialGitRead, w.WorkspaceId)}
 	for i, r := range reqs {
 		var got []string
 		for _, c := range r.GetCredentials() {
@@ -99,7 +99,7 @@ func TestADeleteReplayCarriesTheGitReadReferenceAndIssuesNothing(t *testing.T) {
 			t.Errorf("request %d credentials = %v, want %v", i, got, want)
 		}
 	}
-	if rows := h.credentialRows(w.WorkspaceId); len(rows) != 2 {
+	if rows := h.credentialRows(w.WorkspaceId); len(rows) != 1 {
 		t.Errorf("credential rows = %+v: the replay issued something", rows)
 	}
 }
@@ -111,12 +111,7 @@ func TestAReplayOfASuccessfulCreateCarriesTheIdenticalCredentialSet(t *testing.T
 	h.withGitRead()
 	w := h.running()
 	row := h.row(w.WorkspaceId)
-	b, err := h.dq.GetAgentBinding(bg, w.WorkspaceId)
-	if err != nil {
-		t.Fatal(err)
-	}
 	replay := row.createRequest()
-	replay.Credentials = h.svc.Credentials.ReplayCredentials(row.ID, h.cfg.MCPOrigin(), b.Role, b.MCPGrantKind)
 	ref, err := gitReadForReplay(row)
 	if err != nil || ref == nil {
 		t.Fatalf("replay reference = %v, %v", ref, err)
@@ -140,7 +135,6 @@ func TestAReplayOfASuccessfulCreateCarriesTheIdenticalCredentialSet(t *testing.T
 		t.Error("the replay made a Session or issued a credential")
 	}
 	short := row.createRequest()
-	short.Credentials = replay.Credentials[:1]
 	if _, err := h.client.CreateSession(bg, short); err == nil {
 		t.Error("kagent accepted a replay without the git reference")
 	}
@@ -155,7 +149,7 @@ func TestDeletingAWorkspaceRevokesItsGitReadCredential(t *testing.T) {
 		t.Fatal(err)
 	}
 	rows := h.credentialRows(w.WorkspaceId)
-	if len(rows) != 2 {
+	if len(rows) != 1 {
 		t.Fatalf("credential rows = %+v", rows)
 	}
 	for _, r := range rows {
@@ -170,7 +164,7 @@ func TestWithoutGitReadWorkspacesAreUnchanged(t *testing.T) {
 	h.withCredentials()
 	w := h.running()
 	reqs := h.fake.CreateRequests()
-	if len(reqs) != 1 || len(reqs[0].GetCredentials()) != 1 || len(gitReadRefs(reqs[0].GetCredentials())) != 0 {
+	if len(reqs) != 1 || len(reqs[0].GetCredentials()) != 0 {
 		t.Fatalf("create requests = %v", reqs)
 	}
 	if _, err := h.dq.GetGitEnrollment(bg, w.WorkspaceId); err == nil {
@@ -196,7 +190,7 @@ func TestAWorkspaceOutsideGitHubGetsNoGitReadReference(t *testing.T) {
 	h.run()
 	eventually(t, "the create", func() bool { return len(h.fake.CreateRequests()) == 1 })
 	reqs := h.fake.CreateRequests()
-	if len(reqs[0].GetCredentials()) != 1 || len(gitReadRefs(reqs[0].GetCredentials())) != 0 {
+	if len(reqs[0].GetCredentials()) != 0 {
 		t.Errorf("credentials = %v", reqs[0].GetCredentials())
 	}
 	if ref, err := gitReadForReplay(h.row(w.WorkspaceId)); ref != nil || err != nil {

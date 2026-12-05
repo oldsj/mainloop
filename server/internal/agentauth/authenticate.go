@@ -7,14 +7,13 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"github.com/oldsj/mainloop/server/internal/db"
 	"github.com/oldsj/mainloop/server/internal/db/dbq"
 	"github.com/oldsj/mainloop/server/internal/db/dbstate"
 )
 
-// ErrUnauthorized means the bearer does not identify a live agent: the token is unknown, its
-// credential is not published, or the binding behind it is stale. The reason is deliberately not
-// distinguished to the caller.
+// ErrUnauthorized means the bearer does not identify a live agent: the token fails verification,
+// its Actor runs no binding's current Session, or the binding behind it is stale. The reason is
+// deliberately not distinguished to the caller.
 var ErrUnauthorized = errors.New("agentauth: unauthorized")
 
 // DepthFunc resolves an actor's depth and whether it is limited to merge status. Task
@@ -22,10 +21,17 @@ var ErrUnauthorized = errors.New("agentauth: unauthorized")
 // roles are refused, since nothing then checks their task principal.
 type DepthFunc func(ctx context.Context, row dbq.GetMCPActorRow) (depth int, mergeStatusOnly bool, err error)
 
+// SessionVerifier turns a bearer into the kagent Session id its Actor runs. [ActorJWT] implements
+// it; a token that fails verification is [ErrUnauthorized].
+type SessionVerifier interface {
+	KagentSession(ctx context.Context, token string) (string, error)
+}
+
 // Authenticator turns a bearer into an [Actor].
 type Authenticator struct {
-	Q     *dbq.Queries
-	Depth DepthFunc
+	Q      *dbq.Queries
+	Depth  DepthFunc
+	Tokens SessionVerifier
 }
 
 // roleDepth is the depth of a binding role before a task principal says otherwise.
@@ -39,16 +45,20 @@ func roleDepth(role dbstate.BindingRole) int {
 	return 0
 }
 
-// Authenticate resolves the token in three steps, in order: the stored hash must name a
-// published MCP credential, the binding and its session must still be live, and the binding's
-// role and grant must be a valid pair. Any failure is [ErrUnauthorized].
+// Authenticate resolves the token in three steps, in order: the Actor JWT must verify and name the
+// current kagent Session of a binding, the binding and its session must still be live, and the
+// binding's role and grant must be a valid pair. Any failure is [ErrUnauthorized].
 func (a *Authenticator) Authenticate(ctx context.Context, token string) (Actor, error) {
-	row, err := a.Q.GetMCPActor(ctx, HashToken(token))
+	ksid, err := a.Tokens.KagentSession(ctx, token)
+	if err != nil {
+		return Actor{}, err
+	}
+	row, err := a.Q.GetMCPActor(ctx, ksid)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Actor{}, ErrUnauthorized
 	}
 	if err != nil {
-		return Actor{}, fmt.Errorf("agentauth: look up credential: %w", err)
+		return Actor{}, fmt.Errorf("agentauth: look up session: %w", err)
 	}
 	if row.SessionArchivedAt != nil || stale(row.SessionStatus) {
 		return Actor{}, ErrUnauthorized
@@ -60,7 +70,7 @@ func (a *Authenticator) Authenticate(ctx context.Context, token string) (Actor, 
 		return Actor{}, ErrUnauthorized
 	}
 	actor := Actor{
-		CredentialID: row.CredentialID, BindingID: row.BindingID, UserID: row.UserID,
+		BindingID: row.BindingID, UserID: row.UserID,
 		AgentKind: row.AgentKind, Role: row.Role, Grant: row.MCPGrantKind,
 		Depth: roleDepth(row.Role), WebFetch: row.WebFetch,
 	}
@@ -91,23 +101,4 @@ func stale(s dbstate.SessionStatus) bool {
 		return true
 	}
 	return false
-}
-
-// LockPublished re-reads the credential behind actor FOR SHARE inside tx and requires it to be
-// published, so a revoke (which updates the row) serializes against the write that follows. A
-// credential that is no longer published is [ErrUnauthorized].
-func LockPublished(ctx context.Context, tx pgx.Tx, actor Actor) error {
-	if _, err := dbq.New(tx).LockPublishedCredential(ctx, actor.CredentialID); err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return ErrUnauthorized
-		}
-		return fmt.Errorf("agentauth: lock credential: %w", err)
-	}
-	return nil
-}
-
-// Guarded returns ctx so that every [db.InTx] transaction started with it first takes
-// [LockPublished] on actor's credential.
-func Guarded(ctx context.Context, actor Actor) context.Context {
-	return db.WithTxGuard(ctx, func(ctx context.Context, tx pgx.Tx) error { return LockPublished(ctx, tx, actor) })
 }

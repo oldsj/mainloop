@@ -33,6 +33,7 @@ type Config struct {
 	Ntfy        Ntfy
 	APNs        APNs
 	Auth        Auth
+	MCPActorJWT MCPActorJWT
 
 	// Feature flags that were read straight from os.environ in the Python backend. Each is on
 	// only for the exact value "true".
@@ -73,6 +74,20 @@ type Identity struct {
 	DevMode bool `env:"DEV_MODE"`
 	// IsTestEnv has the same effect on those checks as DevMode.
 	IsTestEnv bool `env:"IS_TEST_ENV"`
+}
+
+// MCPActorJWT is how the MCP listener verifies the Substrate Actor JWT an agent's requests carry
+// (docs/specs/credentials.md). serve-mcp refuses to start without an issuer and a JWKS URL.
+type MCPActorJWT struct {
+	// Issuer is the iss every token must carry (Substrate's, https://idp.ate-system.svc).
+	Issuer string `env:"MCP_ACTOR_JWT_ISSUER"`
+	// JWKSURL is the issuer's key set; RSA, ECDSA and Ed25519 keys are accepted.
+	JWKSURL string `env:"MCP_ACTOR_JWT_JWKS_URL"`
+	// Audience must be among the token's aud.
+	Audience string `env:"MCP_ACTOR_JWT_AUDIENCE" envDefault:"mainloop-mcp"`
+	// CAFile holds extra PEM roots for the JWKS endpoint's TLS, such as Substrate's servicedns
+	// trust bundle. Empty trusts the system roots only.
+	CAFile string `env:"MCP_ACTOR_JWT_CA_FILE"`
 }
 
 // GitHub App credentials. The private key is a single-line base64 PEM; the GitHub client

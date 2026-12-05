@@ -95,8 +95,8 @@ the loop, and calling again with the same `request_id` reads it.
 The tools follow the reconciler rule, as `open_pull_request` does. The MCP call checks the
 arguments, reads the repository (and, for a comment, the issue) and its labels, and writes an
 intent row to `issue_writes`, keyed by `issue:<owner>:<request_id>` and holding the exact text to
-send. The insert runs in the transaction that re-checks the caller's MCP credential, so a revoked
-credential writes nothing. The API process's loop (`mainloop_issue_writes`) then sends the one
+send. Authentication checks the session is live at the start of each request; there is no
+per-write credential re-check. The API process's loop (`mainloop_issue_writes`) then sends the one
 POST, with no transaction held across it, using an installation token scoped to the repository and
 `issues: write`, or for a review `pull_requests: write`.
 

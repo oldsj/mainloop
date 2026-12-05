@@ -38,7 +38,6 @@ type AgentBinding struct {
 	MainPending                bool
 	MainError                  *string
 	MainRecoverable            bool
-	CredentialIdentity         *string
 	MainReleasedAt             *time.Time
 	GuidanceVersion            *int32
 	GuidanceDeliveryID         *string

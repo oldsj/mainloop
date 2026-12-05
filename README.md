@@ -129,7 +129,7 @@ flowchart LR
     repo["/data/workspace<br/>checkout"]
   end
   cli -->|"ml_ bearer<br/>(no GitHub token)"| git["Mainloop Git proxy<br/>read: one repo<br/>push: own branch only"]
-  cli -->|"ml_ bearer"| tools["Mainloop MCP<br/>open PR, merge, report"]
+  cli -->|"kagent Actor JWT"| tools["Mainloop MCP<br/>open PR, merge, report"]
   cli -->|"allowlist"| reg["Package registries"]
   git -->|"GitHub App token"| gh["GitHub"]
   tools -->|"merge policy:<br/>auto or approval"| gh

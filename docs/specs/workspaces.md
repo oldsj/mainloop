@@ -27,8 +27,8 @@ History before `e776537` describes the retired Python backend. Where other text 
 
 ### Implemented
 
-- MCP credential (G6c): before `CreateSession` the create publishes the workspace's MCP credential (role `agent`, grant `workspace`) and sends its reference with the request; a delete that replays the create sends the same reference and issues nothing. Delete and the drop of a refused create revoke the credential in the same transaction that removes the rows. If the credential cannot be issued because the Secret name is still owed a delete, the create retries; if the binding has ended, the create is rejected. With no Secret store (outside a cluster) the workspace is created without a credential and a warning is logged.
-- Git read: with `GIT_TRANSPORT_ENABLED`, a GitHub App and a cluster, the create also enrolls the workspace for git read (`gittransport.Enroller.Enroll`, idempotent) before `CreateSession` and sends the capability's reference after the MCP one. Only a GitHub repository gets one. The decision, including "no git read", is frozen on the workspace row (`git_read_decided`, `git_read_credential`) before the first `CreateSession`, so a restart that turns git read on or off cannot change the credentials of a retry or of the delete's replay: both send the frozen set, and the replay enrolls and issues nothing. The credential service revokes the capability with the workspace. With any of the three missing, the workspace is created as before.
+- MCP identity: the workspace binding has role `agent` and grant `workspace`; its agent reaches MCP with the kagent Actor JWT and Mainloop issues no MCP credential ([credentials](credentials.md#mcp-identity-actor-jwt)). Delete and the drop of a refused create revoke the binding's remaining credentials in the same transaction that removes the rows.
+- Git read: with `GIT_TRANSPORT_ENABLED`, a GitHub App and a cluster, the create also enrolls the workspace for git read (`gittransport.Enroller.Enroll`, idempotent) before `CreateSession` and sends the capability's reference. Only a GitHub repository gets one. The decision, including "no git read", is frozen on the workspace row (`git_read_decided`, `git_read_credential`) before the first `CreateSession`, so a restart that turns git read on or off cannot change the credentials of a retry or of the delete's replay: both send the frozen set, and the replay enrolls and issues nothing. The credential service revokes the capability with the workspace. With any of the three missing, the workspace is created as before.
 - Git push (G11c): with the read transport and push gate configured, creation freezes an optional push reference after read enrollment and before the first `CreateSession`. A writable code-task attempt is found through its attempt-derived request ID and must hold the exact repository/branch writer generation. Other workspaces get none: Mainloop no longer sends a development environment, so no workspace needs the inert push reference that kagent's preparation required. The durable reservation is keyed by the attempt, freezes the reference, and cannot transfer to another workspace. Creation retries and deletion replays reuse that reference and never mint another reservation. Already-created Sessions receive no new reference.
 - Push enrollment runs separately after the native Session is freshly observed READY with no operation and exactly one matching reference. The task caller must have attached the workspace and activated the current writer before `pushgate.Service.Enroll` can publish its grant and Secret. Creation refusal, runtime failure/deletion, task abandonment and reservation expiry release push authority. A delete request revokes push authority in the same transaction that records the delete intent, not when the delete completes; a first-attempt refusal releases it in its outcome transaction; other abandoned/expired reservations are reconciled automatically, and the release sweep also revokes any grant or push credential left behind a revoked reservation. A delete later rejected (for example because a turn is open) leaves the surviving workspace without push authority on purpose: the reservation is terminal and the workspace fails closed. A task workspace whose project has no known default branch yet waits to be created, retrying until the `project-metadata` sweep fills it or the create retry window ends (`gave_up`, with the reason recorded), instead of being created read-only for good. No database transaction spans native, metadata or Secret calls. Local tests include a real push from the workspace credential to a bare repository; live kagent and GitHub remain unmeasured.
 - Caller request id: `CreateWithRequestID` takes a UUID and is idempotent on it. A repeat call, concurrent or later, returns the workspace the first call made (waiting for its create the same way) and makes no second kagent Session; `LookupByRequestID` finds one by that id. The id is also the kagent request id. The HTTP API does not take one yet; the tasks service derives it from the attempt.
@@ -77,9 +77,8 @@ History before `e776537` describes the retired Python backend. Where other text 
   as deleted, or answer not found. Anything else keeps the rows and returns `502`; the operation
   keeps retrying. A workspace whose create was never sent is removed without calling kagent. One
   whose create may have been sent replays the idempotent create first and deletes whatever comes
-  back. The replay carries the same credential reference the create sent (the deterministic
-  `mainloop-mcp-<id>` Secret, even if the credential is revoked by now), because kagent answers a
-  replay whose credentials differ with `AlreadyExists`. If the replay is refused for good (or kagent says the request id belongs to a deleted
+  back. The replay carries the same Git credential references the create sent (if any, even if
+  revoked by now), because kagent answers a replay whose credentials differ with `AlreadyExists`. If the replay is refused for good (or kagent says the request id belongs to a deleted
   Session) the rows are removed: no Session exists, or the orphan sweep reclaims it. A reply
   without a Session id is not trusted and the delete retries. Delete is refused (`409`) while a delivery is open.
 - Archiving a session deletes its kagent Session: a sweep (`WORKSPACE_ARCHIVED_DELETE_SECONDS`,
@@ -102,7 +101,7 @@ History before `e776537` describes the retired Python backend. Where other text 
   create request id before the call; a create that was never sent does not count), because that
   create may own a listed Session. A create of a session that has since finished is settled by the
   session service's `resolve-session-creates` sweep, which replays it with its request id, Agent and
-  credential reference and deletes what comes back, so a cancelled session never blocks the sweep for ever. Each Session is checked against the database again just before it is
+  credential references and deletes what comes back, so a cancelled session never blocks the sweep for ever. Each Session is checked against the database again just before it is
   deleted. The exit status is non-zero if a delete failed or deletion was blocked, and the
   scheduled pass logs a warning when it is blocked. kagent records every Session made with the
   same ServiceAccount token (Mainloop sends a projected token for the audience
@@ -271,13 +270,12 @@ workspace operations.
   fixed standing context permits direct work with the owner, with no delegation or task/report
   duties.
 - Before the first kagent call, creation transactionally stores the owner project, session,
-  checkout and a per-binding `workspace` MCP grant with its non-secret credential reference.
-  The reference uses a unique Secret key for this session. Claude and Codex workspaces use the
-  same contract. The normal workspace path verifies that the repository matches the
+  checkout and a per-binding `workspace` MCP grant. The agent reaches MCP with the kagent Actor
+  JWT; Mainloop issues no MCP credential. Claude and Codex workspaces use the same contract. The normal workspace path verifies that the repository matches the
   owner-owned project. The grant is scoped to that project's repository and the exact stored
   feature branch; it allows `whoami` and `open_pull_request`, plus merge tools only under the
   existing merge enablement gates. It does not expose topic edits, reports or delegation.
-- Create sends `CreateSession` with the stored Agent and request id and exactly its credential reference; the checkout stays on the workspace row and reaches the agent through its brief.
+- Create sends `CreateSession` with the stored Agent and request id and its Git credential references, if any (no MCP credential); the checkout stays on the workspace row and reaches the agent through its brief.
   A Secret publish failure leaves the durable create pending and sends no workspace brief. An
   unknown create reply is retried with the original request id, checkout and credential
   reference. If the owner cancels before that outcome is known, the bearer hash is revoked and
@@ -291,7 +289,7 @@ workspace operations.
   (for example `UNAVAILABLE` while kagent prepares the Agent's snapshot, a
   deadline, an unreachable gateway, a lost reply or a Secret publish failure) schedules the next
   retry after 15 seconds, doubling to at most 2 minutes. Each retry is the same idempotent
-  `CreateSession` that **refresh** sends (stored request id, checkout and credential reference)
+  `CreateSession` that **refresh** sends (stored request id, checkout and credential references)
   under the same per-session lock, so it can only return the one Session. While retrying, the
   workspace is `resuming` and `detail` says it is retrying automatically with the last error's
   classified reason (for example `kagent unavailable (gRPC 14)`); raw error text is only logged.
@@ -315,8 +313,8 @@ workspace operations.
   after a wake.
 - Delete is refused (`409`) while a delivery is open. If the create's outcome was never known,
   delete first resolves it with the same idempotent `CreateSession` (the stored request id and the
-  same credential reference) that **refresh** uses, including after cancellation has revoked the
-  bearer: a Session found there is deleted without republishing the credential or restoring its hash.
+  same credential references) that **refresh** uses, including after cancellation has revoked the
+  Git credentials: a Session found there is deleted without republishing them.
   Removing the rows deletes the session row before revoking the binding's credentials, so a concurrent
   `Issue` (which locks the session row `FOR SHARE`) either finishes first and is revoked, or finds the
   binding gone. A rejected retry or an outcome that is still
@@ -864,7 +862,7 @@ kagent Session id only once its first `CreateSession` reply lands, the forked bi
 it (kagent's `ForkSession` returned it) at the moment the workspace row is written, so this
 workspace is created with no `workspace_ops` create operation: there is nothing to retry and
 nothing to replay. See [sessions](sessions.md#forked-sessions-issue-311) for what is deliberately
-not copied (an MCP credential) and why.
+not copied (an MCP grant) and why.
 
 Because the row is ordinary once written — a `workspaces` row joined to an `agent_bindings` row
 that already names a kagent Session — every lifecycle path above applies unchanged: `GET

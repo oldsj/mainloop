@@ -1,19 +1,31 @@
 # Credentials
 
-Superseded (2026-12-05): MCP identity moves to the kagent Actor JWT. It replaces the `ml_` bearer outright (no release accepts both), and the per-binding credential Secrets are deleted with it; the Git capabilities go with the [push gate](push-gate.md). See [re-scope decisions](../../ROADMAP.md#decisions).
+MCP identity is the Substrate Actor JWT kagent asks for (**implemented**, see [MCP identity](#mcp-identity-actor-jwt)); Mainloop issues no MCP credential. The Git capabilities still use the credential machinery below until the [push gate](push-gate.md) is removed. See [re-scope decisions](../../ROADMAP.md#decisions).
 
-## Go server status (G7)
+## MCP identity: Actor JWT
 
-Status: **implemented** in `server/internal/{agentauth,k8ssecrets,mcpserver,topics}` and wired into the session and workspace services; tests use a scratch PostgreSQL and a fake Kubernetes clientset. **Not measured** against a live cluster or a real kagent, so whether kagent accepts a replayed `CreateSession` that carries credentials is unconfirmed.
+Status: **implemented** in `server/internal/agentauth` (`actorjwt.go`, `authenticate.go`) and wired into `serve-mcp`. Tested with a fake JWKS and test tokens shaped as Substrate v1.0.1 mints them (`cmd/ateapi/internal/controlapi/actor.go`); the issuer, key set path and claims were read from that source and the running cluster's configuration, not yet measured with a live agent's request.
+
+- **Delivery.** Substrate's egress gateway (`ate-system/atenet-egress`) mints and injects the Actor JWT for the `RemoteMCPServer` resources `mainloop` and `mainloop-merge-approval` through `spec.actorJwt` (audiences `mainloop-mcp` and `kagent-agent-info`, 900-second lifetime). Agents call `/mcp` and `/mcp/merge-approval` with it in `Authorization: Bearer`; the agent never sees it. Mainloop issues nothing, writes no Secret and attaches no MCP `SessionCredential` to `CreateSession` or its replays; kagent refuses a Session credential on the same origin as the Actor JWT ("duplicate Session or revision credential").
+- **Signature.** Verified against the issuer's JWKS (Substrate `ate-idp-server`, `https://idp.ate-system.svc/openid/v1/jwks`), fetched over TLS that trusts Substrate's servicedns trust bundle: RSA (RS/PS), ECDSA P-256/384/521 and Ed25519 keys; never `none` or HMAC. The key is chosen by `kid`; a token without `kid` is accepted only when the set has one key. The set is cached for 5 minutes and refetched on an unknown `kid`, at most every 15 seconds.
+- **Claims.** The issuer and audience must match; `exp` is required; `nbf` and `iat`, if present, must not be in the future; 30 seconds of clock skew. The `actor.ate.dev` claim must carry the Actor's `atespace` and `actorName`, `sub` must equal `actor/<atespace>/<actorName>`, and the name must be `session-<kagent Session id>`, the Actor kagent runs a Session in. Substrate's worker-for-actor tokens carry another claim and are refused.
+- **Binding.** That kagent Session id must be a binding's current `agent_bindings.kagent_session_id`, so a main thread's retired identity stops authenticating after a provider switch. Then the binding must be fresh (the session is not archived and not completed, failed or cancelled), and its role and grant must be a valid pair. Supervisor and child bindings are refused unless the process supplies a task-principal check (`Authenticator.Depth`).
+- **Failure.** Any failure is a 401 with no reason given. A JWKS that cannot be fetched is a 500.
+- **No per-write re-check.** Freshness is checked once per request, at authentication. A tool call already authenticated can finish its write even if the session ends meanwhile.
+- **Config** (`serve-mcp` only; it refuses to start without issuer and JWKS URL): `MCP_ACTOR_JWT_ISSUER` (required; the chart defaults to `https://idp.ate-system.svc`), `MCP_ACTOR_JWT_JWKS_URL` (required; the chart defaults to `https://idp.ate-system.svc/openid/v1/jwks`), `MCP_ACTOR_JWT_AUDIENCE` (default `mainloop-mcp`), `MCP_ACTOR_JWT_CA_FILE` (extra PEM roots for the key set's TLS, re-read on each fetch). The chart mounts Substrate's `servicedns.podcert.ate.dev/identity` ClusterTrustBundle into serve-mcp and sets the CA file (`mcpActorJwt.substrateTrustBundle`, off in kind). The accepted algorithms are the asymmetric set above, whichever the key fits; the header is fixed to `Authorization`.
+- **Migration** `01320_mcp_actor_jwt.sql` revokes the live `mcp` credential rows, so the cleanup loop deletes their `mainloop-mcp-<binding>` Secrets, and drops `agent_bindings.credential_identity`.
+
+## Git credentials (G7)
+
+Status: **implemented** in `server/internal/{agentauth,k8ssecrets}` and used by the [Git transport](git-transport.md) and [push gate](push-gate.md); tests use a scratch PostgreSQL and a fake Kubernetes clientset. **Not measured** against a live cluster or a real kagent, so whether kagent accepts a replayed `CreateSession` that carries credentials is unconfirmed. This machinery now serves only `git_read` and `git_push`; a later phase removes it with the push gate.
 
 History before `e776537` describes the retired Python backend. Where other text on this page differs from the Go status, the Go status is current.
 
-- **One credentials table** holds the MCP, git-read and git-push bearers: `planned` (the intent), `published` (the Secret exists and its UID is recorded), `revoked` (the Secret is owed a delete) and `deleted`. Only the SHA-256 of a bearer is stored. The bearer is `ml_` plus the HMAC-SHA256 of the credential id under `AGENT_TOKEN_KEY`, which is required; there is no fallback to another secret. A binding that is revoked and enrolled again gets a new credential id and so a new bearer.
+- **One credentials table** holds the git-read and git-push bearers (older `mcp` rows are only revoked or deleted): `planned` (the intent), `published` (the Secret exists and its UID is recorded), `revoked` (the Secret is owed a delete) and `deleted`. Only the SHA-256 of a bearer is stored. The bearer is `ml_` plus the HMAC-SHA256 of the credential id under `AGENT_TOKEN_KEY`, which is required; there is no fallback to another secret. A binding that is revoked and enrolled again gets a new credential id and so a new bearer.
 - **Publishing** writes the `planned` row in a short transaction, records the create start on the row (only while it is still `planned`, so a row revoked first never gets a Secret), creates the Secret with no transaction open, then records the UID. A retry returns the published credential, or resumes a `planned` one; an existing Secret is accepted only if it is immutable with the same labels and bytes, and is never overwritten. A new credential is refused while the binding's earlier Secret is still owed a delete. If the credential is revoked while its Secret is being created, `Issue` deletes that Secret (with its UID) and returns `ErrRevoked`, because cleanup may already have finished with the row. The API process builds one credential service and passes it to the services that issue; outside a cluster `Issue` fails with "Kubernetes not configured" before writing anything, and inside a cluster a Kubernetes client that cannot be built stops startup. `Issue` refuses a binding whose session is archived or completed, failed or cancelled (`ErrBindingEnded`): it locks the session row `FOR SHARE` while planning, so an archive in flight either waits for the plan and then revokes it, or has committed first and is seen. The Secret create runs under a 30-second deadline.
-- **Secrets** are immutable, in the kagent namespace, named `<MAINLOOP_NAMESPACE>-mcp-<binding>` (and `-git-read-`, `-git-push-`), with the single key `authorization` and the labels `mainloop.dev/actor-egress=true` and `mainloop.dev/purpose`. Mainloop needs only `create` and `delete` on Secrets: it never reads one back, so it cannot read anything else in the namespace either. A name is held by one credential until that credential is deleted (the unique index `credentials_secret_name`), so the only Secret that can be under a credential's name is its own. A create that finds the name taken is therefore that credential's own earlier create whose reply was lost: it is published with the name alone, its UID unknown, and the existing Secret is neither read nor replaced.
+- **Secrets** are immutable, in the kagent namespace, named `<MAINLOOP_NAMESPACE>-git-read-<id>` and `<MAINLOOP_NAMESPACE>-git-push-<id>`, with the single key `authorization` and the labels `mainloop.dev/actor-egress=true` and `mainloop.dev/purpose`. Mainloop needs only `create` and `delete` on Secrets: it never reads one back, so it cannot read anything else in the namespace either. A name is held by one credential until that credential is deleted (the unique index `credentials_secret_name`), so the only Secret that can be under a credential's name is its own. A create that finds the name taken is therefore that credential's own earlier create whose reply was lost: it is published with the name alone, its UID unknown, and the existing Secret is neither read nor replaced.
 - **Revoking** one binding changes only that binding's rows. The `credential-cleanup` reconcile loop deletes each revoked credential's own Secret with a UID precondition, so a newer Secret under the same name survives and an already missing Secret counts as done. A Secret whose UID was never recorded is deleted by name, which is safe because the revoked row still holds the name. If there was nothing to delete, cleanup keeps trying until 45 seconds after the Secret create started (the create deadline plus a margin; `credentials.create_started_at` is written just before the call, and a row whose create never started is not waited on), because a create still in flight may yet land the Secret. A publish that finds its row neither published nor revoked, or cannot read it, leaves the Secret alone. A sweep revokes `planned` rows older than ten minutes, live rows whose binding is gone, and live rows whose session is archived or completed, failed or cancelled (superseded, idle and waiting-on-user sessions keep theirs). Callers that end a binding revoke in the same transaction as the state change (`agentauth.RevokeInTx` with the transaction's queries); the Secret delete follows after commit. The session service does this on cancel and archive, and the workspace service on delete and when it drops a refused create.
-- **Who gets a credential.** The main thread (role `main`, grant `coordination`) and every workspace (role `agent`, grant `workspace`) get an MCP credential, published before the kagent Session is created and sent as one `SessionCredential`: origin `http://mainloop-mcp.<MAINLOOP_NAMESPACE>.svc.cluster.local`, header `authorization`, a reference to the binding's Secret and its `authorization` key. Plain native sessions (grant `none`) get none. Every replay of a create (a workspace delete, and the session service's resolve sweep for the main thread and native sessions) sends the same reference whenever the store is configured and the role/grant pair is valid, even if the credential has since been revoked, and issues nothing: kagent compares credentials on a replay and refuses a mismatch. When a send finds the old Secret still owed a delete (or a revoke lands mid-publish) it waits and retries without using an attempt. Outside a cluster the store is unconfigured: sessions and workspaces are created without a credential, with a warning in the log, so agents there cannot reach MCP. Cleanup runs in the API process and only inside a cluster.
-- **Authentication** takes the bearer, finds the published MCP credential by hash, then checks the binding is fresh (the session is not archived and not completed, failed or cancelled), then checks the role and grant pair. Supervisor and child bindings are refused unless the process supplies a task-principal check (`Authenticator.Depth`). Any failure is a 401 with no reason given.
+- **Who gets a credential.** Only Git: a workspace enrolled in the Git transport gets a read credential, and a writable task attempt a push credential (see [Git capabilities](#git-capabilities-source-support-default-off)). Each is sent as a `SessionCredential` with origin the Git service, header `authorization`, and a reference to the Secret's `authorization` key. The main thread and plain native sessions get none. A replay of a create sends the same Git references the create sent and issues nothing: kagent compares credentials on a replay and refuses a mismatch. Cleanup runs in the API process and only inside a cluster.
 - **Tools** follow one per-actor table, shared by discovery and invocation and recorded in [`api/mcp-tools.json`](../../api/mcp-tools.json) (generated from the Go tool definitions and policy table by `go generate ./internal/mcpserver`; a Go test and the Go CI workflow check that the file is current). `/mcp` serves every tool except `merge_pull_request_with_approval`, which is alone on `/mcp/merge-approval`; the four merge tools exist only when `MAINLOOP_MERGE_TOOLS_ENABLED` is exactly `true`. An actor with no tool on the surface gets 403. The Go server implements all of them.
 - **Transport** is stateless Streamable HTTP with JSON responses on `:8002`. Only POST is served on the MCP paths. The `Host` must be in `MAINLOOP_MCP_HOSTS` (default `mainloop-mcp.<MAINLOOP_NAMESPACE>.svc.cluster.local`); in a cluster startup fails if the list does not include the host agents are given as the MCP origin; `/health` is exempt. A request carrying an `Origin` header is refused with 403 on both MCP paths. Invalid arguments come back as an error result `[validation] invalid tool arguments`.
 
@@ -32,31 +44,15 @@ later change.
 
 ## Per-binding MCP grant
 
-Native sessions receive a per-binding credential reference in kagent `CreateSession`. The
-reference selects the `mainloop` MCP origin and authorization header in the binding
-Secret `mainloop-mcp-<binding-id>` in the kagent namespace; it contains no bearer. Each Secret is Opaque, has only the `authorization` key
-containing the full `Bearer …` header,
-and carries `mainloop.dev/actor-egress=true` and `mainloop.dev/purpose=mcp`. The publisher
-creates it before CreateSession and verifies an existing Secret on retry without overwriting
-conflicts. The Secret publisher derives that binding's bearer, while
-PostgreSQL stores only its hash. MCP authentication checks the current binding and hash on every
-request, so revocation denies a cached bearer immediately even if Secret cleanup is delayed.
-
 Bindings persist an `mcp_grant_kind`: `coordination` for main and coordination supervisor/child
 bindings, `workspace` for new owner and coding supervisor/child workspaces, and `none` for ordinary
-standalone sessions. Existing sessions are not migrated or backfilled. Possessing a credential reference does not select tools;
-discovery and invocation use the binding's role and grant together. Workspace grants expose
-`whoami` and scoped PR creation. Merge tools still require the existing default-off enablement
-gate and the same server-side workspace scope checks.
-
-Creation stores the selected grant, hash, non-secret credential reference and checkout before its
-first kagent create call. Retries reuse the persisted request and reference. A publish/revoke
-lock is shared through PostgreSQL across Mainloop processes. Revocation clears the hash before
-best-effort Secret removal; a cleanup record independent of the binding keeps retries durable
-after workspace deletion removes the session rows. Cleanup deletes the whole binding Secret;
-a missing Secret is already clean. Publication and deletion reject references that do not
-match the binding. Shared-Secret bindings are not migrated, and there is no dual-write. Suspending or resuming a workspace preserves
-its grant. Existing `agent` bindings are not enrolled by migration.
+standalone sessions. Existing sessions are not migrated or backfilled. The Actor JWT only
+identifies the binding; it does not select tools. Discovery and invocation use the binding's role
+and grant together. Workspace grants expose `whoami` and scoped PR creation. Merge tools still
+require the existing default-off enablement gate and the same server-side workspace scope checks.
+Creation stores the selected grant and checkout before its first kagent create call; retries reuse
+the persisted request. Suspending or resuming a workspace preserves its grant. Existing `agent`
+bindings are not enrolled by migration.
 
 ## Mainloop control service credential
 
@@ -92,13 +88,10 @@ gRPC UNAUTHENTICATED/PERMISSION_DENIED are service configuration failures, never
 Sessions or provider sign-in requests. They do not replace Sessions or resend refused turns.
 Previously uncertain delivery remains subject to observation, with no automatic resend.
 
-Per-binding MCP credentials remain separate: their non-secret references are persisted with
-CreateSession requests and their bearer is injected only for the approved Mainloop MCP
-origin. They grant the binding's scoped tools, never kagent control access. Rotation requires
-trusted publication of the binding credential; revocation clears its current hash immediately
-and then removes its Secret best-effort. Publisher or reference configuration failure prevents
-creation/delivery and does not expose credentials to the owner API. Neither MCP credentials
-nor provider credentials may substitute for the control credential.
+MCP identity remains separate: kagent injects the Actor JWT only for the Mainloop MCP
+origins, and Mainloop issues and stores nothing for it. It grants the binding's scoped tools,
+never kagent control access. Neither the Actor JWT nor provider credentials may substitute for
+the control credential.
 
 ## Delegated task grants
 
@@ -107,16 +100,16 @@ child/coordination binding is also task-backed; session-centric children remain 
 the task tool slice replaces that interface. MCP authentication rechecks durable current attempt,
 role/depth, owner/project, exact task ancestry and, for code, the held writer generation. New
 supervisor and coding-child pairs without an attempt are rejected. Parent revocation denies
-child task authority. Credential publication requires a live current attempt and its code claim.
+child task authority.
 
 Coordination task discovery currently exposes identity only; task-scoped delegation/report tools
 arrive in the next slice. It exposes no repository tools or legacy session-completion report.
 Coding supervisor/child discovery exposes identity and scoped PR tools, with merge still behind
-its existing flag. Push credentials remain separate from MCP credentials.
+its existing flag. Push credentials remain separate from MCP identity.
 
 ## Git capabilities (source support, default off)
 
-`GIT_TRANSPORT_ENABLED` freezes MCP and read references, and a push reference (reserved for a writable task attempt), before original CreateSession.
+`GIT_TRANSPORT_ENABLED` freezes read references, and a push reference (reserved for a writable task attempt), before original CreateSession.
 It requires the existing `AGENT_TOKEN_KEY` and exact sanctioned Mainloop service origins.
 Domain-separated HMAC derives independent `gread_` and `push_` values from immutable issuance,
 binding and original create identities. PostgreSQL stores hashes, references, current runtime
@@ -133,7 +126,6 @@ Git Secrets are immutable Opaque, named `mainloop-git-read-<issuance-id>` and op
 purpose/binding/issuance labels. Conflicts are compared, never overwritten. Terminal, archive,
 cancellation and replacement revoke both purposes even with flags off. Git cleanup uses recorded
 UID preconditions and independent durable tombstones, retaining outages and replacement conflicts.
-MCP publication and cleanup keep their own purpose and behavior.
 
 Trusted outbound clients use the same owner's existing PAT. Actors receive only Mainloop
 capabilities. No production listener, actor route, PAT mount or enforcement is installed here;

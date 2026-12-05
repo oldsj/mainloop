@@ -133,7 +133,7 @@ func TestADeleteReplayKeepsTheCreatesCredentialSetWhenGitReadConfigurationChange
 			if h.workspaceCount() != 0 || len(h.sessions()) != 0 {
 				t.Errorf("workspaces = %d, sessions = %d: the landed Session was not deleted", h.workspaceCount(), len(h.sessions()))
 			}
-			if gitOn && issued != 2 {
+			if gitOn && issued != 1 {
 				t.Errorf("credentials issued before the flip = %d", issued)
 			}
 		})
