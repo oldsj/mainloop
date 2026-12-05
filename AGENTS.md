@@ -55,6 +55,7 @@ scripts/       Development and CI helper scripts
 - Use explicit HTML behavior such as `type="button"` and safe external-link attributes.
 - Run Make targets from the repository root.
 - Prefer deleting obsolete code over keeping unused compatibility paths.
+- Mainloop is greenfield, even in production. Removing a feature drops its tables in the same pull request with one plain `DROP` migration. Do not add archiving, data migrations, dual reads or writes, compatibility shims, or old fields and endpoints kept for clients.
 
 ## Common development commands
 

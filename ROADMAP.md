@@ -113,7 +113,7 @@ Status: decided. These record the owner's settled choices; they are not open for
 ### Decisions
 
 - **No privileged executor.** Ops writes become `requireApproval` tools on the ops-tools MCP server, declared in the infrastructure repository. Supersedes [privileged actions](docs/specs/privileged-actions.md) and [approval gates](docs/specs/approval-gates.md).
-- **MCP identity is the kagent Actor JWT.** A RemoteMCPServer sets `spec.actorJwt`; the token's claim names the Actor `session-<id>`, which Mainloop maps to its binding. The `ml_` bearer is accepted alongside it for one release, then the per-binding credential Secrets are deleted.
+- **MCP identity is the kagent Actor JWT.** A RemoteMCPServer sets `spec.actorJwt`; the token's claim names the Actor `session-<id>`, which Mainloop maps to its binding. It replaces the `ml_` bearer outright, landing together with the infrastructure repository's RemoteMCPServer change; there is no release that accepts both. The per-binding credential Secrets are deleted with it.
 - **Agent Git uses a GitHub App installation token.** Mainloop refreshes it about every 30 minutes into one Secret in the `kagent` namespace, and an upstream EgressPolicy injects it for `https://github.com` and `api.github.com`. Agents clone the repository and create their branch on their first turn; the brief names the repository and branch. No push gate and no Git proxies. Supersedes [Git read transport](docs/specs/git-transport.md) and [Git publication authority](docs/specs/push-gate.md).
 - **Each project's default branch needs a ruleset** (pull request plus real CI checks). Without one, the project gets one attention item and its agents get read-only Git.
 - **Merge policy is per project:** `auto` (merge when the exact head SHA is green) or `approval` (a kagent human-in-the-loop card through `requireApproval`). `auto` is the default. No decision receipts and no protected-path globs; the exact-head CI check stays.
@@ -121,13 +121,14 @@ Status: decided. These record the owner's settled choices; they are not open for
 - **Dotfiles delivery:** owner instructions render into the brief; skills and subagents ship as an Agent Plugins bundle on AgentTemplates.
 - **These stay:** devices (iPhone sign-in and the APNs parent), transcripts, schedules, the delivery ledger, the kagent HITL client, and per-turn model and effort.
 - **"Workspace" stays the user-facing word:** one kagent Session of a project's profile Agent, in which the agent cloned the repository and works on its own branch.
+- **Greenfield, even in production.** A phase that removes a feature drops its tables in the same pull request with one plain `DROP` migration. No archiving, data migration, dual reads, compatibility shims, or old fields and endpoints kept for clients. The kagent database starts clean at the cutover.
 
 ### Re-scope phases
 
 These are numbered separately from the [delivery phases](#delivery-phases) below.
 
 - **Phase 0 (this change):** the thesis, safety baseline and decisions in the docs; superseded specs marked.
-- **Later phases** move each piece above onto kagent and delete the Mainloop code it replaces (the executor, approval-gate proxy, Git transport and push gate, per-binding credential Secrets, receipts and protected-path globs).
+- **Later phases** move each piece above onto kagent and delete the Mainloop code it replaces (the executor, approval-gate proxy, Git transport and push gate, per-binding credential Secrets, receipts and protected-path globs), dropping its tables in the same pull request.
 - **Phase 6 (planned, on hold):** switch the Claude driver to `claude -p`, remove the live view and steering, and lock the permission mode. Not decided to proceed; the live view, steering and the current driver stay until the owner takes it off hold.
 
 ## Context and continuity
