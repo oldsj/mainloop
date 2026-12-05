@@ -42,7 +42,7 @@ import {
 } from './queries';
 import { SessionChatSlot } from './SessionChatSlot';
 import { WebFetchSection } from './WebFetchSection';
-import { WorkspaceLifecycleBadge, WorkspacePublicationBadge } from './WorkspaceBadges';
+import { WorkspaceLifecycleBadge } from './WorkspaceBadges';
 
 /**
  * The live view with the session's requests at the end of its transcript. An approval or question
@@ -415,7 +415,6 @@ export function SessionPage({
             >
               <div className="gap-sm flex flex-wrap items-center">
                 <WorkspaceLifecycleBadge workspace={workspace} />
-                <WorkspacePublicationBadge workspace={workspace} />
               </div>
               <div>
                 <Button asChild variant="outline" size="sm">

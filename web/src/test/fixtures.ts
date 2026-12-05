@@ -9,8 +9,6 @@ export function workspaceFixture(
   return {
     workspace_id: 'w1',
     session_id: 's1',
-    publication_mode: 'read_only',
-    publication_reason: 'disabled',
     observed_state: 'running',
     detail: null,
     manifest: {

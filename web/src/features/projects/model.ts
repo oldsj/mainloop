@@ -40,17 +40,6 @@ const OBSERVED_STATES = contractEnum<Schemas['WorkspaceObservedState']>()([
   'failed',
   'unknown'
 ]);
-const PUBLICATION_MODES = contractEnum<WorkspaceLifecycle['publication_mode']>()([
-  'read_only',
-  'branch'
-]);
-const PUBLICATION_REASONS = contractEnum<NonNullable<WorkspaceLifecycle['publication_reason']>>()([
-  'default_branch',
-  'protected_branch',
-  'missing_metadata',
-  'no_grant',
-  'disabled'
-]);
 const NATIVE_PROVIDERS = contractEnum<Schemas['ProviderProfile']['native_provider']>()([
   'claude',
   'codex'
@@ -376,8 +365,6 @@ export const workspaceRowSchema = z.object({
   session_id: z.string().min(1),
   observed_state: z.enum(OBSERVED_STATES),
   detail: text.nullable(),
-  publication_mode: z.enum(PUBLICATION_MODES),
-  publication_reason: z.enum(PUBLICATION_REASONS).nullable(),
   manifest: z.object({ repo_url: text, branch: text, agent_kind: text }),
   last_activity_at: text.nullable(),
   updated_at: text
@@ -388,8 +375,6 @@ export const workspaceRowSchema = z.object({
     | 'session_id'
     | 'observed_state'
     | 'detail'
-    | 'publication_mode'
-    | 'publication_reason'
     | 'last_activity_at'
     | 'updated_at'
   > & {

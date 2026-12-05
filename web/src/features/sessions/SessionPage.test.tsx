@@ -717,9 +717,6 @@ describe('task and workspace', () => {
     renderSessions('/sessions/s1');
     await heading('Fix login redirect');
     expect(await screen.findByTestId('workspace-lifecycle-badge')).toHaveTextContent('WS RUNNING');
-    expect(screen.getByTestId('workspace-publication-badge')).toHaveTextContent(
-      'Read only · disabled'
-    );
     expect(screen.getByRole('link', { name: 'Manage workspace' })).toHaveAttribute(
       'href',
       '/workspaces/w1'

@@ -34,25 +34,12 @@ const OBSERVED_STATES = contractEnum<ObservedState>()([
   'failed',
   'unknown'
 ]);
-const PUBLICATION_MODES = contractEnum<WorkspaceLifecycle['publication_mode']>()([
-  'read_only',
-  'branch'
-]);
-const PUBLICATION_REASONS = contractEnum<NonNullable<WorkspaceLifecycle['publication_reason']>>()([
-  'default_branch',
-  'protected_branch',
-  'missing_metadata',
-  'no_grant',
-  'disabled'
-]);
 
 // The fields the page reads. Other fields pass through untouched. A response that fails this
 // check is not shown as a workspace; a bad manifest port is dropped on its own (see declaredPorts).
 const WorkspaceShape = z.looseObject({
   workspace_id: z.string(),
   session_id: z.string(),
-  publication_mode: z.enum(PUBLICATION_MODES),
-  publication_reason: z.enum(PUBLICATION_REASONS).nullable(),
   observed_state: z.enum(OBSERVED_STATES),
   detail: z.string().nullable(),
   last_activity_at: z.string().nullable(),
@@ -74,8 +61,6 @@ const WorkspaceShape = z.looseObject({
     WorkspaceLifecycle,
     | 'workspace_id'
     | 'session_id'
-    | 'publication_mode'
-    | 'publication_reason'
     | 'observed_state'
     | 'detail'
     | 'last_activity_at'

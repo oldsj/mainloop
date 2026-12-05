@@ -70,9 +70,6 @@ describe('workspace page', () => {
     renderWorkspace('/workspaces/w1');
     await heading();
     expect(screen.getByTestId('workspace-lifecycle-badge')).toHaveTextContent(/WS RUNNING/i);
-    expect(screen.getByTestId('workspace-publication-badge')).toHaveTextContent(
-      'Read only · disabled'
-    );
     expect(fact('Repository').querySelector('a')).toHaveAttribute(
       'href',
       'https://example.test/repo.git'
@@ -170,22 +167,6 @@ describe('workspace page', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
     await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
     expect(deletes).toBe(0);
-  });
-
-  it('names a branch workspace as one in the delete prompt', async () => {
-    server.use(
-      ...serveWorkspace(workspaceFixture({ publication_mode: 'branch', publication_reason: null }))
-    );
-    const user = userEvent.setup();
-    renderWorkspace('/workspaces/w1');
-    await heading();
-    await user.click(button('Delete workspace'));
-    const dialog = await screen.findByRole('alertdialog');
-    expect(
-      within(dialog).getByText(
-        'Delete this branch workspace? Its checkout and any uncommitted work are removed.'
-      )
-    ).toBeInTheDocument();
   });
 
   it('navigates to the sessions list once the delete succeeds', async () => {

@@ -6,10 +6,7 @@ import { ConfirmDialog } from '@/components/shared/confirm-dialog';
 import { ErrorRecovery } from '@/components/shared/error-recovery';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/components/ui/cn';
-import {
-  WorkspaceLifecycleBadge,
-  WorkspacePublicationBadge
-} from '@/features/sessions/WorkspaceBadges';
+import { WorkspaceLifecycleBadge } from '@/features/sessions/WorkspaceBadges';
 import { loadFailure, type Notice } from '@/features/sessions/model';
 import type { TaskView } from '@/lib/contract';
 import { statusLabel, taskForWorkspace } from '@/lib/taskState';
@@ -93,11 +90,7 @@ export function WorkspacePage({ id }: { id: string }) {
   }
 
   const task = owningTask(tasks.data, id);
-  // Names the publication this workspace has. A read-only workspace has no branch to name.
-  const deleteCopy =
-    workspace.publication_mode === 'branch'
-      ? 'Delete this branch workspace? Its checkout and any uncommitted work are removed.'
-      : 'Delete this workspace? Its checkout and any uncommitted work are removed.';
+  const deleteCopy = 'Delete this workspace? Its checkout and any uncommitted work are removed.';
 
   return (
     <article className={cn(PAGE, 'gap-md')}>
@@ -219,9 +212,6 @@ function LifecycleSection({
           </h2>
           <p className="text-muted-foreground">
             State <span className="text-foreground">{state}</span>
-          </p>
-          <p className="text-muted-foreground">
-            Publication <WorkspacePublicationBadge workspace={workspace} />
           </p>
         </div>
         <div className="gap-sm flex flex-wrap">

@@ -44,8 +44,6 @@ export type WorkspaceBadgeFields = Pick<
   | 'session_id'
   | 'observed_state'
   | 'detail'
-  | 'publication_mode'
-  | 'publication_reason'
 > & { manifest: Pick<WorkspaceLifecycle['manifest'], 'agent_kind'> };
 
 /** How often the identity strip re-reads native state, and only while a turn is in flight. */
@@ -240,12 +238,4 @@ export function workspaceStateWord(state: WorkspaceLifecycle['observed_state']):
   if (state === 'suspended' || state === 'suspending') return 'ready';
   if (state === 'resuming') return 'starting';
   return state.replaceAll('_', ' ');
-}
-
-export function publicationText(
-  workspace: Pick<WorkspaceLifecycle, 'publication_mode' | 'publication_reason'>
-): string {
-  if (workspace.publication_mode === 'branch') return 'Branch publication';
-  const reason = workspace.publication_reason?.replaceAll('_', ' ') ?? 'no grant';
-  return `Read only · ${reason}`;
 }

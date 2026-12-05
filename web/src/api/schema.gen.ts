@@ -4731,19 +4731,6 @@ export interface components {
       workspace_id: string;
       /** Session Id */
       session_id: string;
-      /**
-       * Publication Mode
-       * @default read_only
-       * @enum {string}
-       */
-      publication_mode: 'read_only' | 'branch';
-      /**
-       * Publication Reason
-       * @default disabled
-       */
-      publication_reason:
-        | ('default_branch' | 'protected_branch' | 'missing_metadata' | 'no_grant' | 'disabled')
-        | null;
       observed_state: components['schemas']['WorkspaceObservedState'];
       /** Detail */
       detail: string | null;
@@ -5233,11 +5220,6 @@ export interface components {
       health_cmd?: string;
       smoke_cmd?: string;
     };
-    SmokePush: {
-      request_id: string;
-      state: string;
-      branch: string;
-    };
     /** @description Sanitized ledger facts for an operator smoke run. */
     SmokeObservations: {
       parent_capacity: number;
@@ -5246,9 +5228,6 @@ export interface components {
       deliveries_busy: boolean;
       deliveries_truncated: boolean;
       deliveries: components['schemas']['SmokeDelivery'][];
-      push_confirmed: boolean;
-      pushes_truncated: boolean;
-      pushes: components['schemas']['SmokePush'][];
     };
     /** DevEnvironment */
     DevEnvironment: {
@@ -10873,9 +10852,7 @@ export interface operations {
   };
   getProjectSmokeObservations: {
     parameters: {
-      query?: {
-        branch?: string | null;
-      };
+      query?: never;
       header?: never;
       path: {
         project_id: string;

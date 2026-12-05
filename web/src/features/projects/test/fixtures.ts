@@ -111,8 +111,6 @@ export function workspace(overrides: Partial<WorkspaceFixture> = {}): WorkspaceF
   return {
     workspace_id: 'ws-1',
     session_id: 'sess-1',
-    publication_mode: 'branch',
-    publication_reason: null,
     observed_state: 'running',
     detail: null,
     manifest: {
