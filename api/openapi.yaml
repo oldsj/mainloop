@@ -38,8 +38,6 @@ tags:
     description: The owner's seen state across devices.
   - name: workspaces
     description: Workspace lifecycle and preview ports.
-  - name: environments
-    description: Development environments, versions, grants and selection.
   - name: tasks
     description: Task reads, task operations and task actions.
   - name: schedules
@@ -632,472 +630,6 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPError'
-  /environments:
-    get:
-      tags:
-        - environments
-      summary: List Environments
-      operationId: listEnvironments
-      responses:
-        '200':
-          description: Successful Response
-          content:
-            application/json:
-              schema:
-                # trunk-ignore(checkov/CKV_OPENAPI_21): no cap in the code: unpaginated owner-scoped list
-                type: array
-                items:
-                  $ref: '#/components/schemas/DevEnvironment'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          description: Forbidden
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/HTTPError'
-        '404':
-          description: Not Found
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/HTTPError'
-    post:
-      tags:
-        - environments
-      summary: Register
-      operationId: registerEnvironment
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/RegisterEnvironment'
-        required: true
-      responses:
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '413':
-          description: Request Entity Too Large
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/HTTPError'
-        '201':
-          description: Successful Response
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/RegisteredEnvironment'
-        '403':
-          description: Forbidden
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/HTTPError'
-        '404':
-          description: Not Found
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/HTTPError'
-        '422':
-          description: Validation Error
-          content:
-            application/json:
-              schema:
-                oneOf:
-                  - $ref: '#/components/schemas/HTTPValidationError'
-                  - $ref: '#/components/schemas/HTTPError'
-  /environments/{environment_id}:
-    get:
-      tags:
-        - environments
-      summary: Get Environment
-      operationId: getEnvironment
-      parameters:
-        - name: environment_id
-          in: path
-          required: true
-          schema:
-            type: string
-            title: Environment Id
-      responses:
-        '200':
-          description: Successful Response
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/DevEnvironment'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          description: Forbidden
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/HTTPError'
-        '404':
-          description: Not Found
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/HTTPError'
-        '422':
-          description: Validation Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/HTTPValidationError'
-    patch:
-      tags:
-        - environments
-      summary: Update Environment
-      description: Turns following the watched tag on or off. Turning it on needs a prebuilt image and a watched tag.
-      operationId: updateEnvironment
-      parameters:
-        - name: environment_id
-          in: path
-          required: true
-          schema:
-            type: string
-            title: Environment Id
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/UpdateEnvironment'
-      responses:
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '413':
-          description: Request Entity Too Large
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/HTTPError'
-        '200':
-          description: Successful Response
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/DevEnvironment'
-        '403':
-          description: Forbidden
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/HTTPError'
-        '404':
-          description: Not Found
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/HTTPError'
-        '422':
-          description: Validation Error
-          content:
-            application/json:
-              schema:
-                oneOf:
-                  - $ref: '#/components/schemas/HTTPValidationError'
-                  - $ref: '#/components/schemas/HTTPError'
-  /environments/{environment_id}/default:
-    put:
-      tags:
-        - environments
-      summary: Set Default
-      operationId: acceptEnvironmentDefault
-      parameters:
-        - name: environment_id
-          in: path
-          required: true
-          schema:
-            type: string
-            title: Environment Id
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/RefreshRequest'
-      responses:
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '413':
-          description: Request Entity Too Large
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/HTTPError'
-        '200':
-          description: Successful Response
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/DevEnvironment'
-        '403':
-          description: Forbidden
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/HTTPError'
-        '404':
-          description: Not Found
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/HTTPError'
-        '422':
-          description: Validation Error
-          content:
-            application/json:
-              schema:
-                oneOf:
-                  - $ref: '#/components/schemas/HTTPValidationError'
-                  - $ref: '#/components/schemas/HTTPError'
-  /environments/{environment_id}/grants/{project_id}:
-    put:
-      tags:
-        - environments
-      summary: Grant
-      operationId: grantEnvironmentToProject
-      parameters:
-        - name: environment_id
-          in: path
-          required: true
-          schema:
-            type: string
-            title: Environment Id
-        - name: project_id
-          in: path
-          required: true
-          schema:
-            type: string
-            title: Project Id
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/GrantRequest'
-      responses:
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '413':
-          description: Request Entity Too Large
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/HTTPError'
-        '200':
-          description: Successful Response
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ProjectEnvironmentGrant'
-        '403':
-          description: Forbidden
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/HTTPError'
-        '404':
-          description: Not Found
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/HTTPError'
-        '422':
-          description: Validation Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/HTTPValidationError'
-    delete:
-      tags:
-        - environments
-      summary: Revoke
-      operationId: revokeEnvironmentFromProject
-      parameters:
-        - name: environment_id
-          in: path
-          required: true
-          schema:
-            type: string
-            title: Environment Id
-        - name: project_id
-          in: path
-          required: true
-          schema:
-            type: string
-            title: Project Id
-      responses:
-        '204':
-          description: Successful Response
-        '403':
-          description: Forbidden
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/HTTPError'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '404':
-          description: Not Found
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/HTTPError'
-        '422':
-          description: Validation Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/HTTPValidationError'
-  /environments/{environment_id}/refresh:
-    post:
-      tags:
-        - environments
-      summary: Refresh Tag
-      operationId: refreshEnvironment
-      parameters:
-        - name: environment_id
-          in: path
-          required: true
-          schema:
-            type: string
-            title: Environment Id
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/RefreshRequest'
-      responses:
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '413':
-          description: Request Entity Too Large
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/HTTPError'
-        '201':
-          description: Successful Response
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/EnvironmentVersion'
-        '403':
-          description: Forbidden
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/HTTPError'
-        '404':
-          description: Not Found
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/HTTPError'
-        '422':
-          description: Validation Error
-          content:
-            application/json:
-              schema:
-                oneOf:
-                  - $ref: '#/components/schemas/HTTPValidationError'
-                  - $ref: '#/components/schemas/HTTPError'
-  /environments/{environment_id}/versions:
-    get:
-      tags:
-        - environments
-      summary: Versions
-      operationId: listEnvironmentVersions
-      parameters:
-        - name: environment_id
-          in: path
-          required: true
-          schema:
-            type: string
-            title: Environment Id
-      responses:
-        '200':
-          description: Successful Response
-          content:
-            application/json:
-              schema:
-                # no cap in the code: unpaginated list of one environment's versions
-                type: array
-                items:
-                  $ref: '#/components/schemas/EnvironmentVersion'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          description: Forbidden
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/HTTPError'
-        '404':
-          description: Not Found
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/HTTPError'
-        '422':
-          description: Validation Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/HTTPValidationError'
-  /environments/{environment_id}/versions/{version_id}:
-    get:
-      tags:
-        - environments
-      summary: Version
-      operationId: getEnvironmentVersion
-      parameters:
-        - name: environment_id
-          in: path
-          required: true
-          schema:
-            type: string
-            title: Environment Id
-        - name: version_id
-          in: path
-          required: true
-          schema:
-            type: string
-            title: Version Id
-      responses:
-        '200':
-          description: Successful Response
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/EnvironmentVersion'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          description: Forbidden
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/HTTPError'
-        '404':
-          description: Not Found
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/HTTPError'
-        '422':
-          description: Validation Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/HTTPValidationError'
   /events:
     get:
       tags:
@@ -2777,107 +2309,6 @@ paths:
                 oneOf:
                   - $ref: '#/components/schemas/HTTPValidationError'
                   - $ref: '#/components/schemas/HTTPError'
-  /projects/{project_id}/environment:
-    get:
-      tags:
-        - environments
-      summary: Selection
-      operationId: getProjectEnvironment
-      parameters:
-        - name: project_id
-          in: path
-          required: true
-          schema:
-            type: string
-            title: Project Id
-      responses:
-        '200':
-          description: Successful Response
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ProjectEnvironmentSelection'
-        '204':
-          description: No environment is selected for the project.
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          description: Forbidden
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/HTTPError'
-        '404':
-          description: Not Found
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/HTTPError'
-        '422':
-          description: Validation Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/HTTPValidationError'
-    put:
-      tags:
-        - environments
-      summary: Select
-      operationId: selectProjectEnvironment
-      parameters:
-        - name: project_id
-          in: path
-          required: true
-          schema:
-            type: string
-            title: Project Id
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/SelectEnvironment'
-      responses:
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '413':
-          description: Request Entity Too Large
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/HTTPError'
-        '200':
-          description: Successful Response
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ProjectEnvironmentSelection'
-        '403':
-          description: Forbidden
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/HTTPError'
-        '404':
-          description: Not Found
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/HTTPError'
-        '409':
-          description: Conflict
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/HTTPError'
-        '422':
-          description: Validation Error
-          content:
-            application/json:
-              schema:
-                oneOf:
-                  - $ref: '#/components/schemas/HTTPValidationError'
-                  - $ref: '#/components/schemas/HTTPError'
   /projects/{project_id}/merge-policy:
     get:
       tags:
@@ -2981,6 +2412,100 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPError'
+  /projects/{project_id}/harness:
+    get:
+      tags:
+        - projects
+      summary: Get Project Harness
+      operationId: getProjectHarness
+      parameters:
+        - name: project_id
+          in: path
+          required: true
+          schema:
+            type: string
+            title: Project Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectHarness'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPError'
+        '404':
+          description: Not Found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPError'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+    put:
+      tags:
+        - projects
+      summary: Select Project Harness
+      description: Picks one of the operator's declared Harnesses, or null for the provider profile's own workspace Agent. Only workspaces created afterwards use it.
+      operationId: selectProjectHarness
+      parameters:
+        - name: project_id
+          in: path
+          required: true
+          schema:
+            type: string
+            title: Project Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SelectHarness'
+      responses:
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '413':
+          description: Request Entity Too Large
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPError'
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectHarness'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPError'
+        '404':
+          description: Not Found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPError'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: '#/components/schemas/HTTPValidationError'
+                  - $ref: '#/components/schemas/HTTPError'
   /projects/{project_id}/instructions:
     get:
       tags:
@@ -8699,6 +8224,41 @@ components:
         - sources
         - checked_at
       title: CIDetection
+    ProjectHarness:
+      properties:
+        harness:
+          anyOf:
+            - type: string
+            - type: 'null'
+          title: Harness
+          description: The project's Harness, or null for the provider profile's own workspace Agent.
+        harnesses:
+          items:
+            type: string
+          type: array
+          title: Harnesses
+          description: The Harnesses the operator declared, in WORKSPACE_HARNESSES order.
+      additionalProperties: false
+      type: object
+      required:
+        - harness
+        - harnesses
+      title: ProjectHarness
+    SelectHarness:
+      properties:
+        harness:
+          anyOf:
+            - type: string
+              maxLength: 63
+              minLength: 1
+              pattern: ^[a-z0-9]([-a-z0-9]*[a-z0-9])?$
+            - type: 'null'
+          title: Harness
+      additionalProperties: false
+      type: object
+      required:
+        - harness
+      title: SelectHarness
     MergePolicy:
       type: string
       enum:
@@ -10008,63 +9568,6 @@ components:
       required:
         - version_id
       title: RefreshRequest
-    UpdateEnvironment:
-      properties:
-        follow_watched_tag:
-          type: boolean
-          title: Follow Watched Tag
-          description: Accept each new image the watched tag resolves to as the default. Needs a watched tag.
-      additionalProperties: false
-      type: object
-      required:
-        - follow_watched_tag
-      title: UpdateEnvironment
-    RegisterEnvironment:
-      properties:
-        name:
-          type: string
-          maxLength: 200
-          minLength: 1
-          title: Name
-        source_kind:
-          type: string
-          enum:
-            - prebuilt_image
-            - definition_repo
-          title: Source Kind
-          default: prebuilt_image
-        image:
-          anyOf:
-            - type: string
-            - type: 'null'
-          title: Image
-        architecture:
-          type: string
-          enum:
-            - amd64
-            - arm64
-          title: Architecture
-          default: amd64
-        watched_tag:
-          anyOf:
-            - type: string
-              pattern: ^[\w][\w.-]{0,127}$
-            - type: 'null'
-          title: Watched Tag
-        follow_watched_tag:
-          type: boolean
-          title: Follow Watched Tag
-          description: Accept each new image the watched tag resolves to as the default. Needs a watched tag.
-          default: false
-        definition:
-          anyOf:
-            - $ref: '#/components/schemas/DefinitionReference'
-            - type: 'null'
-      additionalProperties: false
-      type: object
-      required:
-        - name
-      title: RegisterEnvironment
     # kagent ScheduledRunService (fork commit ce402bf): proto/kagent/api/v1alpha1/scheduled_runs.proto.
     # Field limits are copied from that file; cron and time-zone rules are from go/api/scheduledrun/schedule.go.
     ScheduledRunAgentRef:
@@ -10384,30 +9887,6 @@ components:
         - items
         - next_page_token
       title: ScheduledRunExecutionPage
-    SelectEnvironment:
-      properties:
-        environment_id:
-          type: string
-          title: Environment Id
-        version_id:
-          anyOf:
-            - type: string
-            - type: 'null'
-          title: Version Id
-        follow_default:
-          type: boolean
-          title: Follow Default
-          default: false
-        expected_version:
-          type: integer
-          minimum: 0.0
-          title: Expected Version
-      additionalProperties: false
-      type: object
-      required:
-        - environment_id
-        - expected_version
-      title: SelectEnvironment
     Session:
       properties:
         id:
@@ -11360,37 +10839,6 @@ components:
       type: object
       title: WorkspaceDev
       description: 'Dev server settings: which ports the preview URL may reach, and when to idle out.'
-    WorkspaceEnvironment:
-      properties:
-        environment_id:
-          type: string
-          title: Environment Id
-        version_id:
-          type: string
-          title: Version Id
-        image:
-          type: string
-          maxLength: 512
-          pattern: ^[A-Za-z0-9][A-Za-z0-9./_:-]*@sha256:[a-f0-9]{64}$
-          title: Image
-        platform:
-          type: string
-          pattern: ^linux/(amd64|arm64)$
-          title: Platform
-        policy_identity:
-          type: string
-          maxLength: 256
-          minLength: 1
-          title: Policy Identity
-      additionalProperties: false
-      type: object
-      required:
-        - environment_id
-        - version_id
-        - image
-        - platform
-        - policy_identity
-      title: WorkspaceEnvironment
     WorkspaceLifecycle:
       properties:
         workspace_id:
@@ -11488,10 +10936,6 @@ components:
           default:
             ports: []
             idle_timeout_minutes: 30
-        development_environment:
-          anyOf:
-            - $ref: '#/components/schemas/WorkspaceEnvironment'
-            - type: 'null'
       additionalProperties: false
       type: object
       required:
@@ -11501,7 +10945,6 @@ components:
         - depth
         - agent_kind
         - dev
-        - development_environment
       title: WorkspaceManifest
       description: |-
         What kagent clones into the harness (``repo_url``/``ref``/``branch``/``depth``), which
@@ -12178,17 +11621,6 @@ components:
       required:
         - ports
       additionalProperties: false
-    RegisteredEnvironment:
-      type: object
-      properties:
-        environment:
-          $ref: '#/components/schemas/DevEnvironment'
-        version:
-          $ref: '#/components/schemas/EnvironmentVersion'
-      required:
-        - environment
-        - version
-      additionalProperties: false
     SmokeDelivery:
       type: object
       properties:
@@ -12651,56 +12083,6 @@ components:
         - pushes
       additionalProperties: false
       description: Sanitized ledger facts for an operator smoke run.
-    DevEnvironment:
-      additionalProperties: false
-      properties:
-        id:
-          title: Id
-          type: string
-        owner_id:
-          title: Owner Id
-          type: string
-        name:
-          title: Name
-          type: string
-        source_kind:
-          enum:
-            - prebuilt_image
-            - definition_repo
-            - operator_default
-          title: Source Kind
-          type: string
-        watched_tag:
-          anyOf:
-            - type: string
-            - type: 'null'
-          default: null
-          title: Watched Tag
-        follow_watched_tag:
-          type: boolean
-          title: Follow Watched Tag
-        accepted_default_version_id:
-          anyOf:
-            - type: string
-            - type: 'null'
-          default: null
-          title: Accepted Default Version Id
-        definition:
-          anyOf:
-            - $ref: '#/components/schemas/DefinitionReference'
-            - type: 'null'
-          default: null
-      required:
-        - id
-        - owner_id
-        - name
-        - source_kind
-        - watched_tag
-        - follow_watched_tag
-        - accepted_default_version_id
-        - definition
-      title: DevEnvironment
-      type: object
     PackageDeclaration:
       additionalProperties: false
       properties:
@@ -12793,205 +12175,6 @@ components:
         - requested_version
         - resolved_version
       title: PackageSpec
-      type: object
-    EnvironmentVersion:
-      additionalProperties: false
-      properties:
-        id:
-          title: Id
-          type: string
-        environment_id:
-          title: Environment Id
-          type: string
-        registry:
-          anyOf:
-            - type: string
-            - type: 'null'
-          default: null
-          title: Registry
-        repository:
-          anyOf:
-            - type: string
-            - type: 'null'
-          default: null
-          title: Repository
-        index_digest:
-          anyOf:
-            - pattern: ^sha256:[0-9a-f]{64}$
-              type: string
-            - type: 'null'
-          default: null
-          title: Index Digest
-        platform_manifest_digest:
-          anyOf:
-            - pattern: ^sha256:[0-9a-f]{64}$
-              type: string
-            - type: 'null'
-          default: null
-          title: Platform Manifest Digest
-        config_digest:
-          anyOf:
-            - pattern: ^sha256:[0-9a-f]{64}$
-              type: string
-            - type: 'null'
-          default: null
-          title: Config Digest
-        declared_user:
-          anyOf:
-            - type: string
-            - type: 'null'
-          default: null
-          title: Declared User
-        architecture:
-          anyOf:
-            - enum:
-                - amd64
-                - arm64
-              type: string
-            - type: 'null'
-          default: null
-          title: Architecture
-        capability_profile:
-          additionalProperties:
-            type: string
-          title: Capability Profile
-          type: object
-        validation_status:
-          enum:
-            - pending_build
-            - static_validated
-          title: Validation Status
-          type: string
-        validation_result:
-          additionalProperties:
-            type: string
-          title: Validation Result
-          type: object
-        validator_version:
-          title: Validator Version
-          type: string
-        provenance_kind:
-          enum:
-            - user_pushed
-            - mainloop_built
-            - operator
-          title: Provenance Kind
-          type: string
-        base_provenance:
-          default: unknown
-          enum:
-            - supplied
-            - verified
-            - unknown
-          title: Base Provenance
-          type: string
-        parent_version_id:
-          anyOf:
-            - type: string
-            - type: 'null'
-          default: null
-          title: Parent Version Id
-        package_declaration:
-          anyOf:
-            - $ref: '#/components/schemas/PackageDeclaration'
-            - type: 'null'
-          default: null
-        approval_reference:
-          anyOf:
-            - type: string
-            - type: 'null'
-          default: null
-          title: Approval Reference
-        definition:
-          anyOf:
-            - $ref: '#/components/schemas/DefinitionReference'
-            - type: 'null'
-          default: null
-      required:
-        - id
-        - environment_id
-        - validation_status
-        - validator_version
-        - provenance_kind
-        - registry
-        - repository
-        - index_digest
-        - platform_manifest_digest
-        - config_digest
-        - declared_user
-        - architecture
-        - capability_profile
-        - validation_result
-        - base_provenance
-        - parent_version_id
-        - package_declaration
-        - approval_reference
-        - definition
-      title: EnvironmentVersion
-      type: object
-    ProjectEnvironmentGrant:
-      additionalProperties: false
-      properties:
-        environment_id:
-          title: Environment Id
-          type: string
-        project_id:
-          title: Project Id
-          type: string
-        permission:
-          enum:
-            - use
-            - derive
-          title: Permission
-          type: string
-      required:
-        - environment_id
-        - project_id
-        - permission
-      title: ProjectEnvironmentGrant
-      type: object
-    ProjectEnvironmentSelection:
-      additionalProperties: false
-      properties:
-        project_id:
-          title: Project Id
-          type: string
-        environment_id:
-          title: Environment Id
-          type: string
-        version_id:
-          anyOf:
-            - type: string
-            - type: 'null'
-          default: null
-          title: Version Id
-        follow_default:
-          default: false
-          title: Follow Default
-          type: boolean
-        revision:
-          minimum: 1
-          title: Revision
-          type: integer
-        access_revoked:
-          default: false
-          title: Access Revoked
-          type: boolean
-        resolved_version_id:
-          anyOf:
-            - type: string
-            - type: 'null'
-          default: null
-          title: Resolved Version Id
-      required:
-        - project_id
-        - environment_id
-        - revision
-        - version_id
-        - follow_default
-        - access_revoked
-        - resolved_version_id
-      title: ProjectEnvironmentSelection
       type: object
     OwnerDecision:
       additionalProperties: false
@@ -13162,11 +12345,6 @@ components:
             - type: 'null'
           default: null
           title: Provider Constraint
-        accepted_environment:
-          anyOf:
-            - $ref: '#/components/schemas/WorkspaceEnvironment'
-            - type: 'null'
-          default: null
         standing:
           type: boolean
           default: false
@@ -13261,7 +12439,6 @@ components:
         - parent_task_id
         - creator_binding_id
         - provider_constraint
-        - accepted_environment
         - status
         - reason
         - owner_decision
@@ -13451,11 +12628,6 @@ components:
             - type: 'null'
           default: null
           title: Result Ref
-        environment:
-          anyOf:
-            - $ref: '#/components/schemas/WorkspaceEnvironment'
-            - type: 'null'
-          default: null
         initial_ref:
           anyOf:
             - type: string
@@ -13537,7 +12709,6 @@ components:
         - successor_id
         - evidence_refs
         - result_ref
-        - environment
         - initial_ref
         - checkpoint_ref
         - manifest_ref
@@ -13814,12 +12985,6 @@ components:
             - type: 'null'
           default: null
           title: Workspace Health
-        environment_version_id:
-          anyOf:
-            - type: string
-            - type: 'null'
-          default: null
-          title: Environment Version Id
         repository:
           anyOf:
             - type: string
@@ -13917,7 +13082,6 @@ components:
         - agent_activity
         - delivery_state
         - workspace_health
-        - environment_version_id
         - repository
         - branch
         - pr_url
