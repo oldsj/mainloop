@@ -1434,7 +1434,6 @@ func replyText(task *a2a.Task) string {
 	return statusText(task)
 }
 
-
 // createRejectedBeforeReservation reports a create that kagent refused before it reserved the
 // request id: the Agent has no prepared revision (FAILED_PRECONDITION) or the request failed
 // validation (INVALID_ARGUMENT). In the fork, CreateSession replays a known request id first, then
