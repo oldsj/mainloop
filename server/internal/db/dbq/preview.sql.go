@@ -59,11 +59,7 @@ type GetPreviewTargetRow struct {
 func (q *Queries) GetPreviewTarget(ctx context.Context, arg GetPreviewTargetParams) (GetPreviewTargetRow, error) {
 	row := q.db.QueryRow(ctx, getPreviewTarget, arg.ID, arg.UserID)
 	var i GetPreviewTargetRow
-	err := row.Scan(
-		&i.ID,
-		&i.Ports,
-		&i.KagentSessionID,
-	)
+	err := row.Scan(&i.ID, &i.Ports, &i.KagentSessionID)
 	return i, err
 }
 

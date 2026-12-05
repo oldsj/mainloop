@@ -621,11 +621,7 @@ type SetOwnedProjectPreviewPortsParams struct {
 
 // Workspaces created afterwards copy the ports; existing ones keep theirs.
 func (q *Queries) SetOwnedProjectPreviewPorts(ctx context.Context, arg SetOwnedProjectPreviewPortsParams) (Project, error) {
-	row := q.db.QueryRow(ctx, setOwnedProjectPreviewPorts,
-		arg.ID,
-		arg.UserID,
-		arg.PreviewPorts,
-	)
+	row := q.db.QueryRow(ctx, setOwnedProjectPreviewPorts, arg.ID, arg.UserID, arg.PreviewPorts)
 	var i Project
 	err := row.Scan(
 		&i.ID,

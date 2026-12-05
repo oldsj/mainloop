@@ -269,6 +269,11 @@ func (Unimplemented) GetProjectMemory(context.Context, GetProjectMemoryRequestOb
 	return nil, apierr.NotImplemented
 }
 
+// GetProjectPreviewPorts is not implemented yet.
+func (Unimplemented) GetProjectPreviewPorts(context.Context, GetProjectPreviewPortsRequestObject) (GetProjectPreviewPortsResponseObject, error) {
+	return nil, apierr.NotImplemented
+}
+
 // GetProjectSmokeObservations is not implemented yet.
 func (Unimplemented) GetProjectSmokeObservations(context.Context, GetProjectSmokeObservationsRequestObject) (GetProjectSmokeObservationsResponseObject, error) {
 	return nil, apierr.NotImplemented
@@ -286,11 +291,6 @@ func (Unimplemented) GetProjectVerification(context.Context, GetProjectVerificat
 
 // GetProjectWorkerLimit is not implemented yet.
 func (Unimplemented) GetProjectWorkerLimit(context.Context, GetProjectWorkerLimitRequestObject) (GetProjectWorkerLimitResponseObject, error) {
-	return nil, apierr.NotImplemented
-}
-
-// GetProjectWorkspaceService is not implemented yet.
-func (Unimplemented) GetProjectWorkspaceService(context.Context, GetProjectWorkspaceServiceRequestObject) (GetProjectWorkspaceServiceResponseObject, error) {
 	return nil, apierr.NotImplemented
 }
 
@@ -321,11 +321,6 @@ func (Unimplemented) GetSessionDotfiles(context.Context, GetSessionDotfilesReque
 
 // GetSessionFile is not implemented yet.
 func (Unimplemented) GetSessionFile(context.Context, GetSessionFileRequestObject) (GetSessionFileResponseObject, error) {
-	return nil, apierr.NotImplemented
-}
-
-// GetSessionLive is not implemented yet.
-func (Unimplemented) GetSessionLive(context.Context, GetSessionLiveRequestObject) (GetSessionLiveResponseObject, error) {
 	return nil, apierr.NotImplemented
 }
 
@@ -679,6 +674,11 @@ func (Unimplemented) UpdateProjectInstructions(context.Context, UpdateProjectIns
 	return nil, apierr.NotImplemented
 }
 
+// UpdateProjectPreviewPorts is not implemented yet.
+func (Unimplemented) UpdateProjectPreviewPorts(context.Context, UpdateProjectPreviewPortsRequestObject) (UpdateProjectPreviewPortsResponseObject, error) {
+	return nil, apierr.NotImplemented
+}
+
 // UpdateProjectSupervisorSettings is not implemented yet.
 func (Unimplemented) UpdateProjectSupervisorSettings(context.Context, UpdateProjectSupervisorSettingsRequestObject) (UpdateProjectSupervisorSettingsResponseObject, error) {
 	return nil, apierr.NotImplemented
@@ -691,11 +691,6 @@ func (Unimplemented) UpdateProjectVerification(context.Context, UpdateProjectVer
 
 // UpdateProjectWorkerLimit is not implemented yet.
 func (Unimplemented) UpdateProjectWorkerLimit(context.Context, UpdateProjectWorkerLimitRequestObject) (UpdateProjectWorkerLimitResponseObject, error) {
-	return nil, apierr.NotImplemented
-}
-
-// UpdateProjectWorkspaceService is not implemented yet.
-func (Unimplemented) UpdateProjectWorkspaceService(context.Context, UpdateProjectWorkspaceServiceRequestObject) (UpdateProjectWorkspaceServiceResponseObject, error) {
 	return nil, apierr.NotImplemented
 }
 
