@@ -373,7 +373,7 @@ task whose link changes also publishes `task:updated`.
 - **Guidance.** The capture rule (record an actionable ask before the first `delegate` or
   `supervisor_send` that serves it, list open items first and amend a match, reply in one line,
   mark done with the merge as evidence) goes into main's context and the supervisor's standing
-  guidance. The shared guidance version goes from 11 to 12 so running main sessions are given the
+  guidance. The shared guidance version takes the next free version (13, after the main chat's async-by-default rule took 12) so running main sessions are given the
   new context.
 
 ### Board in slice 1
