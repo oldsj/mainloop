@@ -153,8 +153,6 @@ the backend verifies it. The app's part:
   count as offline.
 - Settings has an **Account** section with **Sign out** (the gateway's `/oauth2/logout`), shown
   only when the API is on the app's own origin.
-- The live terminal's WebSocket can't carry headers, so it relies on the cookie alone, which a
-  same-origin API sends.
 
 ## Responses
 

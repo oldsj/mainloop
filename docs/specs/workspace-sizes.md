@@ -14,8 +14,9 @@ and freezes the VM, so some projects need a bigger workspace than others.
 ## What kagent offers
 
 kagent's `SessionService.CreateSession` (`server/third_party/kagentproto/kagent/api/v1/sessions.proto`)
-takes an Agent reference, a request id, a name, a Git workspace, credentials, a development image
-and dotfiles. It has **no CPU, memory or size field**. A session's resources come from the
+takes an Agent reference, a request id and a name; Mainloop sends nothing else (the fork's Git
+workspace, credentials, development image and dotfiles fields are unused). It has **no CPU, memory
+or size field**. A session's resources come from the
 `Harness` of the Agent it names (CPU, memory and the Substrate `workerPoolRef`), which lives in the
 infrastructure repository and is changed through GitOps
 ([agents and permissions](../architecture/agents-and-permissions.md#kagent-building-blocks)).

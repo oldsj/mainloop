@@ -1,6 +1,6 @@
 # Privileged actions
 
-Status: **superseded** (2026-12-05). No privileged executor: ops writes become `requireApproval` tools on the ops-tools MCP server in the infrastructure repository, approved on a kagent approval card. See [re-scope decisions](../../ROADMAP.md#decisions) and [safety baseline](../../ROADMAP.md#safety-baseline). The code below still exists until a later phase removes it.
+Status: **superseded** (2026-12-05). No privileged executor: ops writes become `requireApproval` tools on the ops-tools MCP server in the infrastructure repository, approved on a kagent approval card. See [re-scope decisions](../../ROADMAP.md#decisions) and [safety baseline](../../ROADMAP.md#safety-baseline). The code was removed with phase 1 (#632); what follows is the former design, kept for reference. Its `MAINLOOP_LOCKED_AUTO_AGENTS` declaration went with it, and no Harness runs a locked permission mode any more.
 
 An agent asks Mainloop to run a credentialed action it cannot run itself. The owner approves that
 exact action from one Needs-you card, which is pushed to their phone. Mainloop then runs it once and

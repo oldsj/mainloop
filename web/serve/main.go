@@ -43,14 +43,6 @@ func contentSecurityPolicy(apiURL string) string {
 	connect := "'self'"
 	if u, err := url.Parse(apiURL); err == nil && u.Scheme != "" && u.Host != "" {
 		connect += " " + u.Scheme + "://" + u.Host
-		// The live view's socket (GET /sessions/{id}/live) goes to the same host. Chrome does not
-		// let an https: source match wss:, so the WebSocket origin is listed too.
-		switch u.Scheme {
-		case "https":
-			connect += " wss://" + u.Host
-		case "http":
-			connect += " ws://" + u.Host
-		}
 	}
 	return strings.Join([]string{
 		"default-src 'self'",
