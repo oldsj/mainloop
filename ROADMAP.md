@@ -129,7 +129,8 @@ These are numbered separately from the [delivery phases](#delivery-phases) below
 
 - **Phase 0 (this change):** the thesis, safety baseline and decisions in the docs; superseded specs marked.
 - **Later phases** move each piece above onto kagent and delete the Mainloop code it replaces (the executor, approval-gate proxy, Git transport and push gate, per-binding credential Secrets, receipts and protected-path globs), dropping its tables in the same pull request.
-- **Phase 6 (planned, on hold):** switch the Claude driver to `claude -p`, remove the live view and steering, and lock the permission mode. Not decided to proceed; the live view, steering and the current driver stay until the owner takes it off hold.
+- **Phase 6 (released 2026-12-05):** Claude runs on upstream kagent's `claude -p` process driver. Main is no longer always warm: it sleeps when idle and wakes on the next message. The live view and steering are gone; a message to a busy session queues and runs as the next turn. Previews work only while a workspace is awake, during a turn. The permission lock is removed. Per-turn model and effort stay.
+
 
 ## Context and continuity
 

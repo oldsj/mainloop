@@ -892,7 +892,7 @@ or `superseded`), and a sweep that runs again changes nothing:
    against a live repository.
 2. **Otherwise the task's supervisor decides.** A task with a parent that has not ended gets a notice
    in its parent's session, sent with the parent's children's reports (batched with them, never
-   steered into a running turn, and not repeated): the child, the closed pull request, what it can do
+   joining a running turn, and not repeated): the child, the closed pull request, what it can do
    (`task_cancel` it, follow up for a new pull request, or report `blocked` with an `owner_action`),
    and that the owner is asked only if it escalates. The closure is recorded as `supervisor` and
    nothing reaches the owner. A supervisor that escalates does so as any supervisor does: a `blocked`

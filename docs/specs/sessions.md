@@ -36,8 +36,7 @@ History before `e776537` describes the retired Python backend. Where other text 
 - A task that finished while no process was watching is finalized from `GetTask` on restart. A task parked for input keeps the turn open.
 - Failure reasons are stored with best-effort redaction and a 300 character cut (see [chat](chat.md)).
 - Routes (G6b), all owner-only and all on the same ledger: `POST /sessions` (create), `GET /sessions` (the owner's sessions except the main thread, newest first), `GET /sessions/{id}`, `GET /sessions/{id}/conversation`, `GET /sessions/{id}/native`, `POST /sessions/{id}/message`, `POST /sessions/{id}/stop-turn`, `POST /sessions/{id}/restart`, `POST /sessions/{id}/cancel`, `POST /sessions/{id}/archive`. Another owner's session and an unknown id are both `404`. `needs_owner` is the attention visibility rule ([inbox](inbox.md)): true while the session has a visible attention item. The list reads it for every session in one query, the detail and conversation routes read it for the one session, and a session just created reads false; its status stays the session's own (only the inbox snapshot reports `waiting_on_user`).
-- `POST /sessions/{id}/message` records the message and its delivery exactly like `POST /chat`, with one open turn per session: while a delivery is `recorded`, `sending` or `delivered`, or an `uncertain` one is inside its hold, the new message is recorded as `queued` instead of refused, and the response is `202` with `status: "queued"` and the message id (`200` with `status: "ok"` when it is admitted at once). It is still `409` for a cancelled or failed session, an archived one, one without a native binding, a workspace whose Session does not exist yet, and a task-owned session whose attempt has requested a stop — none of these ever admit a message, so there is nothing to queue behind. The message id is the idempotency key: the caller may choose it (`message_id`, a UUID; the server picks one when it is absent), and repeating the same id returns the state it is actually in (`ok`, `queued` or `steered`) and writes nothing new.
-- Steering (`steer: true` on `POST /sessions/{id}/message`): a message sent while a turn runs joins that turn, as a message typed mid-turn does in Claude Code, instead of waiting for it to end. Mainloop steers only when the session's Agent is listed in `MAINLOOP_STEER_AGENTS`, a delivery is `delivered` with a known task, and the text is not a slash command; otherwise the message is an ordinary one (`ok` or `queued`). A steer is recorded first, under the send lock, as a `delivery_steers` row that names the running turn (the message and its id are recorded the same way as any other), and the response is `202` with `status: "steered"`. The steer loop then sends it to kagent as an A2A message on that turn's task with the same message id and the `kagent.steer` flag; kagent hands it to the running SDK turn, which folds it in at its next tool boundary, and the reply is that turn's. Steer states: `recorded`, `sending`, `uncertain` and `delivered` are open; `completed`, `failed`, `cancelled` and `converted` are final. A delivered steer ends with its turn, except one kagent lists as unconsumed (`kagent.steer.unconsumed` on the ended task). A steer that does not join converts once to an ordinary `queued` delivery under the same id, keeping the time it was recorded, so it runs as the next turn ahead of anything sent after it: when the turn ends before it was sent, when kagent refuses it with a steer reason (`metadata.steer` on `KAGENT_SEND_NOT_ACCEPTED`: the task is not running, the driver cannot steer, or the task waits for input), or when kagent lists it as unconsumed. A turn the owner stopped cancels its unsent and unconsumed steers instead. A steer whose send outcome is unknown is settled by reading the turn's task (its message id in the history means it was taken), never by sending it again. Tested against the fake kagent only. The kagent side is oldsj/kagent#101, which passed kagent's kind end-to-end test; Mainloop against it is not measured live.
+- `POST /sessions/{id}/message` records the message and its delivery exactly like `POST /chat`, with one open turn per session: while a delivery is `recorded`, `sending` or `delivered`, or an `uncertain` one is inside its hold, the new message is recorded as `queued` instead of refused, and the response is `202` with `status: "queued"` and the message id (`200` with `status: "ok"` when it is admitted at once). It is still `409` for a cancelled or failed session, an archived one, one without a native binding, a workspace whose Session does not exist yet, and a task-owned session whose attempt has requested a stop — none of these ever admit a message, so there is nothing to queue behind. The message id is the idempotency key: the caller may choose it (`message_id`, a UUID; the server picks one when it is absent), and repeating the same id returns the state it is actually in (`ok` or `queued`) and writes nothing new. A queued message runs as the session's next turn; there is no joining a running turn.
 - A task attempt's stop intent closes its session to new messages, regardless of activity status
   (including `completed`), until a task follow-up reopens the settled attempt (see
   [tasks](tasks.md#follow-up)). Message recording checks the retained attempt's
@@ -212,14 +211,12 @@ only; no screen shows the observation yet.
 ### The transcript
 
 Every session page has a **Transcript** button in its header (**Conversation** goes back). It shows
-the session's [transcript](transcripts.md) in place of the conversation or the live view, at
-`/sessions/{id}?transcript=1`; the live view detaches meanwhile, so reading the transcript never
-keeps the session awake. It opens at the end and shows earlier entries with **Show earlier**. A
+the session's [transcript](transcripts.md) in place of the conversation, at
+`/sessions/{id}?transcript=1`; reading the transcript never wakes the session. It opens at the end and shows earlier entries with **Show earlier**. A
 search hit opens it at that entry (`&entry=<id>`), marked, with **Show earlier** and **Show later**
 around it.
 
-- **Rows.** Prompts, replies (as Markdown), and each tool call on one line: its name, its argument as
-  the live view shows it, and the first line of its result after `⎿`. Tapping a call opens its full
+- **Rows.** Prompts, replies (as Markdown), and each tool call on one line: its name, its main argument, and the first line of its result after `⎿`. Tapping a call opens its full
   arguments and result. Thinking is collapsed under **✻ Thinking**; status lines are small and muted.
   An entry cut when stored says how much was kept. A prompt Mainloop delivered behind context of
   its own (the main session's standing context and guidance, a carried-over conversation, or a
@@ -241,180 +238,19 @@ with the matching words marked; the snippet is text, never markup. A hit opens i
 transcript at that entry. A search from a session's transcript is limited to that session
 (`session_id`), with **Search everything** to widen it.
 
-### Live sessions (SDK runner)
+### Live view (removed 2026-12-05)
 
-A cancelled session never shows the live view, whatever `NativeSessionInfo.live` says: it has no
-runner left to attach to, so its page is the regular one, with its record, the line that it takes no
-new messages, and **Clear**.
+The live view is removed: the WebSocket relay `GET /sessions/{id}/live` to the Agent SDK runner
+(subprotocol `kagent.sdk-runner.v1`), `NativeSessionInfo.live` and `always_warm`, `?live=1`, the
+web live view, the always-warm main thread (`MAINLOOP_MAIN_ALWAYS_WARM` and its keeper) and
+`MAINLOOP_LIVE_AGENTS`. Claude runs on upstream kagent's `claude -p` process driver. The chat view
+is the only view of the main thread and of a session's page, on web and on iOS (which embeds the
+web app). The main thread sleeps when idle like any session and wakes on the next message. A
+cancelled session's page shows its record, the line that it takes no new messages, and **Clear**.
 
-When `NativeSessionInfo.live` is true (the session's Agent runs the SDK runner driver), the session
-page replaces the identity strip, actions and chat with a live view attached to
-`GET /sessions/{id}/live` (WebSocket, subprotocol `kagent.sdk-runner.v1`, the runner's Client event
-protocol). It renders the way Claude Code does: assistant text after `●`, tool calls with their first
-output line after `⎿`, held to one line however long it is, with the count of further lines (tap
-to expand to the whole result), edits as diffs, permission prompts with numbered answers, and
-an interrupted turn as `⎿ Interrupted`; a finished turn prints nothing, and there are no status icons
-or cost lines. A turn's tool calls (and the edits they made) are not listed one by one: they fold into
-one quiet closed line, `▸ 6 tool calls`, with `· N failed` (in the error colour) when any failed and
-`· running` while one runs, placed where the turn's first tool call is, so the log reads the owner's
-message, that line, then the answer. A turn runs from one owner message or system line to the next.
-Tapping the line opens the calls, each as described above with its arguments and result, so no detail
-is dropped (the transcript view is unchanged). A permission prompt is never folded: it stays where
-the call asked. The log follows the newest line, not the end of the request cards after it: a tall
-card never pushes the newest reply out of view, and a reader who scrolled up is left where they are.
-Only requests still waiting on the owner are listed after the transcript; a request already decided
-shows as one closed line (see [chat](chat.md)), and the server no longer lists it for the session. A long message from the owner, or one Mainloop sent on their behalf such as a task
-report, shows its first ten lines with **Show all** (and **Show less** once open), measured by the
-lines actually drawn, so one message cannot fill the transcript. A message with an
-`Owner action needed:` line is never cut. A message Mainloop delivered behind context of its own
-shows what was written, with the context folded into one line above it, as in the transcript view;
-the composer's history recalls the message without it. In assistant text, bold and headings are the text colour
-and only links take the accent colour. Input goes through Mainloop's API, never the socket, so every message is in
-Mainloop's record before it reaches the runner. The composer sends each message with
-`POST /sessions/{id}/message`, with a message id chosen in the browser and `steer: true`; it shows at
-once and the runner's echo replaces it (matched by the message id the runner echoes as `mid`, or by
-text while it does not). A failed send is retried twice under the same id, then marked "Not sent". From a view that has detached (idle, see below) or lost its socket, the send first attaches the view, waiting at most three seconds for the runner's hello, and only then goes to Mainloop, so the reply streams from its first word rather than arriving whole in the attach's backlog; the message is shown at once and Mainloop records it however the wait ends. A
-message sent while a turn runs steers it (see Steering above) and shows as "queued · joins this turn"
-until the turn takes it; one Mainloop queues instead, such as a slash command, shows as "queued ·
-sends when this turn ends". Slash commands go as typed, except `/model` and `/effort`, which are
-Claude Code's own: without an argument they open the session controls picker (the chip below the composer, which
-shows the model and effort in use), and with one (or from the picker) they set the session's override (`POST /sessions/{id}/model` or `/effort`) for its next
-turns and print "Set model to …" (or "Set effort to default" when cleared) without reaching Claude.
-The runner acknowledges the model and effort at the start of every turn; the view prints an
-acknowledgement only when it differs from the last one it saw, so a change made elsewhere shows once
-and an unchanged turn prints nothing. Up on the composer's first line (or in an empty composer) recalls the previous sent message and
-Down on its last line steps forward, back to the unsent draft, which is kept; elsewhere the arrows
-move the caret, so multi-line editing works. History is this session's user messages (the attach
-backlog and those sent since), a repeat kept once. On a phone, a small `↑ history` button below the
-composer lists the last ten to tap into the composer. That row (session controls, permission mode,
-working directory, `↑ history`) keeps `↑ history` on screen: the directory truncates first, and
-where the row still does not fit, the directory and `↑ history` wrap to a second line. The send button becomes interrupt while a turn runs and the composer is empty; Esc interrupts
-too. Interrupt is Mainloop's stop turn (`POST /sessions/{id}/stop-turn`), which keeps the partial
-reply, as Esc does in Claude Code. Shift+Tab or the mode button below the composer cycles the permission mode. Every turn
-is an A2A turn, so a permission prompt the runner holds live (one outside the harness's approval
-boundary, under the profile's own permission mode) is also the A2A task's input-required request,
-which Mainloop raises as a session request. kagent gives that request's tool the runner's
-permission id as its id and the SDK's `tool_use_id` as its call id, and the view pairs the prompt with
-it by those: the prompt shows once, in place, with "1. Yes" and "2. No", and its card is not listed
-again below the transcript, before or after it is answered. The answer goes through Mainloop's request API
-(`POST /hitl/{request_id}/respond`), which records it and answers the A2A task; there is no "don't ask
-again" choice, since a request takes approve or reject. The prompt shows the answer at once and takes
-it back with a "Not answered" line if Mainloop does not record it. Until Mainloop has raised the
-request (its HITL scan), the prompt shows without choices and says it is waiting for Mainloop to
-record it, and the view re-reads the session's requests every second meanwhile. A prompt held live
-is lost if the session sleeps. A
-protected tool call or question in a turn Mainloop sends (an A2A turn) is deferred instead
-(kagent #90): the live turn ends with a `tool_deferred` result, the log says it is waiting for the
-answer, the status reads "needs you", and the request shows at the end of the transcript as the same
-card the chat view shows, answered through the A2A task. Until it is answered the composer says to
-answer the request first, and a message sent anyway is queued by Mainloop behind the waiting turn;
-the answer replays the call, the turn continues, and the queued message runs after it.
-
-The view has one row above the transcript, with one status word. A request waiting on the owner
-reads "needs you" whether or not the view is attached. Otherwise an attached view reads "starting",
-"working" or "ready", and a detached one reads what the channel is doing: "connecting…",
-"reconnecting…" or "unavailable". Sleep is not shown (James, 2026-11-30): a session whose actor is
-asleep, or that this view detached from while idle, reads "ready" like any idle session; one being
-woken for a message reads "working". There are no "Wake now" or "Resume" buttons and the composer's
-placeholder is always the normal "Message, or / for commands" ("Queue a message" while a turn runs).
-The real state stays in `data-conn` on the view (`asleep`, `paused`, `waking`, ...), in the API
-(`GET /sessions/{id}/native`: `preparation_observation.runtime_association`, `session_state`) and
-in the session details. Only a failure is shown: "unavailable" with a "Retry now" button, when the
-runner does not answer after several attaches. There is no banner under the row. The model and
-effort are not in the row: they are the session controls chip below the
-composer, beside the permission mode. On `/` the row is the
-main-thread header (see [the live main thread](chat.md)).
-
-The view never wakes a sleeping session on its own (#348): an attach goes through the Substrate
-router, which wakes the actor, so a view that reconnected whenever kagent suspended the actor would
-keep it awake for as long as the page is open. Before every attach the owner did not ask for, it
-reads `GET /sessions/{id}/native`; when the runtime association says the actor is not current, the
-view does not attach (an absent association is unknown and attaches as before). Opening the page of
-a sleeping session therefore does not wake it. A message sent from the composer while asleep, and
-Retry now, are owner actions: they attach with `wake=1` (the message is recorded and sent by
-Mainloop at once, which wakes the session as well), with no note and only the working status; if
-the wake fails the message shows "Not sent" with its Retry and the row shows the unavailable alert.
-Asleep, the view reads
-the native state every 10 s and attaches without waking once something else woke the session (a
-turn Mainloop sends, or an answered request that replays the call). An attached view also keeps the
-actor awake by itself: the runner counts every open client as busy (kagent's SDK runner), and kagent
-suspends the actor only once it has reported no activity for its idle period (5 minutes on prod:
-measured 2026-11-12, suspended 5 min 1 s after the view's idle detach). So the view detaches on purpose
-after 2 minutes with nothing happening (no turn running, no prompt unanswered, nothing received,
-sent or typed), or 15 s after the page is hidden. A detached view
-does not attach again while the actor is still awake: it waits until kagent reports it asleep
-and then behaves as asleep, so it attaches by itself only after something else woke the session.
-**Always warm (main thread).** With `MAINLOOP_MAIN_ALWAYS_WARM=true` (chart `config`, prod on) the
-main thread's runtime never sleeps and `GET /sessions/{id}/native` reports `always_warm: true` for
-it (false for every other session; supervisors, workers and standalone sessions keep the sleep
-behaviour above). The API process runs one keeper (`preview.Live.Keep`): it resolves the main
-session's actor (`sessions.WarmSession`, read-only) and holds one attached client on the SDK
-runner's client port, the same attach the live view makes, which the runner counts as activity, so
-kagent's quiescence never suspends the actor. The keeper only reads frames and sends a WebSocket
-ping every 25 s (it drops after 75 s without an answer); it sends no message, stop or answer, and
-Mainloop's delivery ledger stays the only writer, so there is no second session owner and nothing is
-replayed. When the actor is down (a worker restart, a crash, a replaced session) the keeper's
-attach wakes it through the router and holds again, retrying with backoff from 2 s to 1 min; it
-restarts nothing. Because the keeper wakes it, a restart of the API pod shows only as a short
-reattach (the actor's own 5-minute quiescence delay outlasts it). A main on a Harness that is not
-live (Codex, not in `MAINLOOP_LIVE_AGENTS`) has no runner to hold, so the keeper idles. The web view
-of an `always_warm` session never detaches (neither idle nor hidden), and an actor found down is
-attached with wake at once instead of waiting for the owner. Measured cost: see the pull request.
-
-A permission prompt the runner holds live is lost if the session sleeps, so the view does not
-detach while one is unanswered, hidden or not (the phone dropping the socket still can). A drop while the session is awake
-re-attaches with backoff (at least 1.5 s after an attached socket drops, so a suspend can show first)
-and immediately when the page becomes visible again. The view is seeded from the session's
-[transcript](transcripts.md): the last 300 stored entries (`GET /sessions/{id}/transcript?latest=true`)
-and its live tail, which survive sleep. They are shown above the live entries under "Earlier in this
-session, from Mainloop's record": the messages, the replies, and each tool call with its result, as
-the live view draws them (edits as diffs); thinking and status lines are left out, as the live view
-leaves them out. The record stops before the last copy of the user message the runner's `hello`
-backlog starts with, so a turn is not shown twice. Every attach rebuilds the live part from the
-backlog, which is in the runner's memory and starts empty after a sleep or a replayed answer; the
-record is read again on each `hello` and each sleep. The transcript holds every turn kagent ran as an
-A2A turn, which since the composer sends through Mainloop includes every message sent from the live
-view, so tool calls from earlier runner processes now show after a sleep. A tool call whose result
-was not stored shows with no output. After five
-failed attaches in a row with no `hello` (about 15 s, longer than a wake's 503s normally last) the
-view says the live channel is unavailable, keeps retrying every 8 s, and offers Retry now and Use the
-chat view (the regular session view, until the page is reopened).
-`?live=1` on a session URL forces the live view for local work; with
-`VITE_MSW=1 pnpm dev` a scripted fake runner answers (`web/src/features/live/fakeRunner.ts`, also
-used by the tests).
-
-The server relays the WebSocket frame by frame to the runner's client port (`:7682/ws`) on the
-session's actor: it ends the browser's WebSocket and dials the runner as a client (before upgrading
-the browser, so a refusal is still an HTTP answer). Runner frames pass unchanged, and so do close
-codes in both directions. From the browser only the permission mode (`{k:"mode"}`) passes; a
-message, interrupt, model, effort or permission answer sent on the socket is answered with an `err`
-frame naming the API call to use, and anything else with an `err` frame too, so input reaches the
-runner only through Mainloop's record. It reaches the runner through the Substrate router, like the workspace preview proxy and over the same mutual-TLS
-connection (see "Router TLS" in [workspaces.md](workspaces.md)). `live` is true when the
-session has a kagent Session and its Agent is listed in `MAINLOOP_LIVE_AGENTS`. An attach is the
-owner's only (another owner's session, or one that is not live, is `404`); a cross-origin `Origin` is
-`403` and a request that is not a WebSocket upgrade is `400`. The relay names the actor the way the preview
-proxy does: from the kagent Session's runtime association when kagent reports one, current or not,
-then from the Session's A2A authority, and otherwise by kagent's stable Actor name (`session-<kagent session id, lower case>` in
-`KAGENT_ACTOR_ATESPACE`). It does not wake anything itself: its connection through the router wakes
-a sleeping Session, so it connects to one only with `wake=1`; without it, a Session whose runtime
-association kagent reports as not current is `409` and nothing is dialled. It answers `503` with
-`Retry-After: 2` while the tunnel is not up yet or the Session is not `READY`. A session started from
-`/agents` (Start session) is a standalone native session. The server bootstraps the
-runner on first attach to each actor (`PUT /bootstrap`, trust on first use; `409` means already set)
-with a token derived from `AGENT_TOKEN_KEY` and the kagent Session id, adds it to the upstream
-request, and strips cookies, credentials and `Origin`; the token never reaches the browser.
-`?since=<seq>` is passed through. A session created before its Agent ran the SDK runner has nothing
-listening on `:7682`: it still reports `live: true`, and the attach is `502` (the view then shows the
-unavailable state above).
-
-Proven live on mainloop-dev (2026-11-10) on a new `claude-workspace-dev` session: the upgrade, the
-runner's `hello` backlog, and use from a phone, through the gateway, the dev frontend's proxy and the
-relay. That proof was on the previous kagent API (Substrate 0.4), where the relay woke a sleeping
-session with a resume call. On the current API (`kagent.api.v1`, Substrate 1.0) the relay is tested
-with fakes only: its bootstrap, refusals and not-ready answers (a fake runner and targets), and the
-actor naming for a sleeping Session (the fake kagent). A workspace
-session's live view has not been run on mainloop-dev.
+Steering is removed with it: `steer: true` on `POST /sessions/{id}/message`, the `steered` status,
+the `delivery_steers` ledger and its loop, the `steer` MCP tool and `MAINLOOP_STEER_AGENTS`. A
+message to a busy session queues (`202`, `queued`) and runs as the next turn.
 
 Opening a session follows its URL. Missing sessions show a not-found state. If the backend is unavailable, the page retries instead of treating the session as missing.
 An HTTP 5xx on session or workspace detail shows a server error with an instruction to reload,

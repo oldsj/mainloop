@@ -340,7 +340,7 @@ Implemented in the Go server with scratch PostgreSQL and fake-runtime tests; no 
 - A [loop](loops.md) armed with `expect_change` that stopped for no progress opens one
   `owner_decision` item (`source_kind = loop_no_progress`, `attn_loop_<loop id>`, listed as `loop:<loop id>`, no `reason_code`)
   on the task it watched, linking to `/tasks/<id>`: three checks in a row found the task unchanged,
-  so the owner decides whether to steer, retry or cancel it. The item resolves once the task
+  so the owner decides whether to follow up, retry or cancel it. The item resolves once the task
   changes (a new version) or finishes, and is never reopened for the same loop.
 - A task `waiting` for `publication` whose pull request reads `closed` (closed without merging, so
   nothing can merge it) is decided before it is raised, once per task and pull request number

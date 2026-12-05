@@ -27,15 +27,14 @@ The owner's per-project **instructions** for agents are edited in the Instructio
 under Settings, and carried in every task brief of the project. See
 [project context](project-context.md#on-the-project-page).
 
-A project can declare a **workspace service**, a development server kagent keeps running in each
-of its workspaces across sleep, and the preview ports of those workspaces, with
-`GET`/`PUT /projects/{id}/workspace-service`. The Workspace service section, last under Settings,
-shows the saved command and ports. It edits the command one argument per line and the ports one
-`name=number` per line (spaces at each line's ends dropped, blank lines skipped), and refuses a
-draft over the contract's bounds (61 arguments of 4096 bytes; 16 ports, named and numbered as
-`dev.ports` are, unique) before sending. An empty command removes the service; the ports stay
-unless they are cleared too. A save applies to workspaces created afterwards, task workspaces
-included. See [workspaces](workspaces.md#workspace-service).
+A project can declare the **preview ports** of its workspaces with
+`GET`/`PUT /projects/{project_id}/preview-ports` (`{"ports": [{"name", "number"}]}`). The Preview
+ports section, last under Settings, shows the saved ports and edits them one `name=number` per line
+(spaces at each line's ends dropped, blank lines skipped). It refuses a draft over the contract's
+bounds (16 ports, names `[a-z][a-z0-9-]{0,31}`, numbers 1 to 65535, unique by name and number)
+before sending; the server answers `422` for the same, and `404` for an unknown project. An empty
+draft removes every port. A save applies to workspaces created afterwards, task workspaces
+included. See [workspaces](workspaces.md#project-preview-ports).
 
 The owner imports a repository as a project from **Import a project** on the Settings page
 (`/settings#import-project`), with `owner/name` or a GitHub URL (`POST /projects`). Importing a
@@ -55,7 +54,6 @@ workspace agents) call the MCP tool `project_propose` with a `request_id`, the `
 - `environment_image`: digest-pinned, with an optional `environment_architecture`, which defaults to
   `amd64`.
 - `verification_mode`: `auto`, `ci`, `hybrid` or `local`.
-- `workspace_service`: the same shape and bounds as `PUT /projects/{id}/workspace-service`.
 - `services` (at most 8) and `workspace_size`: recorded, not applied. Mainloop has no declared
   services or workspace sizes yet, so the card says so. Applying `workspace_size` is proposed in
   [workspace sizes](workspace-sizes.md). A service such as Postgres can run inside the
@@ -85,7 +83,7 @@ reads "Approve onboarding owner/name as a Mainloop project?" and its text lists:
   the operator's default, with the image and its manifest digest) or `NONE found`, which also says
   so in the card's one-line summary. The same static check runs on a declared image; one that fails
   it is shown as none, with the reason
-- the checks mode and workspace service
+- the checks mode
 - what is recorded but not applied
 
 The owner answers with `POST /queue/{id}/respond`, which records the answer on the card and closes
@@ -124,7 +122,6 @@ step reads the current state first:
    Needs-you item "Pick an environment for owner/repo" instead of leaving the project to fail its
    first code task. A declaration's `verification_mode` applies when the proposal names none.
 4. **Checks mode** (`verification_mode`), when one was proposed.
-5. **Workspace service**, when one was proposed. It replaces the project's service and ports.
 
 **Ending.** A proposal that applies is `applied` with its `project_id`.
 
@@ -136,7 +133,7 @@ step reads the current state first:
   owner/name failed") with the reason.
 
 **Audit.** Every step appends a line to `project_proposal_events`: the decision, import, GitHub App,
-environment, checks, workspace service, each retry, and the end.
+environment, checks, each retry, and the end.
 
 **Reading the outcome.** The proposer reads it back by calling `project_propose` again with the same
 `request_id`: the state, the project id, attempts and the last error.

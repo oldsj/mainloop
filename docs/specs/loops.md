@@ -79,7 +79,7 @@ report delivery loop exactly as a child's report is (see [delegation](delegation
 
 - It waits while the recipient has an open turn and for the report batch window, then every report
   and firing pending for that recipient goes out as **one** message, in one turn. A message that
-  carries both starts `[N updates]`. A firing is never steered into a running turn. A suspended
+  carries both starts `[N updates]`. A firing never joins a running turn. A suspended
   session is reached through the sessions ledger like any report.
 - It also waits for the loop's minimum interval after the firing before it.
 - **Coalescing.** A loop has at most one firing waiting to be sent. Further occurrences fold into
@@ -150,8 +150,7 @@ its `request_id` until Mainloop answers, so firing again after a lost reply does
 refusal says why in words, and the list is read again after every control and every 15 seconds
 while the page is open; no event frame carries loop changes.
 
-The main thread's row shows how many of main's loops are live (**2 loops**), in the chat view and
-the live view alike; it opens **Session info**, which lists main's loops under **Main's loops** with
+The main thread's row shows how many of main's loops are live (**2 loops**); it opens **Session info**, which lists main's loops under **Main's loops** with
 the same controls and refresh. A loop on a task links to it (**open its task**); every loop there
 wakes main, so whom it wakes is not repeated.
 
