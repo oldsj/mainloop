@@ -150,18 +150,11 @@ type Server struct {
 	// The Tamper hooks edit a reply, to test the client's checks that a reply belongs to its request.
 	// Set them before the first request.
 	TamperSession func(proc string, s *api.Session)
-	TamperReceipt func(*api.WorkspacePreparationReceipt)
-	// PrepareClassification is the classification the fake gives a prepared workspace's receipt;
-	// empty means "confirmed". Use "pending" to keep a preparation open.
-	PrepareClassification string
-	// RequirePreparation makes a send to a Session with a workspace and a development environment
-	// fail, as kagent does, until its workspace preparation is confirmed.
-	RequirePreparation bool
 	// Actors gives every READY Session a running Actor, and so a runtime association. Without it no
 	// Session carries one.
 	Actors bool
-	// IdleActors, with Actors, starts every Session asleep: its Actor is parked until a send, a
-	// workspace preparation or Wake starts it. A sleeping Session stays READY and its runtime
+	// IdleActors, with Actors, starts every Session asleep: its Actor is parked until a send or Wake
+	// starts it. A sleeping Session stays READY and its runtime
 	// association is not current.
 	IdleActors bool
 	// NoAssociation withholds the runtime association, as kagent does on a read that verified no
@@ -171,7 +164,6 @@ type Server struct {
 	woken         map[string]bool
 	wakes         map[string]int
 	forced        []string
-	prepares      []*api.PrepareSessionWorkspaceRequest
 	TamperAgent   func(*api.Agent)
 	// TamperSchedule edits a schedule in a ScheduledRunService reply, without changing the stored one.
 	TamperSchedule func(proc string, sc *api.ScheduledRun)
@@ -226,8 +218,6 @@ func New() *Server {
 	mux := http.NewServeMux()
 	handle := func(proc string, h http.Handler) { mux.Handle(proc, s.guard(proc, h)) }
 	handle(kagent.ProcCreateSession, connect.NewUnaryHandler(kagent.ProcCreateSession, s.createSession))
-	handle(kagent.ProcPrepareSessionWorkspace,
-		connect.NewUnaryHandler(kagent.ProcPrepareSessionWorkspace, s.prepare))
 	handle(kagent.ProcGetSession, connect.NewUnaryHandler(kagent.ProcGetSession, s.getSession))
 	handle(kagent.ProcListSessions, connect.NewUnaryHandler(kagent.ProcListSessions, s.listSessions))
 	handle(kagent.ProcDeleteSession, connect.NewUnaryHandler(kagent.ProcDeleteSession, s.deleteSession))
@@ -311,13 +301,6 @@ func (s *Server) Requests() []Request {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return append([]Request(nil), s.requests...)
-}
-
-// PrepareRequests returns the workspace preparations kagent accepted, in order.
-func (s *Server) PrepareRequests() []*api.PrepareSessionWorkspaceRequest {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return append([]*api.PrepareSessionWorkspaceRequest(nil), s.prepares...)
 }
 
 // Count returns how many requests had this key.
@@ -469,11 +452,10 @@ func (s *Server) createSession(
 	id := fmt.Sprintf("session-%d", s.sessSeq)
 	sess := &api.Session{
 		Id: id, ContextId: id, Creator: "mainloop", Name: m.GetName(),
-		Agent: provenance(m.GetAgent()), Workspace: proto.CloneOf(m.GetWorkspace()),
-		DevelopmentEnvironment: proto.CloneOf(m.GetDevelopmentEnvironment()),
-		Dotfiles:               proto.CloneOf(m.GetDotfiles()),
-		State:                  api.RuntimeState_RUNTIME_STATE_READY,
-		CreatedAt:              timestamppb.Now(), UpdatedAt: timestamppb.Now(),
+		Agent:     provenance(m.GetAgent()),
+		Dotfiles:  proto.CloneOf(m.GetDotfiles()),
+		State:     api.RuntimeState_RUNTIME_STATE_READY,
+		CreatedAt: timestamppb.Now(), UpdatedAt: timestamppb.Now(),
 	}
 	s.sessions[id] = sess
 	for _, c := range m.GetCredentials() {
@@ -682,68 +664,6 @@ func removeString(list []string, v string) []string {
 	return out
 }
 
-func (s *Server) prepare(
-	_ context.Context, req *connect.Request[api.PrepareSessionWorkspaceRequest],
-) (*connect.Response[api.PrepareSessionWorkspaceResponse], error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	sess, err := s.lookup(req.Msg.GetSessionId())
-	if err != nil {
-		return nil, err
-	}
-	if s.wake(sess.GetId()) || (s.Actors && (req.Msg.GetGenerationId() != s.generationID(sess.GetId()) || req.Msg.GetActorUid() != "uid-"+sess.GetId())) {
-		// A preparation wakes a sleeping runtime itself and is refused, as is a stale generation or
-		// Actor; the caller reads the Session again and retries (kagent #87).
-		return nil, connect.NewError(connect.CodeFailedPrecondition,
-			errors.New("Current prepared runtime identity is unavailable")) //nolint:staticcheck // kagent's own wording
-	}
-	if !s.gitCredentialsCountable(sess.GetId()) {
-		// kagent's preparation check needs exactly one read and one push Git proxy credential, each
-		// with header and secret key exactly "authorization"; any other count or spelling fails it, and
-		// kagent answers with this generic refusal, whatever the Actor's state.
-		return nil, connect.NewError(connect.CodeFailedPrecondition,
-			errors.New("Current prepared runtime identity is unavailable")) //nolint:staticcheck // kagent's own wording
-	}
-	receipt := &api.WorkspacePreparationReceipt{
-		Original: proto.CloneOf(req.Msg), ContextId: req.Msg.GetSessionId(), Classification: "confirmed",
-	}
-	if s.PrepareClassification != "" {
-		receipt.Classification = s.PrepareClassification
-	}
-	sess.WorkspacePreparation = proto.CloneOf(receipt)
-	s.prepares = append(s.prepares, proto.CloneOf(req.Msg))
-	if s.TamperReceipt != nil {
-		s.TamperReceipt(receipt)
-	}
-	return connect.NewResponse(&api.PrepareSessionWorkspaceResponse{Receipt: receipt}), nil
-}
-
-// gitCredentialsCountable reports whether the Session was created with exactly one read and one
-// push Git proxy credential, spelled the way kagent's preparation check counts them (header and
-// secret key exactly "authorization"); s.mu is held. kagent hard-codes the proxy origins with
-// the `mainloop` namespace; the fake takes any namespace so a test namespace works, but nothing else
-// (no port, path or trailing slash).
-func (s *Server) gitCredentialsCountable(sessionID string) bool {
-	read, push := 0, 0
-	for requestID, id := range s.byReq {
-		if id != sessionID {
-			continue
-		}
-		for _, c := range s.first[requestID].GetCredentials() {
-			if c.GetHeader() != "authorization" || c.GetSecretRef().GetKey() != "authorization" {
-				continue
-			}
-			switch {
-			case proxyOrigin(c.GetOrigin(), "read"):
-				read++
-			case proxyOrigin(c.GetOrigin(), "push"):
-				push++
-			}
-		}
-	}
-	return read == 1 && push == 1
-}
-
 func (s *Server) getAgent(
 	_ context.Context, req *connect.Request[api.GetAgentRequest],
 ) (*connect.Response[api.GetAgentResponse], error) {
@@ -916,12 +836,6 @@ func (s *Server) listTasks(p a2a.ListTasksRequest) *a2a.ListTasksResponse {
 // send streams the next script, or the default turn.
 func (s *Server) send(w http.ResponseWriter, r *http.Request, call rpcCall, msg *a2a.Message) {
 	s.mu.Lock()
-	if sess := s.sessions[msg.ContextID]; s.RequirePreparation && sess.GetWorkspace() != nil &&
-		sess.GetDevelopmentEnvironment() != nil && sess.GetWorkspacePreparation().GetClassification() != "confirmed" {
-		s.mu.Unlock()
-		writeEnvelope(w, call.ID, nil, &RPCError{Code: -32600, Message: "reply does not match the pending input request"})
-		return
-	}
 	s.wake(msg.ContextID) // any A2A message wakes a sleeping Actor
 	if steer, _ := msg.Metadata["kagent.steer"].(bool); steer && msg.TaskID != "" {
 		task, refusal := s.steerLocked(msg)
@@ -1135,12 +1049,10 @@ func (s *Server) ForcedDeletes() []string {
 }
 
 // sameContract reports whether a replayed create matches the request that made the Session for the
-// same request id: the Agent, the workspace, the environment and the credentials all have to match,
+// same request id: the Agent and the credentials have to match,
 // as in kagent. Dotfiles can be updated, so they are not compared (oldsj/kagent#112).
 func sameContract(prev, m *api.CreateSessionRequest) bool {
 	return proto.Equal(prev.GetAgent(), m.GetAgent()) &&
-		proto.Equal(prev.GetWorkspace(), m.GetWorkspace()) &&
-		proto.Equal(prev.GetDevelopmentEnvironment(), m.GetDevelopmentEnvironment()) &&
 		slices.EqualFunc(prev.GetCredentials(), m.GetCredentials(), func(a, b *api.SessionCredential) bool { return proto.Equal(a, b) })
 }
 
@@ -1162,16 +1074,6 @@ func (s *Server) CreateRequests() []*api.CreateSessionRequest {
 		out[i] = proto.CloneOf(m)
 	}
 	return out
-}
-
-// proxyOrigin reports whether origin is exactly http://mainloop-git-<service>.<namespace>.svc.cluster.local.
-func proxyOrigin(origin, service string) bool {
-	ns, ok := strings.CutPrefix(origin, "http://mainloop-git-"+service+".")
-	if !ok {
-		return false
-	}
-	ns, ok = strings.CutSuffix(ns, ".svc.cluster.local")
-	return ok && ns != "" && !strings.ContainsAny(ns, "./:")
 }
 
 // provenance is how kagent reports a Session's Agent: the reference and the Agent's uid.
