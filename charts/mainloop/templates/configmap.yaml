@@ -19,9 +19,6 @@ data:
   {{- $_ := set $data $k $v }}
   {{- end }}
   {{- end }}
-  {{- if and .Values.gitToken.rulesetExempt (not (hasKey $data "GIT_RULESET_EXEMPT_REPOS")) }}
-  {{- $_ := set $data "GIT_RULESET_EXEMPT_REPOS" (join "," .Values.gitToken.rulesetExempt) }}
-  {{- end }}
   {{- if not (hasKey $data "DB_HOST") }}
   {{- $_ := set $data "DB_HOST" (include "mainloop.dbHost" .) }}
   {{- end }}

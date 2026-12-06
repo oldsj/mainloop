@@ -610,31 +610,30 @@ type PreviewScreenshotAttempt struct {
 }
 
 type Project struct {
-	ID                   string
-	UserID               string
-	Owner                string
-	Name                 string
-	FullName             string
-	Description          *string
-	DefaultBranch        string
-	AvatarURL            *string
-	HTMLURL              string
-	MergePolicy          dbstate.MergePolicy
-	MergePolicyVersion   int64
-	OpenPRCount          int32
-	OpenIssueCount       int32
-	MetadataUpdatedAt    *time.Time
-	CreatedAt            time.Time
-	LastUsedAt           time.Time
-	VerificationMode     string
-	CiDetection          json.RawMessage
-	CiDetectedAt         *time.Time
-	PreviewPorts         json.RawMessage
-	MaxWorkers           *int32
-	SupervisorProfileID  *string
-	SupervisorModel      *string
-	SupervisorEffort     *string
-	DefaultBranchGuarded *bool
+	ID                  string
+	UserID              string
+	Owner               string
+	Name                string
+	FullName            string
+	Description         *string
+	DefaultBranch       string
+	AvatarURL           *string
+	HTMLURL             string
+	MergePolicy         dbstate.MergePolicy
+	MergePolicyVersion  int64
+	OpenPRCount         int32
+	OpenIssueCount      int32
+	MetadataUpdatedAt   *time.Time
+	CreatedAt           time.Time
+	LastUsedAt          time.Time
+	VerificationMode    string
+	CiDetection         json.RawMessage
+	CiDetectedAt        *time.Time
+	PreviewPorts        json.RawMessage
+	MaxWorkers          *int32
+	SupervisorProfileID *string
+	SupervisorModel     *string
+	SupervisorEffort    *string
 }
 
 type ProjectHarness struct {

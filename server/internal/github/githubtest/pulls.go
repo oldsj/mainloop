@@ -90,16 +90,6 @@ type Protection struct {
 	Strict         bool
 }
 
-// Rule is an active ruleset rule on the default branch. RequiredChecks and Checks make a
-// required_status_checks rule; Parameters, when set, is the JSON parameters object instead.
-type Rule struct {
-	Type           string
-	RequiredChecks []string
-	Checks         []AppCheck
-	Strict         bool
-	Parameters     string
-}
-
 // CompareCommit is a commit of a comparison with its parents.
 type CompareCommit struct {
 	SHA     string
@@ -540,44 +530,6 @@ func messageOr(m string) string {
 		return SecretMarker
 	}
 	return m
-}
-
-func (s *Server) ruleCall(w http.ResponseWriter, r *http.Request, repo *Repository) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if repo.RulesStatus != 0 {
-		writeJSON(w, repo.RulesStatus, map[string]string{"message": messageOr(repo.RulesMessage)})
-		return
-	}
-	if p, _ := strconv.Atoi(r.URL.Query().Get("page")); p > 1 && repo.RulesLaterStatus != 0 {
-		writeJSON(w, repo.RulesLaterStatus, map[string]string{"message": messageOr(repo.RulesMessage)})
-		return
-	}
-	if repo.RulesRaw != "" {
-		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(repo.RulesRaw))
-		return
-	}
-	out := []json.RawMessage{}
-	for _, rule := range repo.Rules {
-		item := map[string]any{"type": rule.Type, "ruleset_id": 1}
-		switch {
-		case rule.Parameters != "":
-			item["parameters"] = json.RawMessage(rule.Parameters)
-		case len(rule.RequiredChecks) > 0 || len(rule.Checks) > 0 || rule.Strict:
-			checks := []map[string]any{}
-			for _, c := range rule.RequiredChecks {
-				checks = append(checks, map[string]any{"context": c})
-			}
-			for _, c := range rule.Checks {
-				checks = append(checks, map[string]any{"context": c.Context, "integration_id": c.AppID})
-			}
-			item["parameters"] = map[string]any{"required_status_checks": checks, "strict_required_status_checks_policy": rule.Strict}
-		}
-		raw, _ := json.Marshal(item)
-		out = append(out, raw)
-	}
-	writeJSON(w, http.StatusOK, out)
 }
 
 func (s *Server) compareCall(w http.ResponseWriter, r *http.Request, repo *Repository, spec string) {

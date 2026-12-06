@@ -84,15 +84,8 @@ INSERT INTO project_instruction_versions (project_id, version, text)
 VALUES ($1, $2, $3)
 RETURNING *;
 
--- name: SetProjectDefaultBranchGuarded :one
--- Records what the default branch's ruleset was read as; the attention sweep and the agent Git
--- token follow it.
-UPDATE projects SET default_branch_guarded = $3
-WHERE id = $1 AND user_id = $2
-RETURNING *;
-
 -- name: ListAgentGitProjects :many
--- The owner's projects the agent Git token covers, and whether each default branch is guarded.
-SELECT id, owner, name, default_branch_guarded FROM projects
+-- The owner's projects the agent Git token covers.
+SELECT id, owner, name FROM projects
 WHERE user_id = $1
 ORDER BY lower(owner), lower(name);

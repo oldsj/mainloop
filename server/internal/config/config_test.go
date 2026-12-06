@@ -77,7 +77,7 @@ func TestProdShapedEnvironment(t *testing.T) {
 		t.Error("enabled:false must be kept")
 	}
 	if cfg.GitToken.SecretName != "mainloop-github-app-token" || cfg.GitToken.Namespace != "kagent" || cfg.GitToken.Key != "token" ||
-		cfg.GitToken.BasicKey != "git-basic" || len(cfg.GitToken.RulesetExempt) != 0 {
+		cfg.GitToken.BasicKey != "git-basic" {
 		t.Errorf("git token = %+v, want the defaults", cfg.GitToken)
 	}
 	if cfg.FrontendOrigin() != "https://mainloop.example.ts.net" {
@@ -592,36 +592,5 @@ func TestMainProviderAndItsCodexAgentHaveDefaults(t *testing.T) {
 	}
 	if _, err := Parse(map[string]string{"AGENT_TOKEN_KEY": "k", "MAIN_PROVIDER": "gemini"}); err == nil || !strings.Contains(err.Error(), "MAIN_PROVIDER") {
 		t.Fatalf("an unknown provider was accepted: %v", err)
-	}
-}
-
-// GIT_RULESET_EXEMPT_REPOS names whole repositories, matched without case; anything else is refused.
-func TestRulesetExemptRepositories(t *testing.T) {
-	env := fixtureEnv(t, "prod.env")
-	env["GIT_RULESET_EXEMPT_REPOS"] = "oldsj/infrastructure, Other/Repo"
-	cfg, err := Parse(env)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !cfg.GitToken.Exempt("oldsj", "infrastructure") || !cfg.GitToken.Exempt("other", "repo") || cfg.GitToken.Exempt("oldsj", "mainloop") {
-		t.Errorf("exempt = %v", cfg.GitToken.RulesetExempt)
-	}
-	for _, bad := range []string{"oldsj", "oldsj/", "a/b/c"} {
-		env["GIT_RULESET_EXEMPT_REPOS"] = bad
-		if _, err := Parse(env); err == nil {
-			t.Errorf("%q accepted", bad)
-		}
-	}
-}
-
-func TestRulesetExemptEmptyIsNone(t *testing.T) {
-	env := fixtureEnv(t, "prod.env")
-	env["GIT_RULESET_EXEMPT_REPOS"] = ""
-	cfg, err := Parse(env)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if cfg.GitToken.Exempt("", "") || cfg.GitToken.Exempt("oldsj", "infrastructure") {
-		t.Errorf("exempt = %q", cfg.GitToken.RulesetExempt)
 	}
 }

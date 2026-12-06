@@ -214,9 +214,9 @@ measured against a live kagent.
 **Git.** Agents clone, branch and push straight to GitHub; Mainloop serves and proxies no Git.
 `serve-api` refreshes one GitHub App installation token into one Secret (by default
 `kagent/mainloop-github-app-token`), and the infrastructure repository's upstream EgressPolicy injects
-it for `https://github.com` and `api.github.com`. The token has `contents: write` only while every
-covered project's default branch has a ruleset requiring a pull request and status checks;
-otherwise it is read-only and each unguarded project gets one attention item. The chart's Role
+it for `https://github.com` and `api.github.com`. The token has `contents: write` and
+`workflows: write` on every covered project; a default-branch ruleset, where a repository has one,
+is GitHub's guard, and the brief keeps agents on their branch. The chart's Role
 `mainloop-git-token-<namespace>` lets the backend update only that Secret. Implemented, not yet
 proven live; see [Agent Git](specs/agent-git.md).
 

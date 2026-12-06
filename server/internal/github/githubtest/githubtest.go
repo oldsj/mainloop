@@ -159,14 +159,6 @@ type Repository struct {
 	ProtectionStatus  int
 	ProtectionMessage string
 	ProtectionRaw     string
-	// Rules are the active ruleset rules; RulesStatus, when set, is the status that read answers
-	// (RulesMessage its message; RulesLaterStatus the status for pages after the first only).
-	// RulesRaw, when set, is the JSON array the read answers instead of Rules.
-	Rules            []Rule
-	RulesStatus      int
-	RulesMessage     string
-	RulesLaterStatus int
-	RulesRaw         string
 	// OmitSquash leaves allow_squash_merge out of the repository answer, as GitHub does for a
 	// token that has no Contents access (the fake also leaves it out for such a token).
 	OmitSquash bool
@@ -513,8 +505,6 @@ func need(method string, segs []string) map[string]string {
 		return read("contents")
 	case method == http.MethodGet && len(rest) >= 2 && rest[0] == "contents":
 		return read("contents")
-	case method == http.MethodGet && len(rest) == 3 && rest[0] == "rules" && rest[1] == "branches":
-		return read("metadata")
 	case method == http.MethodGet && len(rest) == 2 && rest[0] == "issues",
 		method == http.MethodGet && len(rest) == 1 && (rest[0] == "issues" || rest[0] == "labels"):
 		return read("issues")
@@ -624,8 +614,6 @@ func (s *Server) repoCall(w http.ResponseWriter, r *http.Request, segs []string)
 		s.branchCall(w, r, repo, rest[1:])
 	case rest[0] == "contents" && len(rest) >= 2:
 		s.contentsCall(w, repo, strings.Join(rest[1:], "/"))
-	case rest[0] == "rules":
-		s.ruleCall(w, r, repo)
 	case rest[0] == "compare" && len(rest) == 2:
 		s.compareCall(w, r, repo, rest[1])
 	case rest[0] == "issues" && len(rest) == 3 && rest[2] == "comments" && r.Method == http.MethodPost:

@@ -41,8 +41,6 @@ type Remote interface {
 	Metadata(ctx context.Context, repo github.Repo) (*github.Metadata, error)
 	OpenPullRequests(ctx context.Context, repo github.Repo, limit int) ([]github.PullRequest, error)
 	RecentCommits(ctx context.Context, repo github.Repo, branch string, limit int) ([]github.Commit, error)
-	// BranchRules reads the active ruleset rules on a branch, for the default-branch guard.
-	BranchRules(ctx context.Context, repo github.Repo, branch string) ([]github.BranchRule, error)
 }
 
 // Sweep tuning: how often the sweep looks, how old metadata may get before it is read again, how
@@ -77,9 +75,6 @@ type Service struct {
 	OwnerID string
 	// PolicyWrites is MAINLOOP_OWNER_POLICY_WRITES_ENABLED.
 	PolicyWrites bool
-	// RulesetExempt reports whether a repository's default branch needs no ruleset
-	// (GIT_RULESET_EXEMPT_REPOS); nil exempts none.
-	RulesetExempt func(owner, name string) bool
 	// MetadataTimeout bounds the best-effort GitHub fetch during import; zero means
 	// [defaultMetadataTimeout].
 	MetadataTimeout time.Duration
@@ -138,8 +133,6 @@ var errMetadataMoved = errors.New("projects: metadata refreshed by another calle
 // happens first and alone; nothing is written when GitHub cannot be read, answers for another
 // repository or omits the default branch or URL, so a failure leaves the row as it was.
 //
-// After the row, the default branch.s rules are read: see [Service.guard].
-//
 // A refresh whose project row was refreshed by someone else during the GitHub read stops with
 // errMetadataMoved, and the row write is conditional on the same
 // check, so an older answer never overwrites a newer one.
@@ -182,7 +175,7 @@ func (s *Service) refresh(ctx context.Context, p dbq.Project) (dbq.Project, erro
 	if err != nil {
 		return p, &writeError{fmt.Errorf("refresh project metadata: %w", err)}
 	}
-	return s.guard(ctx, refreshed)
+	return refreshed, nil
 }
 
 // sameInstant reports whether two optional timestamps are the same moment.
@@ -201,7 +194,7 @@ func (s *Service) now() time.Time {
 }
 
 // MetadataSweep keeps project metadata current. It reads projects whose default branch or URL is
-// empty, or whose metadata is older than a quarter hour, from GitHub, along with the default branch.s ruleset guard. It replaces an owner-triggered refresh route. Each sweep value keeps
+// empty, or whose metadata is older than a quarter hour, from GitHub. It replaces an owner-triggered refresh route. Each sweep value keeps
 // its own memory of recent failures.
 func (s *Service) MetadataSweep() reconcile.Sweep {
 	failures := &failures{at: map[string]time.Time{}}
@@ -439,7 +432,6 @@ func NewService(cfg *config.Config, pool *pgxpool.Pool, remote Remote,
 	return &Service{
 		Pool: pool, Remote: remote, OwnerID: cfg.Identity.OwnerID,
 		PolicyWrites: bool(cfg.OwnerPolicyWritesEnabled), NeedsOwner: needsOwner, Log: log,
-		RulesetExempt: cfg.GitToken.Exempt,
 	}
 }
 

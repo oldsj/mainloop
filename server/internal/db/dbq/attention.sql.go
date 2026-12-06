@@ -355,42 +355,6 @@ func (q *Queries) ListSessionsNeedingOwner(ctx context.Context, ownerID string) 
 	return items, nil
 }
 
-const openGitRulesetAttention = `-- name: OpenGitRulesetAttention :many
-INSERT INTO attention_items AS a (id, owner_id, kind, source_kind, source_id, title, needed, href)
-SELECT 'attn_ruleset_' || p.id, p.user_id, 'owner_decision', 'git_ruleset', p.id, p.full_name,
-       'Add a ruleset to ' || p.default_branch || ' that requires a pull request and status checks. Until then agents have read-only Git.',
-       '/projects/' || p.id
-FROM projects p
-WHERE p.user_id = $1 AND p.default_branch_guarded IS FALSE
-ON CONFLICT (source_kind, source_id) DO UPDATE
-SET state = 'open', resolved_at = NULL, updated_at = now(), title = EXCLUDED.title, needed = EXCLUDED.needed,
-    read_at = CASE WHEN a.state <> 'open' THEN NULL ELSE a.read_at END
-WHERE a.state <> 'open' OR a.title <> EXCLUDED.title OR a.needed <> EXCLUDED.needed
-RETURNING id
-`
-
-// One owner_decision item per project whose default branch has no ruleset requiring a pull request
-// and status checks (docs/specs/agent-git.md): until it has one, agents get read-only Git.
-func (q *Queries) OpenGitRulesetAttention(ctx context.Context, userID string) ([]string, error) {
-	rows, err := q.db.Query(ctx, openGitRulesetAttention, userID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []string{}
-	for rows.Next() {
-		var id string
-		if err := rows.Scan(&id); err != nil {
-			return nil, err
-		}
-		items = append(items, id)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const openLoopNoProgressAttention = `-- name: OpenLoopNoProgressAttention :many
 INSERT INTO attention_items AS a (id, owner_id, kind, source_kind, source_id, task_id, title, needed, href)
 SELECT 'attn_loop_' || l.id, l.owner_id, 'owner_decision', 'loop_no_progress', l.id, t.id, t.title,
@@ -703,36 +667,6 @@ RETURNING a.id
 // row does not wait for a session that is gone.
 func (q *Queries) ResolveFinishedSessionAttention(ctx context.Context, ownerID string) ([]string, error) {
 	rows, err := q.db.Query(ctx, resolveFinishedSessionAttention, ownerID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []string{}
-	for rows.Next() {
-		var id string
-		if err := rows.Scan(&id); err != nil {
-			return nil, err
-		}
-		items = append(items, id)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const resolveGitRulesetAttention = `-- name: ResolveGitRulesetAttention :many
-UPDATE attention_items a SET state = 'resolved', resolved_at = now(), updated_at = now()
-WHERE a.owner_id = $1 AND a.source_kind = 'git_ruleset' AND a.state = 'open'
-  AND NOT EXISTS (
-      SELECT 1 FROM projects p WHERE p.id = a.source_id AND p.user_id = a.owner_id AND p.default_branch_guarded IS FALSE)
-RETURNING a.id
-`
-
-// A ruleset item resolves once its project, still the owner's, is guarded or gone: the negation of
-// OpenGitRulesetAttention's condition.
-func (q *Queries) ResolveGitRulesetAttention(ctx context.Context, ownerID string) ([]string, error) {
-	rows, err := q.db.Query(ctx, resolveGitRulesetAttention, ownerID)
 	if err != nil {
 		return nil, err
 	}

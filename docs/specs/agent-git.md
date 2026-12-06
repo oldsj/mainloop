@@ -30,13 +30,15 @@ advertisement reaches the agent, so pushes send only the objects GitHub lacks.
   for up to five minutes, which the ten-minute expiry margin below covers.
 - The refresh is a sweep (`agent-git-token`, every minute). It mints a new token every 30 minutes,
   ten minutes before GitHub's expiry if that comes first, and at once when the projects it covers
-  or their guard change. A restart mints at once. The write overwrites one key of the existing
+  change. A restart mints at once. The write overwrites one key of the existing
   Secret and keeps its other keys, labels and annotations; it is idempotent, so it has no intent row.
 - The token covers the owner's projects of one GitHub owner (one installation): the owner with the
   most projects. Projects of other GitHub owners are not covered, and the sweep logs them.
-- Permissions: `contents: write` and `workflows: write` while every covered project's default branch
-  is guarded, otherwise `contents: read`. One token has one set of permissions, so a single
-  unguarded project makes Git read-only for all of them until it is guarded or removed.
+- Permissions: `contents: write` and `workflows: write` on every covered project, always. One
+  Secret is injected for the whole `https://github.com` origin (the EgressPolicy matches origins,
+  not paths), and one installation token carries one set of permissions for all the repositories
+  it covers, so access cannot differ by project. Each refresh logs `agent git token refreshed`
+  with `write: true` (owner decision, 2026-12-05).
 
 ### RBAC
 
@@ -47,40 +49,23 @@ create the Secret: the infrastructure repository creates it next to the EgressPo
 Secret fails the sweep with `the agent Git token Secret does not exist`, retried every minute.
 `gitToken.enabled: false` (the Kind values) renders no Role.
 
-## The default-branch guard
+## The default branch
 
-Agents can push any branch the token allows, so the default branch's ruleset is the only thing that
-keeps an agent's push off it.
-
-- The project metadata refresh (on import and every 15 minutes) reads the active ruleset rules on
-  the default branch through the GitHub App, the same read the merge checks use. The branch is
-  **guarded** when the rules include `pull_request` and `required_status_checks` with at least one
-  check. A plan without rulesets counts as unguarded. Classic branch protection does not count.
-- `projects.default_branch_guarded` records the answer: unknown (never read) until the first read.
-  A failed read keeps the last answer and is logged; it never fails the metadata refresh.
-- An unguarded project gets one `owner_decision` attention item, `ruleset:<project id>`: "Add a
-  ruleset to `<branch>` that requires a pull request and status checks. Until then agents have
-  read-only Git." It links to the project, resolves once the branch is guarded or the project is
-  gone, and reopens unread if the guard is lost again.
-- While any covered project is unguarded or unknown, the token is read-only (above).
-- **Exemption.** `gitToken.rulesetExempt` (`GIT_RULESET_EXEMPT_REPOS`, comma-separated
-  `owner/name`) lists repositories whose default branch needs no ruleset, for a GitHub plan that
-  has none (a private repository on the free plan returns 403 for rulesets). An exempt project
-  counts as guarded without a read: it gets no attention item, does not make the token read-only,
-  and its brief lets the agent push straight to the default branch. It is an explicit per-repository
-  list, not a bypass: every other project still needs a ruleset. Production exempts
-  `oldsj/infrastructure` (owner decision, 2026-12-05).
-- The GitHub App must not be a bypass actor on the ruleset, or the guard does not hold.
+Mainloop does not read or require a ruleset. Where a repository has a ruleset on its default branch,
+GitHub enforces it and refuses an agent's direct push; a repository without one (a private
+repository on the free plan, where rulesets are unavailable, or a public one with none set) takes
+whatever the token allows. The brief tells every agent to work on its branch and land through a
+pull request. The GitHub App must not be a bypass actor on a ruleset, or the ruleset does not hold
+for agents.
 
 ## The brief
 
 A code task's brief carries a `## Repository` section: clone `<html_url>.git` into
 `/data/workspace` on the first turn unless it is already checked out there; check out the task
 branch, fetching it if it exists on GitHub (a retried task) or creating it from the task's checkout
-ref (the project's default branch when none is set); push only that branch; configure no
-credentials or remotes; and report a permission refusal as a blocker, since it means the project's
-Git is read-only. For an exempt project it instead says the agent may push straight to the default
-branch when the task asks for it, and otherwise pushes its branch.
+ref (the project's default branch when none is set); work on that branch and open a pull request,
+never pushing to the default branch; configure no credentials or remotes; and report a push refused
+for permission as a blocker.
 
 ## What CreateSession carries
 
@@ -93,4 +78,7 @@ their Secrets.
 ## Gaps
 
 - One token, one permission set: per-project read-only is not possible with a single injected
-  Secret.
+  Secret, so a repository without a ruleset relies on the brief alone to keep agents off its
+  default branch.
+- Migration 01360 drops `projects.default_branch_guarded` and the `git_ruleset` attention items
+  that the earlier ruleset gate wrote.

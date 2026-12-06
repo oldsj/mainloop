@@ -2,10 +2,10 @@
 // infra's EgressPolicy injects that Secret on https://github.com and api.github.com, so agents
 // clone, branch and push straight to GitHub; Mainloop proxies none of it (docs/specs/agent-git.md).
 //
-// The token covers the owner's projects. It can push only while every one of them has a ruleset
-// guarding its default branch (projects.default_branch_guarded); otherwise it is read-only, since
-// one token carries one set of permissions and the ruleset is the only thing that keeps an agent's
-// push off a default branch.
+// The token covers the owner's projects and can push to every one of them: one Secret serves the
+// whole github.com origin and one installation token carries one set of permissions, so access
+// cannot differ by repository. A repository's own ruleset, where it has one, keeps pushes off its
+// default branch; GitHub enforces it.
 //
 // The write is an idempotent overwrite of a value that expires on its own, so it has no intent row:
 // a lost write is repeated by the next sweep, and a restart mints again at once.
@@ -34,12 +34,9 @@ import (
 	"github.com/oldsj/mainloop/server/internal/reconcile"
 )
 
-// The token's permissions: a guarded set of projects may push, and workflows:write lets an agent
-// change CI files, which GitHub otherwise refuses on push. Unguarded, agents can only read.
-var (
-	WritePermissions = github.Permissions{"contents": github.Write, "workflows": github.Write}
-	ReadPermissions  = github.Permissions{"contents": github.Read}
-)
+// Permissions are the token's: agents push, and workflows:write lets them change CI files, which
+// GitHub otherwise refuses on push.
+var Permissions = github.Permissions{"contents": github.Write, "workflows": github.Write}
 
 const (
 	// RefreshEvery is how often a token is replaced. GitHub's last an hour, so an agent that read the
@@ -60,20 +57,16 @@ type Store interface {
 	Write(ctx context.Context, token string) error
 }
 
-// Plan is what one token covers: one owner's repositories and the permissions they allow.
+// Plan is what one token covers: one owner's repositories.
 type Plan struct {
 	Repos []github.Repo
-	Perms github.Permissions
-	// Write is true when every covered project's default branch is guarded.
-	Write bool
 	// Left are the projects of other GitHub owners: one token is one installation, so they are not
 	// covered.
 	Left []string
 }
 
 // PlanFor chooses the token's scope from the owner's projects. It covers the GitHub owner with the
-// most projects (the alphabetically first on a tie). It may push only if every one of those
-// projects is known to be guarded; a project whose rules were never read counts as unguarded.
+// most projects (the alphabetically first on a tie).
 func PlanFor(rows []dbq.ListAgentGitProjectsRow) Plan {
 	count := map[string]int{}
 	for _, r := range rows {
@@ -85,20 +78,15 @@ func PlanFor(rows []dbq.ListAgentGitProjectsRow) Plan {
 			owner = o
 		}
 	}
-	p := Plan{Write: owner != ""}
+	var p Plan
 	for _, r := range rows {
 		if strings.ToLower(r.Owner) != owner {
 			p.Left = append(p.Left, r.Owner+"/"+r.Name)
 			continue
 		}
 		p.Repos = append(p.Repos, github.Repo{Owner: r.Owner, Name: r.Name})
-		p.Write = p.Write && r.DefaultBranchGuarded != nil && *r.DefaultBranchGuarded
 	}
 	slices.SortFunc(p.Repos, func(a, b github.Repo) int { return strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name)) })
-	p.Perms = ReadPermissions
-	if p.Write {
-		p.Perms = WritePermissions
-	}
 	return p
 }
 
@@ -107,7 +95,7 @@ func (p Plan) key() string {
 	for _, r := range p.Repos {
 		names = append(names, strings.ToLower(r.FullName()))
 	}
-	return fmt.Sprintf("%v|%s", p.Write, strings.Join(names, ","))
+	return strings.Join(names, ",")
 }
 
 // Refresher is the sweep that keeps the Secret's token fresh.
@@ -131,7 +119,7 @@ func (r *Refresher) Sweep() reconcile.Sweep {
 }
 
 // Refresh mints and writes a new token when the last one written is due for replacement, or when
-// the projects it should cover, or whether they may push, changed. With no project there is
+// the projects it should cover changed. With no project there is
 // nothing to cover and the Secret is left as it is.
 func (r *Refresher) Refresh(ctx context.Context) error {
 	rows, err := dbq.New(r.Pool).ListAgentGitProjects(ctx, r.OwnerID)
@@ -149,7 +137,7 @@ func (r *Refresher) Refresh(ctx context.Context) error {
 	if !due {
 		return nil
 	}
-	tok, err := r.Minter.MintAgentToken(ctx, plan.Repos, plan.Perms)
+	tok, err := r.Minter.MintAgentToken(ctx, plan.Repos, Permissions)
 	if err != nil {
 		return fmt.Errorf("gittoken: mint: %w", err)
 	}
@@ -163,7 +151,7 @@ func (r *Refresher) Refresh(ctx context.Context) error {
 	r.mu.Lock()
 	r.last, r.next = plan.key(), next
 	r.mu.Unlock()
-	r.log().InfoContext(ctx, "agent git token refreshed", "repositories", len(plan.Repos), "write", plan.Write,
+	r.log().InfoContext(ctx, "agent git token refreshed", "repositories", len(plan.Repos), "write", true,
 		"expires_at", tok.ExpiresAt, "not_covered", plan.Left)
 	return nil
 }

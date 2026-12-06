@@ -290,6 +290,3 @@ gitToken:
   # (Basic, Git on github.com). Both are written in one update.
   key: token
   basicKey: git-basic
-  # Repositories (owner/name) whose default branch needs no ruleset, for a plan without rulesets.
-  # Each counts as guarded and its agents may push straight to the default branch.
-  rulesetExempt: []

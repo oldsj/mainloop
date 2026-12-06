@@ -209,22 +209,6 @@ type GitToken struct {
 	// BasicKey holds base64("x-access-token:<token>"), which the gateway sends to github.com as a
 	// Basic credential: the only form GitHub accepts for an App token over Git smart HTTP.
 	BasicKey string `env:"GIT_TOKEN_BASIC_KEY" envDefault:"git-basic"`
-	// RulesetExempt lists repositories, as comma-separated owner/name, whose default branch needs no
-	// ruleset: they count as guarded, get no attention item and keep a writable token, and their
-	// agents may push straight to the default branch. For a repository whose GitHub plan has no
-	// rulesets (a private repository on the free plan); every other project still needs one.
-	RulesetExempt []string `env:"GIT_RULESET_EXEMPT_REPOS" envSeparator:","`
-}
-
-// Exempt reports whether owner/name is in [GitToken.RulesetExempt], ignoring case.
-func (g GitToken) Exempt(owner, name string) bool {
-	full := owner + "/" + name
-	for _, r := range g.RulesetExempt {
-		if strings.EqualFold(strings.TrimSpace(r), full) {
-			return true
-		}
-	}
-	return false
 }
 
 // Preview configures workspace previews: the wildcard base URL and the Substrate router the
@@ -506,15 +490,6 @@ func (c *Config) validate() error {
 	if !dnsSubdomain.MatchString(c.GitToken.SecretName) || !dnsLabel.MatchString(c.GitToken.Namespace) ||
 		!secretKey.MatchString(c.GitToken.Key) || !secretKey.MatchString(c.GitToken.BasicKey) || c.GitToken.Key == c.GitToken.BasicKey {
 		fail("GIT_TOKEN_SECRET_NAME, GIT_TOKEN_NAMESPACE, GIT_TOKEN_KEY and GIT_TOKEN_BASIC_KEY must name a Kubernetes Secret, namespace and two different keys")
-	}
-	for _, r := range c.GitToken.RulesetExempt {
-		if strings.TrimSpace(r) == "" {
-			continue
-		}
-		if owner, name, ok := strings.Cut(strings.TrimSpace(r), "/"); !ok || owner == "" || name == "" || strings.Contains(name, "/") {
-			fail("GIT_RULESET_EXEMPT_REPOS must be comma-separated owner/name repositories")
-			break
-		}
 	}
 	c.APNs.CredentialsDir = strings.TrimSpace(c.APNs.CredentialsDir)
 	c.APNs.Topic = strings.TrimSpace(c.APNs.Topic)

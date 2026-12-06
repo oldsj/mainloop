@@ -25,27 +25,20 @@ func TestMain(m *testing.M) { os.Exit(testdb.Main(m)) }
 
 const owner = "owner-1"
 
-func ptr[T any](v T) *T { return &v }
-
-func row(o, n string, guarded *bool) dbq.ListAgentGitProjectsRow {
-	return dbq.ListAgentGitProjectsRow{ID: o + "/" + n, Owner: o, Name: n, DefaultBranchGuarded: guarded}
+func row(o, n string) dbq.ListAgentGitProjectsRow {
+	return dbq.ListAgentGitProjectsRow{ID: o + "/" + n, Owner: o, Name: n}
 }
 
-func TestPlanCoversOneOwnerAndPushesOnlyWhenEveryProjectIsGuarded(t *testing.T) {
-	yes, no := ptr(true), ptr(false)
+func TestPlanCoversTheLargestOwner(t *testing.T) {
 	for name, tc := range map[string]struct {
 		rows  []dbq.ListAgentGitProjectsRow
 		repos []string
-		write bool
 		left  []string
 	}{
-		"no projects":            {nil, nil, false, nil},
-		"all guarded":            {[]dbq.ListAgentGitProjectsRow{row("o", "b", yes), row("o", "a", yes)}, []string{"o/a", "o/b"}, true, nil},
-		"one unguarded":          {[]dbq.ListAgentGitProjectsRow{row("o", "a", yes), row("o", "b", no)}, []string{"o/a", "o/b"}, false, nil},
-		"one never read":         {[]dbq.ListAgentGitProjectsRow{row("o", "a", yes), row("o", "b", nil)}, []string{"o/a", "o/b"}, false, nil},
-		"the larger owner":       {[]dbq.ListAgentGitProjectsRow{row("x", "a", no), row("O", "a", yes), row("o", "b", yes)}, []string{"O/a", "o/b"}, true, []string{"x/a"}},
-		"a tie takes the first":  {[]dbq.ListAgentGitProjectsRow{row("z", "a", yes), row("b", "a", no)}, []string{"b/a"}, false, []string{"z/a"}},
-		"other owners' branches": {[]dbq.ListAgentGitProjectsRow{row("o", "a", yes), row("o", "b", yes), row("x", "c", no)}, []string{"o/a", "o/b"}, true, []string{"x/c"}},
+		"no projects":           {nil, nil, nil},
+		"one owner, sorted":     {[]dbq.ListAgentGitProjectsRow{row("o", "b"), row("o", "a")}, []string{"o/a", "o/b"}, nil},
+		"the larger owner":      {[]dbq.ListAgentGitProjectsRow{row("x", "a"), row("O", "a"), row("o", "b")}, []string{"O/a", "o/b"}, []string{"x/a"}},
+		"a tie takes the first": {[]dbq.ListAgentGitProjectsRow{row("z", "a"), row("b", "a")}, []string{"b/a"}, []string{"z/a"}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			p := gittoken.PlanFor(tc.rows)
@@ -53,15 +46,8 @@ func TestPlanCoversOneOwnerAndPushesOnlyWhenEveryProjectIsGuarded(t *testing.T) 
 			for _, r := range p.Repos {
 				got = append(got, r.FullName())
 			}
-			if !slices.Equal(got, tc.repos) || p.Write != tc.write || !slices.Equal(p.Left, tc.left) {
-				t.Fatalf("plan = %v write=%v left=%v; want %v write=%v left=%v", got, p.Write, p.Left, tc.repos, tc.write, tc.left)
-			}
-			want := gittoken.ReadPermissions
-			if tc.write {
-				want = gittoken.WritePermissions
-			}
-			if fmt.Sprint(p.Perms) != fmt.Sprint(want) {
-				t.Fatalf("perms = %v, want %v", p.Perms, want)
+			if !slices.Equal(got, tc.repos) || !slices.Equal(p.Left, tc.left) {
+				t.Fatalf("plan = %v left=%v; want %v left=%v", got, p.Left, tc.repos, tc.left)
 			}
 		})
 	}
@@ -134,11 +120,12 @@ func TestRefresherWritesOnDueOrChangeOnly(t *testing.T) {
 	if len(m.mints) != 0 || len(s.written) != 0 {
 		t.Fatal("minted with no project")
 	}
-	exec(`INSERT INTO projects (id, user_id, owner, name, full_name, html_url, default_branch, default_branch_guarded) VALUES
-		('p1', $1, 'o', 'r', 'o/r', 'https://github.com/o/r', 'main', true),
-		('p2', 'someone-else', 'o', 'x', 'o/x', 'https://github.com/o/x', 'main', false)`, owner)
+	exec(`INSERT INTO projects (id, user_id, owner, name, full_name, html_url, default_branch) VALUES
+		('p1', $1, 'o', 'r', 'o/r', 'https://github.com/o/r', 'main'),
+		('p2', 'someone-else', 'o', 'x', 'o/x', 'https://github.com/o/x', 'main')`, owner)
 	run()
-	if len(m.mints) != 1 || !slices.Equal(m.mints[0].repos, []string{"o/r"}) || fmt.Sprint(m.mints[0].perms) != fmt.Sprint(gittoken.WritePermissions) ||
+	// Every token can push, whether or not the repository has a ruleset.
+	if len(m.mints) != 1 || !slices.Equal(m.mints[0].repos, []string{"o/r"}) || fmt.Sprint(m.mints[0].perms) != fmt.Sprint(gittoken.Permissions) ||
 		!slices.Equal(s.written, []string{"ghs_1"}) {
 		t.Fatalf("first refresh: mints %+v, written %v", m.mints, s.written)
 	}
@@ -153,17 +140,11 @@ func TestRefresherWritesOnDueOrChangeOnly(t *testing.T) {
 		t.Fatal("not refreshed at the half hour")
 	}
 
-	// A project that loses its guard makes the next token read-only at once.
-	exec(`UPDATE projects SET default_branch_guarded = false WHERE id = 'p1'`)
-	run()
-	if len(m.mints) != 3 || fmt.Sprint(m.mints[2].perms) != fmt.Sprint(gittoken.ReadPermissions) {
-		t.Fatalf("unguarded: mints %+v", m.mints)
-	}
 	// A new project is covered at once.
-	exec(`INSERT INTO projects (id, user_id, owner, name, full_name, html_url, default_branch, default_branch_guarded)
-		VALUES ('p3', $1, 'o', 'a', 'o/a', 'https://github.com/o/a', 'main', true)`, owner)
+	exec(`INSERT INTO projects (id, user_id, owner, name, full_name, html_url, default_branch)
+		VALUES ('p3', $1, 'o', 'a', 'o/a', 'https://github.com/o/a', 'main')`, owner)
 	run()
-	if len(m.mints) != 4 || !slices.Equal(m.mints[3].repos, []string{"o/a", "o/r"}) {
+	if len(m.mints) != 3 || !slices.Equal(m.mints[2].repos, []string{"o/a", "o/r"}) {
 		t.Fatalf("new project: mints %+v", m.mints)
 	}
 
@@ -173,7 +154,7 @@ func TestRefresherWritesOnDueOrChangeOnly(t *testing.T) {
 	run()
 	at = at.Add(5 * time.Minute)
 	run()
-	if len(m.mints) != 6 {
+	if len(m.mints) != 5 {
 		t.Fatalf("short-lived token not replaced early: %d mints", len(m.mints))
 	}
 
@@ -185,7 +166,7 @@ func TestRefresherWritesOnDueOrChangeOnly(t *testing.T) {
 	}
 	s.err = nil
 	run()
-	if len(m.mints) != 8 || s.written[len(s.written)-1] != "ghs_8" {
+	if len(m.mints) != 7 || s.written[len(s.written)-1] != "ghs_7" {
 		t.Fatalf("not retried after a failed write: %d mints, written %v", len(m.mints), s.written)
 	}
 }
@@ -231,7 +212,7 @@ func TestAppMintsOneTokenForSeveralRepositories(t *testing.T) {
 		t.Fatal(err)
 	}
 	ctx := context.Background()
-	tok, err := app.MintAgentToken(ctx, []github.Repo{{Owner: "o", Name: "b"}, {Owner: "o", Name: "a"}}, gittoken.WritePermissions)
+	tok, err := app.MintAgentToken(ctx, []github.Repo{{Owner: "o", Name: "b"}, {Owner: "o", Name: "a"}}, gittoken.Permissions)
 	if err != nil || tok.Value == "" || !tok.ExpiresAt.After(time.Now()) {
 		t.Fatalf("token = %+v, %v", tok, err)
 	}
@@ -240,10 +221,10 @@ func TestAppMintsOneTokenForSeveralRepositories(t *testing.T) {
 		fmt.Sprint(mints[0].Permissions) != fmt.Sprint(map[string]string{"contents": "write", "workflows": "write"}) {
 		t.Fatalf("mints = %+v", mints)
 	}
-	if _, err := app.MintAgentToken(ctx, []github.Repo{{Owner: "o", Name: "a"}, {Owner: "p", Name: "c"}}, gittoken.ReadPermissions); !errors.Is(err, github.ErrAgentTokenScope) {
+	if _, err := app.MintAgentToken(ctx, []github.Repo{{Owner: "o", Name: "a"}, {Owner: "p", Name: "c"}}, gittoken.Permissions); !errors.Is(err, github.ErrAgentTokenScope) {
 		t.Fatalf("two owners: %v", err)
 	}
-	if _, err := app.MintAgentToken(ctx, nil, gittoken.ReadPermissions); !errors.Is(err, github.ErrAgentTokenScope) {
+	if _, err := app.MintAgentToken(ctx, nil, gittoken.Permissions); !errors.Is(err, github.ErrAgentTokenScope) {
 		t.Fatalf("no repositories: %v", err)
 	}
 }

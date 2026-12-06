@@ -28,10 +28,6 @@
 //     request was closed without merging and that nobody above it can decide (its task_pr_closures
 //     row is the owner's, docs/specs/tasks.md), keyed by task and pull request number, opened and
 //     resolved by [Service.SyncTasks] from the task's own row.
-//   - git_ruleset: one owner_decision item per project whose default branch has no ruleset that
-//     requires a pull request and status checks (projects.default_branch_guarded is false), opened
-//     and resolved by [Service.SyncTasks]. Until it has one, agents get read-only Git
-//     (docs/specs/agent-git.md).
 //   - queue: written by [Open], for questions other slices put to the owner. The owner's answer is
 //     stored on the row (detail.response) for that slice to read; nothing is delivered from here.
 //
@@ -78,7 +74,6 @@ const (
 	SourceOwnerMemory       = "owner_memory"
 	SourcePublicationClosed = "publication_closed"
 	SourceLoopNoProgress    = "loop_no_progress"
-	SourceGitRuleset        = "git_ruleset"
 )
 
 // noticePrefix marks the queue_item_id of an input notice (a hitl_diagnostics row).
@@ -143,7 +138,7 @@ func (s *Service) Sweep() reconcile.Sweep {
 }
 
 // SyncTasks opens items for owner decisions, reconciliation needs, stalled turns, project memory
-// proposals, loops stopped for no progress and unguarded default branches, and resolves the items whose need
+// proposals, and loops stopped for no progress, and resolves the items whose need
 // has ended: a decision that cleared, a question of a finished task, an item of a finished or
 // archived session, an item whose task has finished or whose attempt was replaced, archived or
 // deleted, a project with no memory proposal left, a stopped loop's task that changed or finished.
@@ -179,7 +174,6 @@ func (s *Service) SyncTasks(ctx context.Context) error {
 			openOwnerMemory, resolveOwnerMemory,
 			q.OpenLoopNoProgressAttention, q.ResolveLoopNoProgressAttention,
 			q.OpenPublicationClosedAttention, q.ResolvePublicationClosedAttention,
-			q.OpenGitRulesetAttention, q.ResolveGitRulesetAttention,
 			q.ResolveFinishedSessionAttention, q.ResolveAttentionHiddenForGood,
 		} {
 			ids, err := step(ctx, s.OwnerID)
@@ -405,8 +399,6 @@ func (s *Service) item(r dbq.AttentionItem) (api.AttentionItem, bool) {
 		out.Id = "stalled:" + r.SourceID
 	case SourceProjectMemory:
 		out.Id = "memory:" + r.SourceID
-	case SourceGitRuleset:
-		out.Id = "ruleset:" + r.SourceID
 	case SourceOwnerMemory:
 		out.Id = "owner-memory:" + r.SourceID
 	case SourceQueue:

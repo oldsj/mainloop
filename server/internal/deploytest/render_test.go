@@ -1073,9 +1073,6 @@ func TestGitTokenRoleIsLimitedToTheOneSecret(t *testing.T) {
 			if data["GIT_TOKEN_SECRET_NAME"] != secret || data["GIT_TOKEN_NAMESPACE"] != "kagent" || data["GIT_TOKEN_KEY"] != "token" || data["GIT_TOKEN_BASIC_KEY"] != "git-basic" {
 				t.Errorf("git token config = %q/%q/%q/%q", data["GIT_TOKEN_NAMESPACE"], data["GIT_TOKEN_SECRET_NAME"], data["GIT_TOKEN_KEY"], data["GIT_TOKEN_BASIC_KEY"])
 			}
-			if exempt, ok := data["GIT_RULESET_EXEMPT_REPOS"]; ok {
-				t.Errorf("GIT_RULESET_EXEMPT_REPOS = %q, want unset by default", exempt)
-			}
 			want := []rbacv1.PolicyRule{{APIGroups: []string{""}, Resources: []string{"secrets"}, ResourceNames: []string{secret}, Verbs: []string{"get", "update", "patch"}}}
 			if len(r.roles) != 1 || r.roles[0].Name != "mainloop-git-token-"+ns || r.roles[0].Namespace != "kagent" || !reflect.DeepEqual(r.roles[0].Rules, want) {
 				t.Fatalf("git token Role: %+v", r.roles)

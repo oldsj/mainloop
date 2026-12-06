@@ -52,7 +52,7 @@ project's repository:
 | Commit statuses   | Read        | Status contexts                                                              |
 | Dependabot alerts | Read        | `list_dependabot_alerts`                                                     |
 | Administration    | Read        | Classic branch protection                                                    |
-| Workflows         | Read, write | The agent Git token, while every covered default branch is guarded           |
+| Workflows         | Read, write | The agent Git token                                                          |
 
 Each call's token asks only for what that call needs ([pull requests](specs/pull-requests.md)). A
 permission the App lacks makes only the calls that need it fail: without Issues write, `create_issue`

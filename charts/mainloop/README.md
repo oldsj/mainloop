@@ -30,8 +30,7 @@ namespace>` in `gitToken.namespace` (default `kagent`) that lets the backend `ge
 `patch` the one agent Git token Secret, `gitToken.secretName` (default `mainloop-github-app-token`, keys
 `gitToken.key`, default `token`, and `gitToken.basicKey`, default `git-basic`). The chart does not
 create that Secret; the infrastructure repository does, with the `mainloop.dev/actor-egress: "true"`
-label the egress gateway needs. `gitToken.rulesetExempt` lists `owner/name` repositories whose
-default branch needs no ruleset (`GIT_RULESET_EXEMPT_REPOS`). See [Agent Git](../../docs/specs/agent-git.md).
+label the egress gateway needs. See [Agent Git](../../docs/specs/agent-git.md).
 
 ## Kind
 
