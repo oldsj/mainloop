@@ -94,12 +94,11 @@ func (a *SessionsAPI) ForkCheckpoint(ctx context.Context, r api.ForkCheckpointRe
 	if r.Body == nil {
 		return nil, apierr.Invalid("the body is required")
 	}
-	fresh := r.Body.FreshConversation != nil && *r.Body.FreshConversation
 	title := ""
 	if r.Body.Title != nil {
 		title = *r.Body.Title
 	}
-	res, err := a.Svc.Fork(ctx, r.CheckpointId, r.Body.RequestId.String(), fresh, title)
+	res, err := a.Svc.Fork(ctx, r.CheckpointId, r.Body.RequestId.String(), title)
 	switch {
 	case errors.Is(err, ErrNotFound):
 		return nil, apierr.NotFound("Checkpoint not found")

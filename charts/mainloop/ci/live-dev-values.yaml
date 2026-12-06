@@ -135,8 +135,7 @@ config:
   DEV_MODE: 'true'
   IS_TEST_ENV: 'false'
   NATIVE_CHILD_KINDS: claude,codex
-  # Derives the MCP origin (mainloop-mcp.mainloop-dev.svc.cluster.local) and the mainloop-dev- prefix
-  # of this instance's credential Secrets in the kagent namespace.
+  # Derives the MCP origin (mainloop-mcp.mainloop-dev.svc.cluster.local).
   MAINLOOP_NAMESPACE: mainloop-dev
   MAINLOOP_MERGE_TOOLS_ENABLED: 'false'
   MAINLOOP_OWNER_HITL_WRITES_ENABLED: 'true'

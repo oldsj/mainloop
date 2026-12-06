@@ -20,7 +20,6 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/oldsj/mainloop/server/internal/agentauth"
 	"github.com/oldsj/mainloop/server/internal/config"
 	"github.com/oldsj/mainloop/server/internal/db"
 	"github.com/oldsj/mainloop/server/internal/db/dbq"
@@ -56,9 +55,6 @@ type Service struct {
 	Log        *slog.Logger
 	OwnerID    string
 	Deliveries Deliveries
-	// Credentials publishes a workspace agent's MCP credential before its Session is created and
-	// revokes it with the workspace.
-	Credentials *agentauth.Credentials
 	// Projects creates the project of a workspace requested by repository.
 	Projects ProjectImporter
 	// Now is the clock for retry-window decisions; nil means time.Now.

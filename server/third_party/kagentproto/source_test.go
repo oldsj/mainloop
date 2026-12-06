@@ -7,11 +7,10 @@ import (
 )
 
 // deployedSourceRevision is the kagent revision the vendored protos are pinned to: the tip of
-// oldsj/kagent mainloop-substrate-1-0 when it was vendored (see SOURCE).
-// It is not yet a revision infra deploys. Update it, and SOURCE's commit, together when the fork
-// moves, and when infra pins the ported fork in the deployment repository's
+// oldsj/kagent mainloop-upstream that runs on production (see SOURCE). Update it, and SOURCE's
+// commit, together when infra pins another revision in the deployment repository's
 // k8s/apps/kagent/source-lock.yaml.
-const deployedSourceRevision = "5d0a6c75d3aca207d117493f0e3d0e82ec84b1b9"
+const deployedSourceRevision = "40bff918c0deda07b42630200f488d1a486be848"
 
 // TestSourcePinnedToDeployedRevision fails if the vendored protos (and the generated clients built
 // from them) drift from the kagent commit actually deployed, which SOURCE and this test must agree

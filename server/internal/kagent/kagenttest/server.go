@@ -901,7 +901,6 @@ func (s *Server) out(proc string, sess *api.Session) *api.Session {
 		// A prepared Session is settled: no operation is open, and the runtime is pinned.
 		cp.Operation = api.RuntimeOperation_RUNTIME_OPERATION_NONE
 		cp.PreparedRevision = "revision-" + sess.GetId()
-		cp.RuntimeComposition = &api.RuntimeComposition{PayloadImage: "example.test/harness@sha256:def", Provider: "claude", Schema: 1}
 	}
 	if s.Actors && sess.GetState() == api.RuntimeState_RUNTIME_STATE_READY {
 		cp.A2AAuthority = kagent.ActorName(sess.GetId()) + ".ate.actors.resources.substrate.ate.dev"
@@ -935,11 +934,9 @@ func (s *Server) ForcedDeletes() []string {
 }
 
 // sameContract reports whether a replayed create matches the request that made the Session for the
-// same request id: the Agent and the credentials have to match,
-// as in kagent.
+// same request id: the Agent has to match, as in kagent.
 func sameContract(prev, m *api.CreateSessionRequest) bool {
-	return proto.Equal(prev.GetAgent(), m.GetAgent()) &&
-		slices.EqualFunc(prev.GetCredentials(), m.GetCredentials(), func(a, b *api.SessionCredential) bool { return proto.Equal(a, b) })
+	return proto.Equal(prev.GetAgent(), m.GetAgent())
 }
 
 // ctxDone is r's done channel, or a channel that never closes when there is no request.

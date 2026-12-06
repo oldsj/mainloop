@@ -88,9 +88,6 @@ func TestRetryReplacesTheAttempt(t *testing.T) {
 	if got := r.str(`SELECT status FROM sessions WHERE id = $1`, oldSession); got != "cancelled" {
 		t.Fatalf("old session = %s, want cancelled", got)
 	}
-	if n := r.count(`SELECT count(*) FROM credentials WHERE binding_id = $1 AND state IN ('planned', 'published')`, oldSession); n != 0 {
-		t.Fatal("the old attempt kept a live credential")
-	}
 	brief := r.firstMessage(newSession)
 	for _, want := range []string{"Ship the thing", "## Continuation", "This task was retried.", "Attempt 1 was stopped and you are attempt 2",
 		"Child tasks it had open were cancelled", "It made no report."} {

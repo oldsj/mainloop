@@ -260,15 +260,6 @@ func bearer(_ sent: FakeTransport.Sent) throws -> String {
         let decoded = try JSONDecoder().decode(DeviceCredential.self, from: JSONEncoder().encode(credential))
         #expect(decoded == credential)
     }
-
-    @Test func aCredentialSavedWithAnApprovalKeyStillLoads() throws {
-        // As the keychain item was written by a build that also kept an approval key.
-        let keyData = NewDeviceKey.software().data.base64EncodedString()
-        let old = #"{"deviceID":"\#(deviceID)","origin":"https:\/\/mainloop.example.test","keyKind":"software","keyData":"\#(keyData)","approvalKeyData":"\#(keyData)"}"#
-        let decoded = try JSONDecoder().decode(DeviceCredential.self, from: Data(old.utf8))
-        #expect(decoded.deviceID == deviceID)
-        #expect(try decoded.signer().publicJWK.x.count == 43)
-    }
 }
 
 @Suite struct PocketIDSignInTests {

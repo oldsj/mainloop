@@ -9377,13 +9377,6 @@ components:
           type: string
           format: uuid
           description: Idempotency key chosen by the caller; repeat it to retry or poll the same fork.
-        fresh_conversation:
-          type: boolean
-          default: false
-          description: >-
-            Keep the forked runtime's workspace and caches but start with no A2A history and no
-            native agent conversation. False (the default) keeps the full conversation up to the
-            checkpoint.
         title:
           type: string
           description: Title for the forked session; defaults to "Fork of <source title>".

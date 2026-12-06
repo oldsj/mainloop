@@ -49,12 +49,9 @@ func (e *env) mustCheckpoint(sessionID string) api.Checkpoint {
 	return cp
 }
 
-func (e *env) forkCheckpoint(checkpointID, requestID, title string, fresh bool) (api.CheckpointForkResponse, error) {
+func (e *env) forkCheckpoint(checkpointID, requestID, title string) (api.CheckpointForkResponse, error) {
 	e.t.Helper()
 	body := &api.CheckpointForkRequest{RequestId: uuid.MustParse(requestID)}
-	if fresh {
-		body.FreshConversation = &fresh
-	}
 	if title != "" {
 		body.Title = &title
 	}
@@ -288,7 +285,7 @@ func TestForkIsIdempotent(t *testing.T) {
 	cp := e.mustCheckpoint(id)
 	rid := uuid.NewString()
 
-	first, err := e.forkCheckpoint(cp.Id, rid, "", false)
+	first, err := e.forkCheckpoint(cp.Id, rid, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -302,7 +299,7 @@ func TestForkIsIdempotent(t *testing.T) {
 		t.Fatal("the forked session has no kagent session id")
 	}
 
-	again, err := e.forkCheckpoint(cp.Id, rid, "", false)
+	again, err := e.forkCheckpoint(cp.Id, rid, "")
 	if err != nil || again.NewSessionId != first.NewSessionId {
 		t.Fatalf("repeat %+v %v", again, err)
 	}
@@ -321,12 +318,12 @@ func TestForkRetryAfterUncertainReconciles(t *testing.T) {
 	rid := uuid.NewString()
 
 	e.srv.FailNext(kagent.ProcForkSession, kagenttest.Fault{Status: 502})
-	_, err := e.forkCheckpoint(cp.Id, rid, "", false)
+	_, err := e.forkCheckpoint(cp.Id, rid, "")
 	if bad, ok := apierr.As(err); !ok || bad.Status != 502 {
 		t.Fatalf("status %v, err %v", bad, err)
 	}
 
-	out, err := e.forkCheckpoint(cp.Id, rid, "", false)
+	out, err := e.forkCheckpoint(cp.Id, rid, "")
 	if err != nil {
 		t.Fatalf("retry: %v", err)
 	}
@@ -354,7 +351,7 @@ func TestForkErrorMapping(t *testing.T) {
 			id := e.completedSession()
 			cp := e.mustCheckpoint(id)
 			e.srv.FailNext(kagent.ProcForkSession, kagenttest.Fault{GRPC: codePtr(c.code)})
-			_, err := e.forkCheckpoint(cp.Id, uuid.NewString(), "", false)
+			_, err := e.forkCheckpoint(cp.Id, uuid.NewString(), "")
 			bad, ok := apierr.As(err)
 			if !ok || bad.Status != c.wantStatus {
 				t.Fatalf("status %v, err %v", bad, err)
@@ -422,7 +419,7 @@ func TestForkOfAWorkspaceCreatesAWorkspaceRow(t *testing.T) {
 	e.makeWorkspace(id, "feature-x")
 	cp := e.mustCheckpoint(id)
 
-	out, err := e.forkCheckpoint(cp.Id, uuid.NewString(), "", false)
+	out, err := e.forkCheckpoint(cp.Id, uuid.NewString(), "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -463,7 +460,7 @@ func TestForkOfAPlainSessionGetsNoWorkspaceRow(t *testing.T) {
 	id := e.completedSession()
 	cp := e.mustCheckpoint(id)
 
-	out, err := e.forkCheckpoint(cp.Id, uuid.NewString(), "", false)
+	out, err := e.forkCheckpoint(cp.Id, uuid.NewString(), "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -495,7 +492,7 @@ func TestDeleteCheckpointStillPinnedByAForkIs409(t *testing.T) {
 	e := newEnv(t)
 	id := e.completedSession()
 	cp := e.mustCheckpoint(id)
-	forked, err := e.forkCheckpoint(cp.Id, uuid.NewString(), "", false)
+	forked, err := e.forkCheckpoint(cp.Id, uuid.NewString(), "")
 	if err != nil {
 		t.Fatal(err)
 	}

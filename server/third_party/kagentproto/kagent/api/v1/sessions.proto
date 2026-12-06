@@ -18,22 +18,8 @@ option go_package = "github.com/kagent-dev/kagent/go/api/gen/kagent/api/v1;apiv1
 service SessionService {
   rpc CreateSession(CreateSessionRequest) returns (CreateSessionResponse);
   rpc GetSession(GetSessionRequest) returns (GetSessionResponse);
-  // PrepareSessionWorkspace checks out the Session's exact workspace commit and
-  // installs its fixed setup in the current runtime generation, then returns a
-  // receipt of what the runtime observed. A stale generation_id or actor_uid
-  // fails with FAILED_PRECONDITION or ABORTED (a sleeping runtime is woken
-  // first); the caller re-reads the Session and retries with the same action_id.
-  rpc PrepareSessionWorkspace(PrepareSessionWorkspaceRequest) returns (PrepareSessionWorkspaceResponse);
   rpc ListSessions(ListSessionsRequest) returns (ListSessionsResponse);
   rpc UpdateSessionName(UpdateSessionNameRequest) returns (UpdateSessionNameResponse);
-  // UpdateSessionDotfiles replaces the agent dotfiles a Session lays out. The
-  // runtime picks the new bundle up at the start of its next turn, never
-  // mid-turn, and restarts a long-lived CLI process so it reads them, resuming
-  // the conversation. A Session whose digest is not previous_digest fails with
-  // FAILED_PRECONDITION, unless it already holds exactly these dotfiles, which
-  // succeeds without a change; so a retry is safe and a stale one cannot undo
-  // a newer update.
-  rpc UpdateSessionDotfiles(UpdateSessionDotfilesRequest) returns (UpdateSessionDotfilesResponse);
   // Restores a crashed runtime to its last snapshot without replaying its turn.
   rpc RevertSession(RevertSessionRequest) returns (RevertSessionResponse);
   rpc DeleteSession(DeleteSessionRequest) returns (DeleteSessionResponse);
@@ -56,6 +42,9 @@ message Session {
   string a2a_authority = 6;
   RuntimeState state = 7;
   RuntimeOperation operation = 8;
+  // Output only. With state FAILED, reason RuntimeCrashed and operation REVERT
+  // mean a crash recovery is pending; reason RuntimeLost and operation NONE mean
+  // the recorded runtime is gone and the Session can only be deleted.
   Failure failure = 9;
   google.protobuf.Timestamp created_at = 10;
   google.protobuf.Timestamp updated_at = 11;
@@ -64,79 +53,6 @@ message Session {
   // Output only. A2A conversation ID, equal to this session's ID.
   // Forks receive a new conversation ID and new task IDs.
   string context_id = 14;
-  // Git checkout the runtime establishes before the first turn. Unset means
-  // the Session starts with an empty workspace.
-  Workspace workspace = 16;
-  // Secret references only; forks do not inherit these bindings.
-  repeated SessionCredential credentials = 17;
-  // Output only. The development image this Session runs in, as selected at
-  // creation. Unset for Sessions on the Agent's single-image revision. Forks
-  // keep it.
-  DevelopmentEnvironment development_environment = 18;
-  // Output only. The operator's runtime payload pinned at creation; set exactly
-  // when development_environment is.
-  RuntimeComposition runtime_composition = 19;
-  // Output only. Set only by GetSession, from a fresh observation of the
-  // Session's runtime Actor. Absent means no association was verified by this
-  // read; it is never a creation or fork input.
-  RuntimeAssociation runtime_association = 20;
-  // Output only. The latest workspace preparation receipt, if one was issued.
-  WorkspacePreparationReceipt workspace_preparation = 21;
-  // Output only. Set on a fork created with a fresh conversation: its restored
-  // data keeps the workspace, but the runtime discards native conversation state.
-  bool fresh_conversation = 22;
-  // The agent dotfiles bundle the Session was created with. A fork has none:
-  // its restored data already holds the files its source laid out.
-  Dotfiles dotfiles = 23;
-}
-
-// RuntimeAssociation is a bounded observation of the runtime Actor that serves
-// a Session, not a grant: callers recheck with their own fencing before
-// runtime work.
-message RuntimeAssociation {
-  // Stable identity of the Session's current runtime: a name-based UUID of the
-  // Session ID and the Actor UID. It changes only if the Actor is replaced.
-  string generation_id = 1;
-  string atespace = 2;
-  string actor_name = 3;
-  string actor_uid = 4;
-  // "active" while the observed Actor is the Session's recorded runtime.
-  string phase = 5;
-  // True while the Actor is running; false while it is suspended or otherwise
-  // not serving. A sleeping Session stays READY and reports false here.
-  bool current_active = 6;
-}
-
-// SecretKeyReference identifies a key in the Agent's namespace. The value is
-// the complete HTTP header value, including any authorization scheme prefix.
-message SecretKeyReference {
-  string name = 1 [(buf.validate.field).string = {
-    min_len: 1
-    max_len: 253
-    pattern: "^[a-z0-9]([-a-z0-9]*[a-z0-9])?([.][a-z0-9]([-a-z0-9]*[a-z0-9])?)*$"
-  }];
-  string key = 2 [(buf.validate.field).string = {
-    min_len: 1
-    max_len: 253
-    pattern: "^[A-Za-z0-9._-]+$"
-  }];
-}
-
-// SessionCredential binds a same-namespace Secret to an existing egress origin.
-// Injection must be supported by the gateway dataplane for the origin's protocol.
-// Stock agentgateway supports HTTP injection; stock Envoy skips it.
-message SessionCredential {
-  string origin = 1 [(buf.validate.field).string = {
-    max_len: 2048
-    pattern: "^https?://[A-Za-z0-9.-]+(:[0-9]{1,5})?$"
-  }];
-  // Header names are case-insensitive and canonicalized to lowercase.
-  string header = 2 [(buf.validate.field).string = {
-    min_len: 1
-    max_len: 256
-    pattern: "^[!#$%&'*+.^_`|~0-9A-Za-z-]+$"
-  }];
-  SecretKeyReference secret_ref = 3 [(buf.validate.field).required = true];
 }
 
 message AgentProvenance {
@@ -155,54 +71,6 @@ message CreateSessionRequest {
     max_len: 200
     pattern: "^(?:$|[^\\p{Z}\\p{Cc}](?:[^\\p{Cc}]*[^\\p{Z}\\p{Cc}])?)$"
   }];
-  // Optional Git checkout to establish before the first turn. Its host must be
-  // one of the Agent's Git origins.
-  Workspace workspace = 6;
-  // Per-session headers for origins already allowed by the Agent revision.
-  repeated SessionCredential credentials = 7 [(buf.validate.field).repeated.max_items = 4];
-  // Optional development image to run the Agent's Claude or Codex harness in.
-  // The harness, its CLI and helpers come from the operator's runtime payload.
-  // Selection requires the controller's session policy to allow its registry.
-  DevelopmentEnvironment development_environment = 8;
-  // Optional agent dotfiles bundle to lay out read-only in the CLI's user
-  // configuration directory. The url's origin must be the origin of one of
-  // credentials, whose header authorizes the download.
-  Dotfiles dotfiles = 9;
-}
-
-// DevelopmentEnvironment selects the image a composed Session runs in.
-message DevelopmentEnvironment {
-  // Digest-pinned image reference.
-  string image = 1 [(buf.validate.field).string = {
-    max_len: 512
-    pattern: "^[A-Za-z0-9][A-Za-z0-9./_:-]*@sha256:[a-f0-9]{64}$"
-  }];
-  string platform = 2 [(buf.validate.field).string = {
-    in: [
-      "linux/amd64",
-      "linux/arm64"
-    ]
-  }];
-  // Caller-owned immutable identity of the policy the image was admitted
-  // under, such as a registration revision. It is part of the revision identity.
-  string policy_identity = 3 [(buf.validate.field).string = {
-    min_len: 1
-    max_len: 256
-    pattern: "^\\S(.*\\S)?$"
-  }];
-}
-
-// RuntimeComposition is the operator-resolved runtime payload a composed
-// Session runs its harness from.
-message RuntimeComposition {
-  // Digest-pinned payload image from the operator catalog.
-  string payload_image = 1;
-  // Harness provider the payload serves: claude or codex.
-  string provider = 2;
-  // Payload contract schema.
-  uint32 schema = 3;
-  // CLI version the payload carries.
-  string cli_version = 4;
 }
 
 message CreateSessionResponse {
@@ -241,19 +109,6 @@ message UpdateSessionNameRequest {
 }
 
 message UpdateSessionNameResponse {
-  Session session = 1;
-}
-
-message UpdateSessionDotfilesRequest {
-  string session_id = 1 [(buf.validate.field).string.uuid = true];
-  // Validated as on CreateSession: the url's origin must carry one of the
-  // Session's credentials, so a fork, which has none, is refused.
-  Dotfiles dotfiles = 2 [(buf.validate.field).required = true];
-  // The digest the caller last saw on the Session; empty when it had none.
-  string previous_digest = 3 [(buf.validate.field).string.pattern = "^(?:$|sha256:[a-f0-9]{64})$"];
-}
-
-message UpdateSessionDotfilesResponse {
   Session session = 1;
 }
 
@@ -314,61 +169,3 @@ message RevokeSessionShareRequest {
 }
 
 message RevokeSessionShareResponse {}
-
-message PrepareSessionWorkspaceRequest {
-  string session_id = 1 [(buf.validate.field).string.uuid = true];
-  // Idempotency key: retries with the same request bytes join one preparation.
-  string action_id = 2 [(buf.validate.field).string = {min_len: 1, max_len: 128, pattern: "^[A-Za-z0-9:._-]+$"}];
-  // The CreateSession request_id that created this Session (not a fork).
-  string create_request_id = 3 [(buf.validate.field).string = {min_len: 1, max_len: 128}];
-  // From Session.runtime_association.
-  string generation_id = 4 [(buf.validate.field).string.uuid = true];
-  string actor_uid = 5 [(buf.validate.field).string = {min_len: 1, max_len: 128}];
-  // The Session's own prepared_revision, workspace, environment and composition.
-  string prepared_revision = 6 [(buf.validate.field).string = {min_len: 1, max_len: 128}];
-  Workspace workspace = 7 [(buf.validate.field).required = true];
-  DevelopmentEnvironment development_environment = 8 [(buf.validate.field).required = true];
-  RuntimeComposition runtime_composition = 9 [(buf.validate.field).required = true];
-  string setup_profile = 10 [(buf.validate.field).string = {in: ["supervisor", "child", "agent"]}];
-  // SHA-256 of the fixed standing-context text for setup_profile.
-  string setup_digest = 11 [(buf.validate.field).string = {pattern: "^[a-f0-9]{64}$"}];
-  option (buf.validate.message).cel = {
-    id: "preparation.exact_checkout"
-    message: "preparation requires a full commit SHA and named branch"
-    expression: "this.workspace.ref.matches('^[a-f0-9]{40}$') && this.workspace.branch != ''"
-  };
-}
-
-message PrepareSessionWorkspaceResponse {
-  WorkspacePreparationReceipt receipt = 1;
-}
-
-// WorkspacePreparationReceipt is bounded evidence of one preparation. It never
-// contains command output, prompt text or configuration documents.
-message WorkspacePreparationReceipt {
-  PrepareSessionWorkspaceRequest original = 1;
-  // SHA-256 of the deterministic encoding of original.
-  string request_digest = 2;
-  string execution_id = 3;
-  string context_id = 4;
-  string atespace = 5;
-  string actor_name = 6;
-  // pending, uncertain, confirmed or definite-failure.
-  string classification = 7;
-  // Identifies the latest observation of an already confirmed preparation.
-  string challenge_id = 8;
-  uint64 observation_sequence = 9;
-  // Runtime-observed checkout and setup facts.
-  string head = 10;
-  string branch = 11;
-  string transport_digest = 12;
-  string config_digest = 13;
-  string mcp_digest = 14;
-  string native_hook = 15;
-  // When the checkout and setup effect was first observed.
-  google.protobuf.Timestamp effect_observed_at = 16;
-  // When the latest observation committed; unset while it is pending.
-  google.protobuf.Timestamp observed_at = 17;
-  // True when the receipt describes an earlier runtime generation.
-  bool historical = 18;
-}

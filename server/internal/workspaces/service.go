@@ -14,11 +14,11 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"golang.org/x/sync/errgroup"
 
-	"github.com/oldsj/mainloop/server/internal/agentauth"
 	"github.com/oldsj/mainloop/server/internal/api"
 	"github.com/oldsj/mainloop/server/internal/config"
 	"github.com/oldsj/mainloop/server/internal/db/dbq"
 	"github.com/oldsj/mainloop/server/internal/db/dbstate"
+	"github.com/oldsj/mainloop/server/internal/devloop"
 	"github.com/oldsj/mainloop/server/internal/events"
 	"github.com/oldsj/mainloop/server/internal/gitref"
 	"github.com/oldsj/mainloop/server/internal/projects"
@@ -561,11 +561,10 @@ func (s *Service) dropRejected(ctx context.Context, id string, create dbq.Worksp
 		if _, err := q.GetOpenWorkspaceOp(ctx, id); !errors.Is(err, pgx.ErrNoRows) {
 			return nil, err
 		}
-		// The session row first, so an Issue holding it FOR SHARE finishes before the revoke runs.
 		if _, err := q.DeleteSession(ctx, id); err != nil {
 			return nil, err
 		}
-		if _, err := agentauth.RevokeInTx(ctx, q, id); err != nil {
+		if err := devloop.ReleaseSession(ctx, q, id); err != nil {
 			return nil, err
 		}
 		lc := project(wsRow(row), nil, &create, time.Time{})

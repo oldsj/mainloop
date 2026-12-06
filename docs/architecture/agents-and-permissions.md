@@ -17,7 +17,7 @@ kagent's resources are in the `api.kagent.dev/v1alpha3` group, in namespace `kag
 | `AgentTemplate`   | What the agent does: instructions, a `ModelConfig` reference, tool bindings (`RemoteMCPServer`), skills, subagents.                                          |
 | `Harness`         | How it runs: runtime (Claude, Codex or kagent), image, CPU and memory, `substrate.workerPoolRef`, `env`, `sessionIdleTTL`, `git.origins`, snapshot location. |
 | `ModelConfig`     | Provider, model and the Secret with the provider credential.                                                                                                 |
-| `RemoteMCPServer` | A tool server URL and the header kagent fills with a per-session credential.                                                                                 |
+| `RemoteMCPServer` | A tool server URL and the header kagent fills, such as the Actor JWT (`spec.actorJwt`).                                                                      |
 | `Agent`           | A template plus a harness. kagent compiles it into an immutable revision and reports readiness.                                                              |
 
 The WorkerPool a harness names decides the sandbox: `kagent-default` runs gVisor, `kagent-microvm`
@@ -91,7 +91,7 @@ There are two models, chosen by what the agent can reach.
 
 ### Coding agents: the sandbox is the boundary (implemented)
 
-Partly superseded (2026-12-05): the MCP `ml_` bearer below is being replaced by the kagent Actor JWT; the sandbox stays the boundary, per the [safety baseline](../../ROADMAP.md#safety-baseline). See [re-scope decisions](../../ROADMAP.md#decisions). The Git read proxy and push gate are removed.
+The sandbox is the boundary, per the [safety baseline](../../ROADMAP.md#safety-baseline). Agents reach MCP with the kagent Actor JWT; the per-session `ml_` bearers, the Git read proxy and the push gate are removed. See [re-scope decisions](../../ROADMAP.md#decisions).
 
 ```mermaid
 flowchart TB
@@ -123,7 +123,7 @@ flowchart TB
   project. The brief keeps the agent on its branch, and a default-branch ruleset, where the
   repository has one, makes GitHub refuse a direct push; Mainloop enforces nothing. See
   [Agent Git](../specs/agent-git.md).
-- The actor reaches MCP with the Substrate Actor JWT and holds no `ml_` bearer. See
+- The actor reaches MCP with the kagent Actor JWT and holds no Mainloop bearer. See
   [credentials](../specs/credentials.md).
 - Merges go through `merge_pull_request`, which applies the project's merge policy (`auto` or
   `approval`) and squash-merges only when the CI checks on the exact head SHA are green. Under

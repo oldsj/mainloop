@@ -10,10 +10,10 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
-	"github.com/oldsj/mainloop/server/internal/agentauth"
 	"github.com/oldsj/mainloop/server/internal/db"
 	"github.com/oldsj/mainloop/server/internal/db/dbq"
 	"github.com/oldsj/mainloop/server/internal/db/dbstate"
+	"github.com/oldsj/mainloop/server/internal/devloop"
 	"github.com/oldsj/mainloop/server/internal/events"
 	"github.com/oldsj/mainloop/server/internal/kagent"
 	"github.com/oldsj/mainloop/server/internal/reconcile"
@@ -495,8 +495,8 @@ func (s *Service) end(ctx context.Context, sessionID string, status dbstate.Sess
 		} else if err != nil {
 			return nil, fmt.Errorf("end session: %w", err)
 		}
-		// The agent can no longer reach MCP; the Secret is deleted after this commits.
-		if _, err := agentauth.RevokeInTx(ctx, q, sessionID); err != nil {
+		// The session gives up the mainloop-dev lease with its end.
+		if err := devloop.ReleaseSession(ctx, q, sessionID); err != nil {
 			return nil, err
 		}
 		return drafts, nil
@@ -801,8 +801,7 @@ func (s *Service) Archive(ctx context.Context, sessionID string) error {
 		if n, err = tq.ArchiveFinishedSession(ctx, sessionID); err != nil || n == 0 {
 			return err
 		}
-		_, err = agentauth.RevokeInTx(ctx, tq, sessionID)
-		return err
+		return devloop.ReleaseSession(ctx, tq, sessionID)
 	})
 	if err != nil {
 		return fmt.Errorf("archive session: %w", err)

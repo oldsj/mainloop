@@ -220,7 +220,7 @@ func (s *Server) forkSession(
 	st.init()
 	if id, ok := st.forkByReq[m.GetRequestId()]; ok {
 		prev := st.forkFirst[m.GetRequestId()]
-		if prev.GetCheckpointId() != m.GetCheckpointId() || prev.GetFreshConversation() != m.GetFreshConversation() {
+		if prev.GetCheckpointId() != m.GetCheckpointId() {
 			return nil, connect.NewError(connect.CodeAlreadyExists,
 				fmt.Errorf("request id %q was already used for a different fork", m.GetRequestId()))
 		}

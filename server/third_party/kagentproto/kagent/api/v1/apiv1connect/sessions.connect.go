@@ -39,18 +39,12 @@ const (
 	// SessionServiceGetSessionProcedure is the fully-qualified name of the SessionService's GetSession
 	// RPC.
 	SessionServiceGetSessionProcedure = "/kagent.api.v1.SessionService/GetSession"
-	// SessionServicePrepareSessionWorkspaceProcedure is the fully-qualified name of the
-	// SessionService's PrepareSessionWorkspace RPC.
-	SessionServicePrepareSessionWorkspaceProcedure = "/kagent.api.v1.SessionService/PrepareSessionWorkspace"
 	// SessionServiceListSessionsProcedure is the fully-qualified name of the SessionService's
 	// ListSessions RPC.
 	SessionServiceListSessionsProcedure = "/kagent.api.v1.SessionService/ListSessions"
 	// SessionServiceUpdateSessionNameProcedure is the fully-qualified name of the SessionService's
 	// UpdateSessionName RPC.
 	SessionServiceUpdateSessionNameProcedure = "/kagent.api.v1.SessionService/UpdateSessionName"
-	// SessionServiceUpdateSessionDotfilesProcedure is the fully-qualified name of the SessionService's
-	// UpdateSessionDotfiles RPC.
-	SessionServiceUpdateSessionDotfilesProcedure = "/kagent.api.v1.SessionService/UpdateSessionDotfiles"
 	// SessionServiceRevertSessionProcedure is the fully-qualified name of the SessionService's
 	// RevertSession RPC.
 	SessionServiceRevertSessionProcedure = "/kagent.api.v1.SessionService/RevertSession"
@@ -72,22 +66,8 @@ const (
 type SessionServiceClient interface {
 	CreateSession(context.Context, *connect.Request[v1.CreateSessionRequest]) (*connect.Response[v1.CreateSessionResponse], error)
 	GetSession(context.Context, *connect.Request[v1.GetSessionRequest]) (*connect.Response[v1.GetSessionResponse], error)
-	// PrepareSessionWorkspace checks out the Session's exact workspace commit and
-	// installs its fixed setup in the current runtime generation, then returns a
-	// receipt of what the runtime observed. A stale generation_id or actor_uid
-	// fails with FAILED_PRECONDITION or ABORTED (a sleeping runtime is woken
-	// first); the caller re-reads the Session and retries with the same action_id.
-	PrepareSessionWorkspace(context.Context, *connect.Request[v1.PrepareSessionWorkspaceRequest]) (*connect.Response[v1.PrepareSessionWorkspaceResponse], error)
 	ListSessions(context.Context, *connect.Request[v1.ListSessionsRequest]) (*connect.Response[v1.ListSessionsResponse], error)
 	UpdateSessionName(context.Context, *connect.Request[v1.UpdateSessionNameRequest]) (*connect.Response[v1.UpdateSessionNameResponse], error)
-	// UpdateSessionDotfiles replaces the agent dotfiles a Session lays out. The
-	// runtime picks the new bundle up at the start of its next turn, never
-	// mid-turn, and restarts a long-lived CLI process so it reads them, resuming
-	// the conversation. A Session whose digest is not previous_digest fails with
-	// FAILED_PRECONDITION, unless it already holds exactly these dotfiles, which
-	// succeeds without a change; so a retry is safe and a stale one cannot undo
-	// a newer update.
-	UpdateSessionDotfiles(context.Context, *connect.Request[v1.UpdateSessionDotfilesRequest]) (*connect.Response[v1.UpdateSessionDotfilesResponse], error)
 	// Restores a crashed runtime to its last snapshot without replaying its turn.
 	RevertSession(context.Context, *connect.Request[v1.RevertSessionRequest]) (*connect.Response[v1.RevertSessionResponse], error)
 	DeleteSession(context.Context, *connect.Request[v1.DeleteSessionRequest]) (*connect.Response[v1.DeleteSessionResponse], error)
@@ -119,12 +99,6 @@ func NewSessionServiceClient(httpClient connect.HTTPClient, baseURL string, opts
 			connect.WithSchema(sessionServiceMethods.ByName("GetSession")),
 			connect.WithClientOptions(opts...),
 		),
-		prepareSessionWorkspace: connect.NewClient[v1.PrepareSessionWorkspaceRequest, v1.PrepareSessionWorkspaceResponse](
-			httpClient,
-			baseURL+SessionServicePrepareSessionWorkspaceProcedure,
-			connect.WithSchema(sessionServiceMethods.ByName("PrepareSessionWorkspace")),
-			connect.WithClientOptions(opts...),
-		),
 		listSessions: connect.NewClient[v1.ListSessionsRequest, v1.ListSessionsResponse](
 			httpClient,
 			baseURL+SessionServiceListSessionsProcedure,
@@ -135,12 +109,6 @@ func NewSessionServiceClient(httpClient connect.HTTPClient, baseURL string, opts
 			httpClient,
 			baseURL+SessionServiceUpdateSessionNameProcedure,
 			connect.WithSchema(sessionServiceMethods.ByName("UpdateSessionName")),
-			connect.WithClientOptions(opts...),
-		),
-		updateSessionDotfiles: connect.NewClient[v1.UpdateSessionDotfilesRequest, v1.UpdateSessionDotfilesResponse](
-			httpClient,
-			baseURL+SessionServiceUpdateSessionDotfilesProcedure,
-			connect.WithSchema(sessionServiceMethods.ByName("UpdateSessionDotfiles")),
 			connect.WithClientOptions(opts...),
 		),
 		revertSession: connect.NewClient[v1.RevertSessionRequest, v1.RevertSessionResponse](
@@ -178,17 +146,15 @@ func NewSessionServiceClient(httpClient connect.HTTPClient, baseURL string, opts
 
 // sessionServiceClient implements SessionServiceClient.
 type sessionServiceClient struct {
-	createSession           *connect.Client[v1.CreateSessionRequest, v1.CreateSessionResponse]
-	getSession              *connect.Client[v1.GetSessionRequest, v1.GetSessionResponse]
-	prepareSessionWorkspace *connect.Client[v1.PrepareSessionWorkspaceRequest, v1.PrepareSessionWorkspaceResponse]
-	listSessions            *connect.Client[v1.ListSessionsRequest, v1.ListSessionsResponse]
-	updateSessionName       *connect.Client[v1.UpdateSessionNameRequest, v1.UpdateSessionNameResponse]
-	updateSessionDotfiles   *connect.Client[v1.UpdateSessionDotfilesRequest, v1.UpdateSessionDotfilesResponse]
-	revertSession           *connect.Client[v1.RevertSessionRequest, v1.RevertSessionResponse]
-	deleteSession           *connect.Client[v1.DeleteSessionRequest, v1.DeleteSessionResponse]
-	createSessionShare      *connect.Client[v1.CreateSessionShareRequest, v1.CreateSessionShareResponse]
-	listSessionShares       *connect.Client[v1.ListSessionSharesRequest, v1.ListSessionSharesResponse]
-	revokeSessionShare      *connect.Client[v1.RevokeSessionShareRequest, v1.RevokeSessionShareResponse]
+	createSession      *connect.Client[v1.CreateSessionRequest, v1.CreateSessionResponse]
+	getSession         *connect.Client[v1.GetSessionRequest, v1.GetSessionResponse]
+	listSessions       *connect.Client[v1.ListSessionsRequest, v1.ListSessionsResponse]
+	updateSessionName  *connect.Client[v1.UpdateSessionNameRequest, v1.UpdateSessionNameResponse]
+	revertSession      *connect.Client[v1.RevertSessionRequest, v1.RevertSessionResponse]
+	deleteSession      *connect.Client[v1.DeleteSessionRequest, v1.DeleteSessionResponse]
+	createSessionShare *connect.Client[v1.CreateSessionShareRequest, v1.CreateSessionShareResponse]
+	listSessionShares  *connect.Client[v1.ListSessionSharesRequest, v1.ListSessionSharesResponse]
+	revokeSessionShare *connect.Client[v1.RevokeSessionShareRequest, v1.RevokeSessionShareResponse]
 }
 
 // CreateSession calls kagent.api.v1.SessionService.CreateSession.
@@ -201,11 +167,6 @@ func (c *sessionServiceClient) GetSession(ctx context.Context, req *connect.Requ
 	return c.getSession.CallUnary(ctx, req)
 }
 
-// PrepareSessionWorkspace calls kagent.api.v1.SessionService.PrepareSessionWorkspace.
-func (c *sessionServiceClient) PrepareSessionWorkspace(ctx context.Context, req *connect.Request[v1.PrepareSessionWorkspaceRequest]) (*connect.Response[v1.PrepareSessionWorkspaceResponse], error) {
-	return c.prepareSessionWorkspace.CallUnary(ctx, req)
-}
-
 // ListSessions calls kagent.api.v1.SessionService.ListSessions.
 func (c *sessionServiceClient) ListSessions(ctx context.Context, req *connect.Request[v1.ListSessionsRequest]) (*connect.Response[v1.ListSessionsResponse], error) {
 	return c.listSessions.CallUnary(ctx, req)
@@ -214,11 +175,6 @@ func (c *sessionServiceClient) ListSessions(ctx context.Context, req *connect.Re
 // UpdateSessionName calls kagent.api.v1.SessionService.UpdateSessionName.
 func (c *sessionServiceClient) UpdateSessionName(ctx context.Context, req *connect.Request[v1.UpdateSessionNameRequest]) (*connect.Response[v1.UpdateSessionNameResponse], error) {
 	return c.updateSessionName.CallUnary(ctx, req)
-}
-
-// UpdateSessionDotfiles calls kagent.api.v1.SessionService.UpdateSessionDotfiles.
-func (c *sessionServiceClient) UpdateSessionDotfiles(ctx context.Context, req *connect.Request[v1.UpdateSessionDotfilesRequest]) (*connect.Response[v1.UpdateSessionDotfilesResponse], error) {
-	return c.updateSessionDotfiles.CallUnary(ctx, req)
 }
 
 // RevertSession calls kagent.api.v1.SessionService.RevertSession.
@@ -250,22 +206,8 @@ func (c *sessionServiceClient) RevokeSessionShare(ctx context.Context, req *conn
 type SessionServiceHandler interface {
 	CreateSession(context.Context, *connect.Request[v1.CreateSessionRequest]) (*connect.Response[v1.CreateSessionResponse], error)
 	GetSession(context.Context, *connect.Request[v1.GetSessionRequest]) (*connect.Response[v1.GetSessionResponse], error)
-	// PrepareSessionWorkspace checks out the Session's exact workspace commit and
-	// installs its fixed setup in the current runtime generation, then returns a
-	// receipt of what the runtime observed. A stale generation_id or actor_uid
-	// fails with FAILED_PRECONDITION or ABORTED (a sleeping runtime is woken
-	// first); the caller re-reads the Session and retries with the same action_id.
-	PrepareSessionWorkspace(context.Context, *connect.Request[v1.PrepareSessionWorkspaceRequest]) (*connect.Response[v1.PrepareSessionWorkspaceResponse], error)
 	ListSessions(context.Context, *connect.Request[v1.ListSessionsRequest]) (*connect.Response[v1.ListSessionsResponse], error)
 	UpdateSessionName(context.Context, *connect.Request[v1.UpdateSessionNameRequest]) (*connect.Response[v1.UpdateSessionNameResponse], error)
-	// UpdateSessionDotfiles replaces the agent dotfiles a Session lays out. The
-	// runtime picks the new bundle up at the start of its next turn, never
-	// mid-turn, and restarts a long-lived CLI process so it reads them, resuming
-	// the conversation. A Session whose digest is not previous_digest fails with
-	// FAILED_PRECONDITION, unless it already holds exactly these dotfiles, which
-	// succeeds without a change; so a retry is safe and a stale one cannot undo
-	// a newer update.
-	UpdateSessionDotfiles(context.Context, *connect.Request[v1.UpdateSessionDotfilesRequest]) (*connect.Response[v1.UpdateSessionDotfilesResponse], error)
 	// Restores a crashed runtime to its last snapshot without replaying its turn.
 	RevertSession(context.Context, *connect.Request[v1.RevertSessionRequest]) (*connect.Response[v1.RevertSessionResponse], error)
 	DeleteSession(context.Context, *connect.Request[v1.DeleteSessionRequest]) (*connect.Response[v1.DeleteSessionResponse], error)
@@ -293,12 +235,6 @@ func NewSessionServiceHandler(svc SessionServiceHandler, opts ...connect.Handler
 		connect.WithSchema(sessionServiceMethods.ByName("GetSession")),
 		connect.WithHandlerOptions(opts...),
 	)
-	sessionServicePrepareSessionWorkspaceHandler := connect.NewUnaryHandler(
-		SessionServicePrepareSessionWorkspaceProcedure,
-		svc.PrepareSessionWorkspace,
-		connect.WithSchema(sessionServiceMethods.ByName("PrepareSessionWorkspace")),
-		connect.WithHandlerOptions(opts...),
-	)
 	sessionServiceListSessionsHandler := connect.NewUnaryHandler(
 		SessionServiceListSessionsProcedure,
 		svc.ListSessions,
@@ -309,12 +245,6 @@ func NewSessionServiceHandler(svc SessionServiceHandler, opts ...connect.Handler
 		SessionServiceUpdateSessionNameProcedure,
 		svc.UpdateSessionName,
 		connect.WithSchema(sessionServiceMethods.ByName("UpdateSessionName")),
-		connect.WithHandlerOptions(opts...),
-	)
-	sessionServiceUpdateSessionDotfilesHandler := connect.NewUnaryHandler(
-		SessionServiceUpdateSessionDotfilesProcedure,
-		svc.UpdateSessionDotfiles,
-		connect.WithSchema(sessionServiceMethods.ByName("UpdateSessionDotfiles")),
 		connect.WithHandlerOptions(opts...),
 	)
 	sessionServiceRevertSessionHandler := connect.NewUnaryHandler(
@@ -353,14 +283,10 @@ func NewSessionServiceHandler(svc SessionServiceHandler, opts ...connect.Handler
 			sessionServiceCreateSessionHandler.ServeHTTP(w, r)
 		case SessionServiceGetSessionProcedure:
 			sessionServiceGetSessionHandler.ServeHTTP(w, r)
-		case SessionServicePrepareSessionWorkspaceProcedure:
-			sessionServicePrepareSessionWorkspaceHandler.ServeHTTP(w, r)
 		case SessionServiceListSessionsProcedure:
 			sessionServiceListSessionsHandler.ServeHTTP(w, r)
 		case SessionServiceUpdateSessionNameProcedure:
 			sessionServiceUpdateSessionNameHandler.ServeHTTP(w, r)
-		case SessionServiceUpdateSessionDotfilesProcedure:
-			sessionServiceUpdateSessionDotfilesHandler.ServeHTTP(w, r)
 		case SessionServiceRevertSessionProcedure:
 			sessionServiceRevertSessionHandler.ServeHTTP(w, r)
 		case SessionServiceDeleteSessionProcedure:
@@ -388,20 +314,12 @@ func (UnimplementedSessionServiceHandler) GetSession(context.Context, *connect.R
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("kagent.api.v1.SessionService.GetSession is not implemented"))
 }
 
-func (UnimplementedSessionServiceHandler) PrepareSessionWorkspace(context.Context, *connect.Request[v1.PrepareSessionWorkspaceRequest]) (*connect.Response[v1.PrepareSessionWorkspaceResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("kagent.api.v1.SessionService.PrepareSessionWorkspace is not implemented"))
-}
-
 func (UnimplementedSessionServiceHandler) ListSessions(context.Context, *connect.Request[v1.ListSessionsRequest]) (*connect.Response[v1.ListSessionsResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("kagent.api.v1.SessionService.ListSessions is not implemented"))
 }
 
 func (UnimplementedSessionServiceHandler) UpdateSessionName(context.Context, *connect.Request[v1.UpdateSessionNameRequest]) (*connect.Response[v1.UpdateSessionNameResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("kagent.api.v1.SessionService.UpdateSessionName is not implemented"))
-}
-
-func (UnimplementedSessionServiceHandler) UpdateSessionDotfiles(context.Context, *connect.Request[v1.UpdateSessionDotfilesRequest]) (*connect.Response[v1.UpdateSessionDotfilesResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("kagent.api.v1.SessionService.UpdateSessionDotfiles is not implemented"))
 }
 
 func (UnimplementedSessionServiceHandler) RevertSession(context.Context, *connect.Request[v1.RevertSessionRequest]) (*connect.Response[v1.RevertSessionResponse], error) {

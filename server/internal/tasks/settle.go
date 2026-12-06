@@ -8,9 +8,9 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"github.com/oldsj/mainloop/server/internal/agentauth"
 	"github.com/oldsj/mainloop/server/internal/db/dbq"
 	"github.com/oldsj/mainloop/server/internal/db/dbstate"
+	"github.com/oldsj/mainloop/server/internal/devloop"
 	"github.com/oldsj/mainloop/server/internal/events"
 	"github.com/oldsj/mainloop/server/internal/reconcile"
 	"github.com/oldsj/mainloop/server/internal/sessions"
@@ -249,7 +249,7 @@ func (s *Service) cleanupWorkspace(ctx context.Context, a dbq.TaskAttempt) (err 
 // errStopUnconfirmed means an attempt cannot be fenced: the observer has not confirmed its agent stopped.
 var errStopUnconfirmed = errors.New("tasks: the attempt's stop is not confirmed")
 
-// fence revokes the attempt's credentials, releases its writer claim and its capacity slot, and
+// fence releases the attempt's mainloop-dev lease, its writer claim and its capacity slot, and
 // moves it draining → fenced in one transaction. It refuses an attempt whose stop is not confirmed,
 // because the agent may still be writing. extra runs in the same transaction, and its events are
 // published with it.
@@ -271,7 +271,7 @@ func (s *Service) fence(ctx context.Context, attemptID string, extra func(q *dbq
 				return nil, errStopUnconfirmed
 			}
 			if out.BindingID != nil {
-				if _, err := agentauth.RevokeInTx(ctx, q, *out.BindingID); err != nil {
+				if err := devloop.ReleaseSession(ctx, q, *out.BindingID); err != nil {
 					return nil, err
 				}
 			}

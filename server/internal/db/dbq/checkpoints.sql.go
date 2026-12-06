@@ -100,7 +100,7 @@ func (q *Queries) FinishSessionCheckpointDone(ctx context.Context, arg FinishSes
 }
 
 const getCheckpointFork = `-- name: GetCheckpointFork :one
-SELECT id, checkpoint_id, source_session_id, fresh_conversation, title, state, forked_kagent_session_id, new_session_id, failure_reason, detail, attempts, requested_at, accepted_at, ready_at, created_at, updated_at FROM checkpoint_forks WHERE id = $1
+SELECT id, checkpoint_id, source_session_id, title, state, forked_kagent_session_id, new_session_id, failure_reason, detail, attempts, requested_at, accepted_at, ready_at, created_at, updated_at FROM checkpoint_forks WHERE id = $1
 `
 
 func (q *Queries) GetCheckpointFork(ctx context.Context, id string) (CheckpointFork, error) {
@@ -110,7 +110,6 @@ func (q *Queries) GetCheckpointFork(ctx context.Context, id string) (CheckpointF
 		&i.ID,
 		&i.CheckpointID,
 		&i.SourceSessionID,
-		&i.FreshConversation,
 		&i.Title,
 		&i.State,
 		&i.ForkedKagentSessionID,
@@ -157,17 +156,16 @@ func (q *Queries) GetSessionCheckpoint(ctx context.Context, id string) (SessionC
 }
 
 const insertCheckpointFork = `-- name: InsertCheckpointFork :one
-INSERT INTO checkpoint_forks (id, checkpoint_id, source_session_id, fresh_conversation, title)
-VALUES ($1, $2, $3, $4, $5)
-RETURNING id, checkpoint_id, source_session_id, fresh_conversation, title, state, forked_kagent_session_id, new_session_id, failure_reason, detail, attempts, requested_at, accepted_at, ready_at, created_at, updated_at
+INSERT INTO checkpoint_forks (id, checkpoint_id, source_session_id, title)
+VALUES ($1, $2, $3, $4)
+RETURNING id, checkpoint_id, source_session_id, title, state, forked_kagent_session_id, new_session_id, failure_reason, detail, attempts, requested_at, accepted_at, ready_at, created_at, updated_at
 `
 
 type InsertCheckpointForkParams struct {
-	ID                string
-	CheckpointID      string
-	SourceSessionID   string
-	FreshConversation bool
-	Title             string
+	ID              string
+	CheckpointID    string
+	SourceSessionID string
+	Title           string
 }
 
 func (q *Queries) InsertCheckpointFork(ctx context.Context, arg InsertCheckpointForkParams) (CheckpointFork, error) {
@@ -175,7 +173,6 @@ func (q *Queries) InsertCheckpointFork(ctx context.Context, arg InsertCheckpoint
 		arg.ID,
 		arg.CheckpointID,
 		arg.SourceSessionID,
-		arg.FreshConversation,
 		arg.Title,
 	)
 	var i CheckpointFork
@@ -183,7 +180,6 @@ func (q *Queries) InsertCheckpointFork(ctx context.Context, arg InsertCheckpoint
 		&i.ID,
 		&i.CheckpointID,
 		&i.SourceSessionID,
-		&i.FreshConversation,
 		&i.Title,
 		&i.State,
 		&i.ForkedKagentSessionID,
@@ -241,7 +237,7 @@ func (q *Queries) InsertSessionCheckpoint(ctx context.Context, arg InsertSession
 }
 
 const listDueCheckpointForks = `-- name: ListDueCheckpointForks :many
-SELECT id, checkpoint_id, source_session_id, fresh_conversation, title, state, forked_kagent_session_id, new_session_id, failure_reason, detail, attempts, requested_at, accepted_at, ready_at, created_at, updated_at FROM checkpoint_forks
+SELECT id, checkpoint_id, source_session_id, title, state, forked_kagent_session_id, new_session_id, failure_reason, detail, attempts, requested_at, accepted_at, ready_at, created_at, updated_at FROM checkpoint_forks
 WHERE state IN ('requested', 'accepted') AND updated_at < now() - make_interval(secs => $1::float8)
 ORDER BY created_at, id
 LIMIT $2
@@ -267,7 +263,6 @@ func (q *Queries) ListDueCheckpointForks(ctx context.Context, arg ListDueCheckpo
 			&i.ID,
 			&i.CheckpointID,
 			&i.SourceSessionID,
-			&i.FreshConversation,
 			&i.Title,
 			&i.State,
 			&i.ForkedKagentSessionID,

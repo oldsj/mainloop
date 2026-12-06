@@ -21,8 +21,8 @@ seeded by migration (`00310_devloop_targets.sql`) onto the lease and sync lock r
 devloop migration already created — dev_sync for Mainloop behaves exactly as before slice 1. The
 task's workspace never receives a Kubernetes credential or kubeconfig: every devloop MCP tool is
 served by `serve-mcp`, which reaches only Mainloop's own database, never Kubernetes. The
-Kubernetes- and GitHub-reaching work runs in `serve-api`'s reconcile loop, the same process and
-credential that already issue the MCP credential Secrets (`server/internal/k8ssecrets`).
+Kubernetes- and GitHub-reaching work runs in `serve-api`'s reconcile loop, with `serve-api`'s
+in-cluster ServiceAccount.
 
 **The boundary this does not give you.** The code a task syncs runs inside the target's own pods,
 with the target's credentials, not in the task's workspace. For mainloop-dev today those pods share

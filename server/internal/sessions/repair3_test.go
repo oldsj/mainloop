@@ -36,10 +36,9 @@ func (e *env) bindingKsid(id string) string {
 }
 
 // The main thread's first create lands in kagent, but every reply is lost and the turn ends. The
-// sweep's replay must carry the same credentials as the create, none: kagent refuses a replay whose
-// credentials differ (AlreadyExists), which would leave the binding unresolved and the landed
-// Session alive for ever.
-func TestAMainCreateReplayCarriesTheCreatesCredentials(t *testing.T) {
+// sweep's replay must be the same create, with the same request id, or the binding stays unresolved
+// and the landed Session alive for ever.
+func TestAMainCreateReplayIsTheSameCreate(t *testing.T) {
 	e, k := newFlakyEnv(t)
 	ctx := context.Background()
 	k.down.Store(true)
@@ -51,9 +50,6 @@ func TestAMainCreateReplayCarriesTheCreatesCredentials(t *testing.T) {
 	}
 	e.waitFor("create requested", func() bool { return e.createRequested(m.SessionID) && k.creates.Load() >= 1 })
 	orig := k.last.Load()
-	if len(orig.GetCredentials()) != 0 {
-		t.Fatalf("the create carried %d credential references, want none", len(orig.GetCredentials()))
-	}
 	landed, err := k.Kagent.CreateSession(ctx, orig)
 	if err != nil {
 		t.Fatal(err)
@@ -67,8 +63,8 @@ func TestAMainCreateReplayCarriesTheCreatesCredentials(t *testing.T) {
 		t.Fatalf("ResolveCreates: %v", err)
 	}
 	replay := k.last.Load()
-	if len(replay.GetCredentials()) != 0 || replay.GetRequestId() != orig.GetRequestId() {
-		t.Fatalf("replay credentials = %v, create's = %v", replay.GetCredentials(), orig.GetCredentials())
+	if replay.GetRequestId() != orig.GetRequestId() || replay.GetAgent().GetName() != orig.GetAgent().GetName() {
+		t.Fatalf("replay = %v, create = %v", replay, orig)
 	}
 	if e.unresolved() != 0 {
 		t.Fatalf("%d creates unresolved after the replay", e.unresolved())

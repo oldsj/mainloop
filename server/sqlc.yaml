@@ -20,15 +20,6 @@ sql:
           - column: agent_bindings.mcp_grant_kind
             go_type:
               { import: github.com/oldsj/mainloop/server/internal/db/dbstate, type: MCPGrantKind }
-          - column: credentials.kind
-            go_type:
-              { import: github.com/oldsj/mainloop/server/internal/db/dbstate, type: CredentialKind }
-          - column: credentials.state
-            go_type:
-              {
-                import: github.com/oldsj/mainloop/server/internal/db/dbstate,
-                type: CredentialState
-              }
           - column: projects.merge_policy
             go_type:
               { import: github.com/oldsj/mainloop/server/internal/db/dbstate, type: MergePolicy }

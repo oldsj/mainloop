@@ -40,27 +40,6 @@ const (
 	GrantWorkspace    MCPGrantKind = "workspace"
 )
 
-// CredentialKind is credentials.kind.
-type CredentialKind string
-
-// Credential kinds.
-const (
-	CredentialGitRead CredentialKind = "git_read"
-	CredentialGitPush CredentialKind = "git_push"
-)
-
-// CredentialState is credentials.state: planned, then published, then revoked (Secret delete
-// owed), then deleted.
-type CredentialState string
-
-// Credential states.
-const (
-	CredentialPlanned   CredentialState = "planned"
-	CredentialPublished CredentialState = "published"
-	CredentialRevoked   CredentialState = "revoked"
-	CredentialDeleted   CredentialState = "deleted"
-)
-
 // MergePolicy is projects.merge_policy.
 type MergePolicy string
 

@@ -57,7 +57,7 @@ func realWorkspace(t *testing.T, e *env) (svc *workspaces.Service, fake *kagentt
 		t.Fatal(err)
 	}
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
-	svc = workspaces.New(cfg, e.pool, client, reg, nil, noDeliveries{}, projects.NewService(cfg, e.pool, nil, nil, log), log)
+	svc = workspaces.New(cfg, e.pool, client, reg, noDeliveries{}, projects.NewService(cfg, e.pool, nil, nil, log), log)
 	svc.PollEvery = 5 * time.Millisecond
 	e.proxy.Waker = svc
 	e.proxy.Sessions = client

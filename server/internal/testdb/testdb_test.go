@@ -15,7 +15,7 @@ func TestDatabaseIsMigrated(t *testing.T) {
 	var n int
 	err := d.Pool.QueryRow(context.Background(),
 		`SELECT count(*) FROM information_schema.tables
-		 WHERE table_schema = 'mainloop' AND table_name IN ('projects', 'sessions', 'credentials')`).Scan(&n)
+		 WHERE table_schema = 'mainloop' AND table_name IN ('projects', 'sessions', 'topics')`).Scan(&n)
 	if err != nil || n != 3 {
 		t.Fatalf("tables = %d, err = %v", n, err)
 	}

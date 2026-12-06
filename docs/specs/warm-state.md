@@ -262,22 +262,18 @@ archive `discarded` and falls back to cold, without touching the refresh row's h
 
 ## Credential scrubbing
 
-The archive (or, later, a seed checkpoint) must never carry a credential. This project already
-keeps every per-session credential — MCP, git-read, git-push — as a Kubernetes Secret reference
-plus a hash, re-issued fresh per binding and never embedded in session or workspace state
-(`credentials.md`: "Secrets are immutable... Mainloop needs only get, create and delete on
-Secrets"; kagent's own `Session.Credentials` doc comment: "Secret references only; forks do not
-inherit these bindings"). The warm-state archive follows the same rule by construction, not by a
-scrubbing pass that could miss something: it is built from `cache_paths` and a checkout produced
-by `setup_script`, never from a running session's environment or its credential Secrets, so there
-is nothing in it to scrub unless a setup script writes a credential into the checkout or a cache
-directory by mistake (a `.netrc`, a token baked into a lockfile mirror config). The refresh
-reconciler should reject an archive containing recognizable credential shapes (clone tokens, the
-`ml_`-prefixed Mainloop bearer format in `credentials.md`, common provider key prefixes) before
-publishing it, as a defense against that mistake, the same spirit as Codespaces/Ona's
-pre-publish scrubbing cited in #288 — but the primary control is that credentials (Git
-capabilities issued per binding, and the kagent Actor JWT for MCP) are supplied at run time and
-never flow into the archive path at all.
+The archive (or, later, a seed checkpoint) must never carry a credential. Mainloop holds no
+per-session credential: agents reach MCP with the kagent Actor JWT and GitHub with a token the
+egress gateway injects, so neither is in session or workspace state ([credentials](credentials.md)).
+The warm-state archive follows the same rule by construction, not by a scrubbing pass that could
+miss something: it is built from `cache_paths` and a checkout produced by `setup_script`, never
+from a running session's environment, so there is nothing in it to scrub unless a setup script
+writes a credential into the checkout or a cache directory by mistake (a `.netrc`, a token baked
+into a lockfile mirror config). The refresh reconciler should reject an archive containing
+recognizable credential shapes (clone tokens, common provider key prefixes) before publishing it,
+as a defense against that mistake, the same spirit as Codespaces/Ona's pre-publish scrubbing cited
+in #288 — but the primary control is that credentials are supplied at run time and never flow into
+the archive path at all.
 
 ## Owner visibility and attention
 
@@ -408,7 +404,7 @@ version `c97e3803`.
   window described above. It returned `ready` in the same call. Dev's workspace harness snapshots
   `Data` on quiesce, so the fork was allowed (production's `Full` snapshots were refused, as
   above).
-- Measured, fork: `POST /checkpoints/{id}/fork` with `fresh_conversation: false` took 0.8 s
+- Measured, fork: `POST /checkpoints/{id}/fork` with `fresh_conversation: false` (a field since removed) took 0.8 s
   (12:15:03.4 to 12:15:04.2Z) and returned a new session, already `active`, with
   `parent_session_id` set. A message sent at 12:15:21Z ran its first command at 12:15:46Z (≈ 25 s,
   including model latency), and the turn ended at 12:16:39Z.

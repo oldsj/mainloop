@@ -1,13 +1,14 @@
 // Package devloop lets a task agent iterate on the shared mainloop-dev instance the way `make
 // dev-live` does: change code, sync, read logs, run a smoke check. It never gives a workspace
 // Kubernetes credentials. The MCP listener (serve-mcp) only reads and writes durable rows in this
-// package; serve-api's reconcile loop is the only caller that holds a Kubernetes client, mirroring
-// the boundary serve-mcp already keeps for credential Secrets. See docs/specs/devloop.md.
+// package; serve-api's reconcile loop is the only caller that holds a Kubernetes client. See
+// docs/specs/devloop.md.
 package devloop
 
 import (
 	"context"
 	"errors"
+	"fmt"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -26,6 +27,19 @@ const DefaultIdleTimeout = 20 * time.Minute
 const QueueStaleAfter = 2 * time.Minute
 
 func staleSecs() float64 { return QueueStaleAfter.Seconds() }
+
+// ReleaseSession gives up a session's place in the mainloop-dev lease queue and the lease itself,
+// when the session ends. Every path that ends a session calls it with its own transaction's
+// queries (pass dbq.New(tx)), so the release commits with the end.
+func ReleaseSession(ctx context.Context, q *dbq.Queries, sessionID string) error {
+	if err := q.DropDevloopSessionQueueEntries(ctx, sessionID); err != nil {
+		return fmt.Errorf("devloop: drop queue entries of %s: %w", sessionID, err)
+	}
+	if _, err := q.DropDevloopSessionHold(ctx, &sessionID); err != nil {
+		return fmt.Errorf("devloop: drop lease of %s: %w", sessionID, err)
+	}
+	return nil
+}
 
 // LeaseStatus is what [LeaseService.Acquire] reports.
 type LeaseStatus string

@@ -130,7 +130,7 @@ func newHarness(t *testing.T, extra map[string]string) *harness {
 	h.client = client
 	pool := testdb.New(t).Pool
 	h.dq = dbq.New(pool)
-	h.svc = New(cfg, pool, client, mustRegistry(t, cfg), nil, h.dl, &projects.Service{Pool: pool, OwnerID: owner, Log: slog.New(slog.NewTextHandler(&h.logs, nil))},
+	h.svc = New(cfg, pool, client, mustRegistry(t, cfg), h.dl, &projects.Service{Pool: pool, OwnerID: owner, Log: slog.New(slog.NewTextHandler(&h.logs, nil))},
 		slog.New(slog.NewTextHandler(&h.logs, nil)))
 	h.svc.PollEvery = 5 * time.Millisecond
 	return h

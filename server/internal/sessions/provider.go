@@ -9,11 +9,11 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
-	"github.com/oldsj/mainloop/server/internal/agentauth"
 	"github.com/oldsj/mainloop/server/internal/config"
 	"github.com/oldsj/mainloop/server/internal/db"
 	"github.com/oldsj/mainloop/server/internal/db/dbq"
 	"github.com/oldsj/mainloop/server/internal/db/dbstate"
+	"github.com/oldsj/mainloop/server/internal/devloop"
 	"github.com/oldsj/mainloop/server/internal/kagent"
 	kagentapi "github.com/oldsj/mainloop/server/third_party/kagentproto/kagent/api/v1"
 )
@@ -368,7 +368,7 @@ func (s *Service) commitSwitch(
 				return fmt.Errorf("record provider history: %w", err)
 			}
 		}
-		if _, err := agentauth.RevokeInTx(ctx, q, cur.SessionID); err != nil {
+		if err := devloop.ReleaseSession(ctx, q, cur.SessionID); err != nil {
 			return err
 		}
 		requestID := uuid.NewString()

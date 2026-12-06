@@ -120,7 +120,6 @@ type CheckpointFork struct {
 	ID                    string
 	CheckpointID          string
 	SourceSessionID       string
-	FreshConversation     bool
 	Title                 string
 	State                 dbstate.ForkState
 	ForkedKagentSessionID *string
@@ -133,24 +132,6 @@ type CheckpointFork struct {
 	ReadyAt               *time.Time
 	CreatedAt             time.Time
 	UpdatedAt             time.Time
-}
-
-type Credential struct {
-	ID              string
-	Kind            dbstate.CredentialKind
-	BindingID       string
-	TokenHash       string
-	SecretName      string
-	SecretUID       *string
-	State           dbstate.CredentialState
-	CreatedAt       time.Time
-	UpdatedAt       time.Time
-	RevokedAt       *time.Time
-	Attempts        int32
-	NextAttemptAt   time.Time
-	LeaseOwner      *string
-	LeaseUntil      *time.Time
-	CreateStartedAt *time.Time
 }
 
 type Delivery struct {
