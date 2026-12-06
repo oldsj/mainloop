@@ -11,7 +11,7 @@ activity, message delivery, user attention, and publication state.
 Mainloop stores the checkout request (repository, ref, branch, depth), the declared preview
 ports and the idle timeout (stored, no longer enforced; see below). `agent_kind` accepts a configured [provider profile](providers.md) ID
 or alias; existing Claude/Codex selection is unchanged. Everything about the running state is
-read from kagent.
+read from kagent. Verified on prod on 2026-12-05 by the kagent re-scope proof: an agent cloned, branched, pushed and merged through the GitHub EgressPolicy.
 
 ## Go server (migration slice G5)
 
