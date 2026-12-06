@@ -64,11 +64,11 @@ type Database struct {
 	Password Secret `env:"DB_PASSWORD"`
 }
 
-// Identity is the single owner and the HMAC key for agent tokens.
+// Identity is the single owner and the HMAC key for preview grants.
 type Identity struct {
 	OwnerID string `env:"MAINLOOP_OWNER_ID" envDefault:"local-dev-user"`
-	// AgentTokenKey is the HMAC key for MCP and git capability tokens. It is required and has no
-	// fallback to the database password.
+	// AgentTokenKey is the HMAC key for preview grants (internal/preview). It is required and has
+	// no fallback to the database password.
 	AgentTokenKey Secret `env:"AGENT_TOKEN_KEY,required,notEmpty"`
 	// DevMode relaxes loopback Host and Origin checks.
 	DevMode bool `env:"DEV_MODE"`
@@ -596,9 +596,6 @@ func (c *Config) IsDev() bool { return c.Identity.DevMode || c.Identity.IsTestEn
 func (c *Config) ServiceOrigin(service string) string {
 	return "http://" + service + "." + c.Namespace + ".svc.cluster.local"
 }
-
-// CredentialSecretPrefix is the prefix of per-binding Secret names in the kagent namespace.
-func (c *Config) CredentialSecretPrefix() string { return c.Namespace }
 
 // FrontendOrigin is the browser origin of the frontend.
 func (c *Config) FrontendOrigin() string {

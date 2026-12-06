@@ -144,10 +144,6 @@ func serveAPI(ctx context.Context, cfg *config.Config, log *slog.Logger) error {
 	if err != nil {
 		return err
 	}
-	creds, err := newCredentials(cfg, pool, log)
-	if err != nil {
-		return err
-	}
 	attn := attention.NewService(cfg, pool, log)
 
 	var remote projects.Remote // nil when no GitHub App is configured
@@ -161,7 +157,7 @@ func serveAPI(ctx context.Context, cfg *config.Config, log *slog.Logger) error {
 	// which Agent runs a session from the sessions service, built below.
 	transcriptSvc := transcripts.NewService(cfg, pool, transcripts.FromClient(kc), nil, log)
 	kcDel := transcripts.NewFlushingKagent(kc, transcriptSvc)
-	wsSvc := workspaces.New(cfg, pool, kcDel, reg, creds, ledger, projectSvc, log, wsOpts...)
+	wsSvc := workspaces.New(cfg, pool, kcDel, reg, ledger, projectSvc, log, wsOpts...)
 	healthSvc := health.NewService(cfg, pool, kc, log)
 	live := progress.New(hub)
 	svc := sessions.NewService(cfg, pool, kcDel, reg, healthSvc, wsSvc, live, log)
@@ -230,7 +226,6 @@ func serveAPI(ctx context.Context, cfg *config.Config, log *slog.Logger) error {
 	runner.AddSweep(events.PruneSweep(pool, time.Duration(cfg.Events.RetentionHours)*time.Hour))
 	runner.AddSweep(screenshot.RetainSweep(pool))
 	wsSvc.Register(runner)
-	registerCredentials(cfg, creds, runner)
 	runner.Add(svc.DeliveryLoop())
 	runner.AddSweep(svc.EnsureSweep())
 	runner.AddSweep(svc.ResolveCreatesSweep())

@@ -116,7 +116,7 @@ existing Sessions.
 
 The chart's `kagentControlAuth.enabled` wires this, and the production values and the
 deployment's kagent run with it on (kagent in `service-token` mode, with a policy naming the
-Agents and credential Secrets Mainloop may use). The control bearer is backend-only, separate
+Agents Mainloop may use). The control bearer is backend-only, separate
 from provider authentication and per-binding MCP grants; see [credentials](specs/credentials.md).
 A genuine NOT_FOUND or deleted Session can still be replaced on the next message under the
 existing lifecycle rules.
@@ -201,9 +201,8 @@ Substrate's egress gateway inject it for the Mainloop MCP origins, and the MCP l
 against Substrate's issuer (`https://idp.ate-system.svc`) and requires its Actor to be the binding's
 current kagent Session, whose session must still be live. Git to GitHub carries the GitHub App
 installation token the gateway injects from one Secret Mainloop refreshes
-([Agent Git](specs/agent-git.md)). Mainloop issues no per-binding credential any more; the
-credential cleanup loop only deletes the Secrets of earlier MCP and Git credentials, which the
-migrations revoked ([credentials](specs/credentials.md)). Implemented; tested with fakes, not
+([Agent Git](specs/agent-git.md)). Mainloop issues no per-binding credential and keeps no
+credential Secrets ([credentials](specs/credentials.md)). Implemented; tested with fakes, not
 measured against a live kagent.
 
 **MCP.** An actor sees only the tools its role and grant allow, from one table recorded in

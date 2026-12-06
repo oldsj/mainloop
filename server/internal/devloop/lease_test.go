@@ -7,7 +7,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/oldsj/mainloop/server/internal/agentauth"
 	"github.com/oldsj/mainloop/server/internal/db/dbq"
 	"github.com/oldsj/mainloop/server/internal/devloop"
 	"github.com/oldsj/mainloop/server/internal/testdb"
@@ -336,7 +335,7 @@ func TestLeaseHoldsAppliesTheIdleExpiryRuleOfUse(t *testing.T) {
 	}
 }
 
-// TestSessionEndDropsItsQueueEntryAndHoldership proves RevokeInTx, the hook every session-ending
+// TestSessionEndDropsItsQueueEntryAndHoldership proves ReleaseSession, the hook every session-ending
 // path calls, releases the lease the session held and removes its place in line, so a session that
 // ended does not keep the dev environment blocked for the idle timeout.
 func TestSessionEndDropsItsQueueEntryAndHoldership(t *testing.T) {
@@ -349,13 +348,13 @@ func TestSessionEndDropsItsQueueEntryAndHoldership(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if _, err := agentauth.RevokeInTx(ctx, dbq.New(d.Pool), "waiting"); err != nil {
+	if err := devloop.ReleaseSession(ctx, dbq.New(d.Pool), "waiting"); err != nil {
 		t.Fatal(err)
 	}
 	if status, err := s.Status(ctx, devloop.LeaseID); err != nil || status.QueueLength != 0 {
 		t.Fatalf("after the waiting session ended: %+v, %v, want an empty queue", status, err)
 	}
-	if _, err := agentauth.RevokeInTx(ctx, dbq.New(d.Pool), "holder"); err != nil {
+	if err := devloop.ReleaseSession(ctx, dbq.New(d.Pool), "holder"); err != nil {
 		t.Fatal(err)
 	}
 	status, err := s.Status(ctx, devloop.LeaseID)

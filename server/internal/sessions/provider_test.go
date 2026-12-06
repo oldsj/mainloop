@@ -20,7 +20,6 @@ import (
 	"github.com/oldsj/mainloop/server/internal/kagent"
 	"github.com/oldsj/mainloop/server/internal/kagent/kagenttest"
 	"github.com/oldsj/mainloop/server/internal/providers"
-	"github.com/oldsj/mainloop/server/internal/reconcile"
 	"github.com/oldsj/mainloop/server/internal/sessions"
 	kagentapi "github.com/oldsj/mainloop/server/third_party/kagentproto/kagent/api/v1"
 )
@@ -279,7 +278,7 @@ func TestASwitchLeavesTheOldSessionMovesTheActorAndKeepsTheConversation(t *testi
 	}
 	reqs := e.srv.CreateRequests()
 	last := reqs[len(reqs)-1]
-	if last.GetAgent().GetName() != codexAgentName || len(last.GetCredentials()) != 0 || last.GetRequestId() == oldRequest {
+	if last.GetAgent().GetName() != codexAgentName || last.GetRequestId() == oldRequest {
 		t.Fatalf("Codex create = %v", last)
 	}
 	// The product session and its conversation are the same; nothing was replayed.
@@ -687,14 +686,10 @@ func TestConcurrentFirstUseSharesOneMain(t *testing.T) {
 	}
 }
 
-func TestAMainThatLostCoordinationAuthorityIsReplacedOnceAndItsCredentialRevoked(t *testing.T) {
+func TestAMainThatLostCoordinationAuthorityIsReplacedOnce(t *testing.T) {
 	e := providerEnv(t)
-	a := e.withCredentials()
 	ctx := context.Background()
 	old := e.mainID()
-	if _, err := a.Creds.Issue(ctx, old, dbstate.CredentialGitRead); err != nil {
-		t.Fatal(err)
-	}
 	// Reuse while the binding has active coordination authority.
 	if again := e.mainID(); again != old {
 		t.Fatalf("main changed from %s to %s", old, again)
@@ -714,11 +709,6 @@ func TestAMainThatLostCoordinationAuthorityIsReplacedOnceAndItsCredentialRevoked
 	var released bool
 	if err := e.pool.QueryRow(ctx, `SELECT main_released_at IS NOT NULL FROM agent_bindings WHERE session_id = $1`, old).Scan(&released); err != nil || !released {
 		t.Fatalf("old main released = %v, err %v", released, err)
-	}
-	for _, c := range e.credentialRows(old) {
-		if c.State == dbstate.CredentialPublished || c.State == dbstate.CredentialPlanned {
-			t.Fatalf("the replaced main's credential is %s", c.State)
-		}
 	}
 }
 
@@ -750,21 +740,6 @@ func (e *env) liveMains() (n int) {
 }
 
 // ---- helpers ------------------------------------------------------------------------------------
-
-// runCredentialCleanup runs the loop that deletes revoked credentials' Secrets. A switch does not
-// wait for it: each native identity has its own Secret name.
-func runCredentialCleanup(t *testing.T, e *env, a *authtest.Env) (stop func()) {
-	t.Helper()
-	r := reconcile.NewRunner(e.pool, quiet(), nil)
-	a.Creds.Register(r)
-	ctx, cancel := context.WithCancel(context.Background())
-	var wg sync.WaitGroup
-	wg.Go(func() { _ = r.Run(ctx) })
-	var once sync.Once
-	stop = func() { once.Do(func() { cancel(); wg.Wait() }) }
-	t.Cleanup(stop)
-	return stop
-}
 
 func TestAProviderStateIsOnTheMainThreadView(t *testing.T) {
 	e := providerEnv(t)

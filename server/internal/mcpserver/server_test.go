@@ -165,12 +165,11 @@ func (h *harness) call(path, token, tool string, args any) (*httptest.ResponseRe
 
 func TestRequiresABearer(t *testing.T) {
 	h := newHarness(t, false)
-	good := h.env.Seed(t, authtest.Agent{Role: dbstate.RoleMain, Grant: dbstate.GrantCoordination})
+	h.env.Seed(t, authtest.Agent{Role: dbstate.RoleMain, Grant: dbstate.GrantCoordination})
 	for name, token := range map[string]string{
-		"none":      "",
-		"unknown":   "ml_" + strings.Repeat("0", 64),
-		"foreign":   "sk-not-ours",
-		"wrong key": agentauth.Token([]byte("another key"), good.CredentialID),
+		"none":    "",
+		"unknown": "eyJ" + strings.Repeat("0", 64),
+		"foreign": "sk-not-ours",
 	} {
 		for _, path := range []string{mcpserver.PathOrdinary, mcpserver.PathApproval} {
 			w, _ := h.post(path, host, token, map[string]any{"jsonrpc": "2.0", "id": 1, "method": "tools/list"})

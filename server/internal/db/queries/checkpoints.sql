@@ -34,8 +34,8 @@ LIMIT sqlc.arg(limit_count);
 SELECT * FROM checkpoint_forks WHERE id = $1;
 
 -- name: InsertCheckpointFork :one
-INSERT INTO checkpoint_forks (id, checkpoint_id, source_session_id, fresh_conversation, title)
-VALUES (sqlc.arg(id), sqlc.arg(checkpoint_id), sqlc.arg(source_session_id), sqlc.arg(fresh_conversation), sqlc.arg(title))
+INSERT INTO checkpoint_forks (id, checkpoint_id, source_session_id, title)
+VALUES (sqlc.arg(id), sqlc.arg(checkpoint_id), sqlc.arg(source_session_id), sqlc.arg(title))
 RETURNING *;
 
 -- name: NoteCheckpointForkAttempt :exec

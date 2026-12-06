@@ -1,5 +1,5 @@
 // Package authtest seeds agents for tests of the MCP server and its callers, with Actor JWTs signed
-// by a test key, and runs the real git credential code with a fake Kubernetes cluster.
+// by a test key.
 package authtest
 
 import (
@@ -9,33 +9,18 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/oldsj/mainloop/server/internal/agentauth"
 	"github.com/oldsj/mainloop/server/internal/db/dbq"
 	"github.com/oldsj/mainloop/server/internal/db/dbstate"
-	"github.com/oldsj/mainloop/server/internal/k8ssecrets"
-	"github.com/oldsj/mainloop/server/internal/k8ssecrets/secretstest"
 )
 
-// Key is the AGENT_TOKEN_KEY of the test credentials.
-var Key = []byte("test-agent-token-key-0123456789ab")
-
-// Env is a database with a fake cluster and the credential service over both.
+// Env is the database agents are seeded into.
 type Env struct {
-	Pool    *pgxpool.Pool
-	Cluster *secretstest.Client
-	Creds   *agentauth.Credentials
+	Pool *pgxpool.Pool
 }
 
-// Namespace is the namespace of the fake cluster.
-const Namespace = "kagent"
-
-// NewEnv wires the credential service to pool and an empty fake cluster.
+// NewEnv seeds into pool.
 func NewEnv(pool *pgxpool.Pool) *Env {
-	cl := secretstest.New()
-	return &Env{
-		Pool: pool, Cluster: cl,
-		Creds: agentauth.NewCredentials(pool, k8ssecrets.New(cl, Namespace), Key, "mainloop", nil),
-	}
+	return &Env{Pool: pool}
 }
 
 // Agent describes an agent to seed.
@@ -50,9 +35,6 @@ type Agent struct {
 	Parent string
 	// AgentNamespace and AgentName pin the binding's kagent Agent.
 	AgentNamespace, AgentName string
-	// GitRead issues the binding's git read credential while its session is live, for tests of the
-	// credential lifecycle.
-	GitRead bool
 }
 
 // Seeded is a seeded agent with its bearer.
@@ -61,8 +43,6 @@ type Seeded struct {
 	UserID    string
 	// KagentSessionID is the binding's kagent Session, the one Token's Actor runs.
 	KagentSessionID string
-	// CredentialID is the git read credential issued with Agent.GitRead.
-	CredentialID string
 	// Token is a valid Actor JWT for the binding's kagent Session.
 	Token string
 }
@@ -104,15 +84,6 @@ func (e *Env) Seed(t testing.TB, a Agent) Seeded {
 		}
 	}
 	out := Seeded{SessionID: id, UserID: a.User, KagentSessionID: ksid, Token: ActorToken(ksid)}
-	// The credential is issued while the session is live, as in production; a session that ends
-	// afterwards keeps its row until something revokes it.
-	if a.GitRead {
-		issued, err := e.Creds.Issue(ctx, id, dbstate.CredentialGitRead)
-		if err != nil {
-			t.Fatalf("seed credential: %v", err)
-		}
-		out.CredentialID = issued.CredentialID
-	}
 	if _, err := e.Pool.Exec(ctx, `UPDATE sessions SET status = $2 WHERE id = $1`, id, string(a.Status)); err != nil {
 		t.Fatalf("seed status: %v", err)
 	}

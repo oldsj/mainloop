@@ -47,15 +47,8 @@ func TestCreateBindsOneSessionAndPublishes(t *testing.T) {
 		t.Fatalf("sessions: %d", len(ss))
 	}
 	row := h.row(w.WorkspaceId)
-	// kagent gets no workspace: the agent clones the repository and checks out its branch itself.
-	reqs := h.fake.CreateRequests()
-	if len(reqs) == 0 {
+	if len(h.fake.CreateRequests()) == 0 {
 		t.Fatal("no create request")
-	}
-	for _, r := range reqs {
-		if r.GetWorkspace() != nil || r.GetDevelopmentEnvironment() != nil {
-			t.Fatalf("create request carries a workspace: %v", r)
-		}
 	}
 	if row.RepoURL != "https://github.com/oldsj/mainloop" || !strings.HasPrefix(row.Branch, "mainloop/") {
 		t.Fatalf("row %+v", row)
@@ -97,7 +90,7 @@ func TestOwnerWorkspaceRunsOnTheProjectHarnessAgent(t *testing.T) {
 
 	plain := h.running()
 	if req := createOf(plain); req.GetAgent().GetNamespace() != h.cfg.Kagent.Namespace ||
-		req.GetAgent().GetName() != h.cfg.Kagent.WorkspaceClaudeAgent || req.GetDevelopmentEnvironment() != nil {
+		req.GetAgent().GetName() != h.cfg.Kagent.WorkspaceClaudeAgent {
 		t.Fatalf("a project with no Harness: %v", req)
 	}
 
@@ -117,7 +110,7 @@ func TestOwnerWorkspaceRunsOnTheProjectHarnessAgent(t *testing.T) {
 		t.Fatalf("recorded agent %s/%s", r.AgentNamespace, r.AgentName)
 	}
 	if req := createOf(w); req.GetAgent().GetNamespace() != "kagent" ||
-		req.GetAgent().GetName() != "claude-workspace-mainloop-dev" || req.GetDevelopmentEnvironment() != nil {
+		req.GetAgent().GetName() != "claude-workspace-mainloop-dev" {
 		t.Fatalf("a project with a Harness: %v", req)
 	}
 }

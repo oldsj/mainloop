@@ -51,13 +51,6 @@ func TestStateConstantsMatchChecks(t *testing.T) {
 			string(dbstate.RoleMain), string(dbstate.RoleChild), string(dbstate.RoleAgent), string(dbstate.RoleSupervisor))},
 		{"agent_bindings", "mcp_grant_kind", strs(
 			string(dbstate.GrantNone), string(dbstate.GrantCoordination), string(dbstate.GrantWorkspace))},
-		// "mcp" is no longer issued; 01320 revoked the live ones, and the column keeps the value until
-		// the cleanup loop has deleted their Secrets.
-		{"credentials", "kind", strs(
-			"mcp", string(dbstate.CredentialGitRead), string(dbstate.CredentialGitPush))},
-		{"credentials", "state", strs(
-			string(dbstate.CredentialPlanned), string(dbstate.CredentialPublished),
-			string(dbstate.CredentialRevoked), string(dbstate.CredentialDeleted))},
 		{"topic_records", "kind", strs(
 			string(dbstate.RecordNote), string(dbstate.RecordDecision), string(dbstate.RecordPending), string(dbstate.RecordReport))},
 		{"topic_records", "status", strs(string(dbstate.RecordOpen), string(dbstate.RecordDone))},

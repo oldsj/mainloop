@@ -10,51 +10,6 @@ import (
 	"github.com/oldsj/mainloop/server/internal/kagent/kagenttest"
 )
 
-// A workspace whose create landed (with its credential reference) but whose reply was lost, then
-// the owner cancels the session, which revokes the credential, and deletes the workspace. The delete
-// replays the create to find the Session; kagent refuses a replay whose credentials differ, so the
-// replay must carry the same reference even though the credential is revoked.
-func TestADeleteReplayAfterCancelCarriesTheCreatesCredential(t *testing.T) {
-	h := newHarness(t, slow)
-	h.withCredentials()
-	ss := h.ledger()
-	h.run()
-	h.fake.FailNext(kagent.ProcCreateSession, kagenttest.Fault{Drop: true})
-	w, err := h.create(api.CreateWorkspaceRequest{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	// The create doCreate sent never reached the fake's log, so send the same one.
-	req := h.row(w.WorkspaceId).createRequest()
-	landed, err := h.client.CreateSession(bg, req)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := ss.Cancel(bg, w.WorkspaceId); err != nil {
-		t.Fatal(err)
-	}
-	for _, c := range h.credentialRows(w.WorkspaceId) {
-		if c.State == dbstate.CredentialPublished {
-			t.Fatalf("credential still published after cancel: %+v", c)
-		}
-	}
-	h.svc.Config.Workspaces.OperationWait = 5e9
-	if err := h.svc.Delete(bg, w.WorkspaceId); err != nil {
-		t.Fatalf("Delete: %v", err)
-	}
-	reqs := h.fake.CreateRequests()
-	last := reqs[len(reqs)-1]
-	if len(last.GetCredentials()) != 0 {
-		t.Fatalf("delete replay credentials = %v, want none, as the create sent", last.GetCredentials())
-	}
-	if _, alive := h.fake.Session(landed.GetId()); alive {
-		t.Error("the Session the lost-reply create made is still alive")
-	}
-	if h.workspaceCount() != 0 {
-		t.Errorf("%d workspace rows left", h.workspaceCount())
-	}
-}
-
 // A workspace whose create landed but whose reply was lost, then gave up; the owner cancels and
 // archives its session. The sweep starts a delete op for it (it has no Session id to delete by), the
 // op replays the create and deletes the Session, and the binding stops blocking the orphan sweep.

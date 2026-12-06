@@ -509,14 +509,14 @@ func (s *Service) checkStillPinned(ctx context.Context, checkpointID string) err
 // same project, provider profile and Agent as the checkpoint's source session, and parent_session_id
 // set to it. Calling again with requestID continues an interrupted attempt or returns its recorded
 // outcome.
-func (s *Service) Fork(ctx context.Context, checkpointID, requestID string, freshConversation bool, title string) (ForkResult, error) {
+func (s *Service) Fork(ctx context.Context, checkpointID, requestID, title string) (ForkResult, error) {
 	if _, err := uuid.Parse(requestID); err != nil {
 		return ForkResult{}, fmt.Errorf("%w: the request id is not a UUID", ErrInvalid)
 	}
 	if s.Kagent == nil {
 		return ForkResult{}, &KagentError{Err: errors.New("kagent is not configured")}
 	}
-	row, err := s.beginFork(ctx, checkpointID, requestID, freshConversation, title)
+	row, err := s.beginFork(ctx, checkpointID, requestID, title)
 	if err != nil {
 		return ForkResult{}, err
 	}
@@ -526,7 +526,7 @@ func (s *Service) Fork(ctx context.Context, checkpointID, requestID string, fres
 // beginFork returns the fork intent for requestID, writing it when it is new. Resolving the
 // checkpoint's source session needs a kagent read (GetCheckpoint); the intent row is written only
 // after that read settles, never while holding it across a transaction.
-func (s *Service) beginFork(ctx context.Context, checkpointID, requestID string, fresh bool, title string) (dbq.CheckpointFork, error) {
+func (s *Service) beginFork(ctx context.Context, checkpointID, requestID, title string) (dbq.CheckpointFork, error) {
 	if r, err := dbq.New(s.Pool).GetCheckpointFork(ctx, requestID); err == nil {
 		if r.CheckpointID != checkpointID {
 			return dbq.CheckpointFork{}, fmt.Errorf("%w: the request id belongs to another checkpoint", ErrInvalid)
@@ -557,7 +557,7 @@ func (s *Service) beginFork(ctx context.Context, checkpointID, requestID string,
 			return fmt.Errorf("get fork intent: %w", err)
 		}
 		out, err = q.InsertCheckpointFork(ctx, dbq.InsertCheckpointForkParams{
-			ID: requestID, CheckpointID: checkpointID, SourceSessionID: src.ID, FreshConversation: fresh, Title: title,
+			ID: requestID, CheckpointID: checkpointID, SourceSessionID: src.ID, Title: title,
 		})
 		if err != nil {
 			return fmt.Errorf("record fork intent: %w", err)
@@ -595,7 +595,7 @@ func (s *Service) acceptFork(ctx context.Context, r dbq.CheckpointFork) (dbq.Che
 	cctx, cancel := context.WithTimeout(ctx, checkpointCallTimeout)
 	defer cancel()
 	forked, err := s.Kagent.ForkSession(cctx, &kagentapi.ForkSessionRequest{
-		CheckpointId: r.CheckpointID, RequestId: r.ID, FreshConversation: r.FreshConversation,
+		CheckpointId: r.CheckpointID, RequestId: r.ID,
 	})
 	if reason := classifyKagentFailure(err); reason != "" {
 		detail := safeDetail(err.Error())

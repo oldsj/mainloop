@@ -10,10 +10,10 @@ import (
 	"connectrpc.com/connect"
 	"github.com/jackc/pgx/v5"
 
-	"github.com/oldsj/mainloop/server/internal/agentauth"
 	"github.com/oldsj/mainloop/server/internal/api"
 	"github.com/oldsj/mainloop/server/internal/db/dbq"
 	"github.com/oldsj/mainloop/server/internal/db/dbstate"
+	"github.com/oldsj/mainloop/server/internal/devloop"
 	"github.com/oldsj/mainloop/server/internal/events"
 	"github.com/oldsj/mainloop/server/internal/kagent"
 	"github.com/oldsj/mainloop/server/internal/reconcile"
@@ -183,12 +183,10 @@ func (s *Service) finalize(ctx context.Context, c reconcile.Claim, op dbq.Worksp
 			}
 		}
 		if res.purge {
-			// The session row goes first: an Issue that planned a credential holds it FOR SHARE, so the
-			// delete waits for that plan to commit and the revoke after it sees the row.
 			if _, err := q.DeleteSession(ctx, w.ID); err != nil {
 				return false, err
 			}
-			if _, err := agentauth.RevokeInTx(ctx, q, w.ID); err != nil {
+			if err := devloop.ReleaseSession(ctx, q, w.ID); err != nil {
 				return false, err
 			}
 		}
@@ -261,10 +259,6 @@ func classify(err error) (permanent bool, reason string) {
 	var ou *kagent.OutcomeUnknown
 	var uc *unconfirmed
 	switch {
-	case errors.Is(err, agentauth.ErrBindingEnded):
-		return true, "the workspace's agent credential cannot be issued"
-	case errors.Is(err, agentauth.ErrCleanupPending), errors.Is(err, agentauth.ErrRevoked):
-		return false, "the workspace's previous agent credential is still being cleaned up"
 	case errors.As(err, &cfg):
 		return true, "kagent refused Mainloop's credentials"
 	case errors.As(err, &se):

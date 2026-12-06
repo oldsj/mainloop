@@ -11,7 +11,6 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/oldsj/mainloop/server/internal/agentauth"
 	"github.com/oldsj/mainloop/server/internal/config"
 	"github.com/oldsj/mainloop/server/internal/db"
 	"github.com/oldsj/mainloop/server/internal/kagent"
@@ -25,14 +24,13 @@ const (
 )
 
 // New builds the workspace service. Every collaborator is an argument: kagent and the provider
-// registry run the lifecycle, creds publishes each agent's MCP credential, deliveries tells idle
-// suspend whether a turn is open, and importer creates the project of a workspace requested by
-// repository.
-func New(cfg *config.Config, pool *pgxpool.Pool, k Kagent, reg *providers.Registry, creds *agentauth.Credentials,
+// registry run the lifecycle, deliveries tells idle suspend whether a turn is open, and importer
+// creates the project of a workspace requested by repository.
+func New(cfg *config.Config, pool *pgxpool.Pool, k Kagent, reg *providers.Registry,
 	deliveries Deliveries, importer ProjectImporter, log *slog.Logger, opts ...Option) *Service {
 	s := &Service{
 		Pool: pool, Kagent: k, Providers: reg, Config: cfg, Log: log, OwnerID: cfg.Identity.OwnerID,
-		Credentials: creds, Deliveries: deliveries, Projects: importer,
+		Deliveries: deliveries, Projects: importer,
 	}
 	for _, o := range opts {
 		o(s)
@@ -78,9 +76,9 @@ func RunSweepOrphans(ctx context.Context, args []string, stdout, stderr io.Write
 		_, _ = fmt.Fprintf(stderr, "sweep-orphans: %v\n", err)
 		return exitFailure
 	}
-	// The orphan sweep lists and deletes Sessions: it publishes no credential, reads no delivery
-	// ledger and imports no project, so those collaborators are absent.
-	svc := New(cfg, pool, client, reg, nil, nil, nil, slog.New(slog.NewTextHandler(stderr, nil)))
+	// The orphan sweep lists and deletes Sessions: it reads no delivery ledger and imports no
+	// project, so those collaborators are absent.
+	svc := New(cfg, pool, client, reg, nil, nil, slog.New(slog.NewTextHandler(stderr, nil)))
 	if *forget != "" {
 		return forgetAgent(ctx, svc, *forget, stdout, stderr)
 	}

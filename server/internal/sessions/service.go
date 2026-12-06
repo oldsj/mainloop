@@ -39,11 +39,11 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/oldsj/mainloop/server/internal/agentauth"
 	"github.com/oldsj/mainloop/server/internal/config"
 	"github.com/oldsj/mainloop/server/internal/db"
 	"github.com/oldsj/mainloop/server/internal/db/dbq"
 	"github.com/oldsj/mainloop/server/internal/db/dbstate"
+	"github.com/oldsj/mainloop/server/internal/devloop"
 	"github.com/oldsj/mainloop/server/internal/kagent"
 	"github.com/oldsj/mainloop/server/internal/progress"
 	"github.com/oldsj/mainloop/server/internal/providers"
@@ -362,10 +362,10 @@ func (s *Service) ensureMain(ctx context.Context, tx pgx.Tx) (dbq.GetMainBinding
 		return row, fmt.Errorf("get main session: %w", err)
 	}
 	if err == nil {
-		// The old binding keeps its row, history and Session. It stops owning the slot and
-		// authenticating in the same transaction that creates its replacement.
-		if _, err := agentauth.RevokeInTx(ctx, q, row.SessionID); err != nil {
-			return row, fmt.Errorf("revoke the released main's credential: %w", err)
+		// The old binding keeps its row, history and Session. It stops owning the slot and the
+		// mainloop-dev lease in the same transaction that creates its replacement.
+		if err := devloop.ReleaseSession(ctx, q, row.SessionID); err != nil {
+			return row, fmt.Errorf("release the released main's dev lease: %w", err)
 		}
 		if _, err := q.ReleaseMainBinding(ctx, row.SessionID); err != nil {
 			return row, fmt.Errorf("release the main session: %w", err)

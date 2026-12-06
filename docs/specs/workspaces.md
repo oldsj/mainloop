@@ -526,7 +526,7 @@ valid cookie. An open WebSocket or long response holds a keep-awake lease; each 
 seconds) checks the workspace still resolves and closes the stream when it does not.
 
 Not covered: there is no server-side revocation of an unexpired cookie other than the workspace
-ending or rotating `AGENT_TOKEN_KEY` (which also rotates agent tokens). Signing out of the app does
+ending or rotating `AGENT_TOKEN_KEY`. Signing out of the app does
 not end preview cookies already set. Agents test their own dev server on loopback inside the
 workspace, not through the preview host.
 

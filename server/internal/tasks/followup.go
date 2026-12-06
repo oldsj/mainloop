@@ -58,8 +58,7 @@ func (r FollowUpResult) API() api.TaskFollowUpResult {
 //     session's next turn, and moves back to running: someone answered, and the task's completion
 //     waits for the agent's next report.
 //   - A completed coordination task reopens on the same attempt and session: the attempt is active
-//     again with a fresh stop fence and capacity, the session takes messages again, and the
-//     delivery loop republishes the binding's MCP credential before it sends.
+//     again with a fresh stop fence and capacity, and the session takes messages again.
 //
 // The kagent Session is checked first: a follow-up to a Session kagent no longer has is refused
 // (session_gone) rather than sent to a new, empty Session; an asleep one is fine, the send wakes
@@ -154,7 +153,7 @@ func (s *Service) FollowUp(ctx context.Context, p Principal, in FollowUpInput) (
 
 // followUpTarget reads, before any lock, the task a follow-up names and the attempt whose session
 // will take it, and refuses what can never take one. The transaction checks it all again. The reads
-// are in a transaction of their own so a revoked credential is refused before anything is read.
+// are in a transaction of their own, so they see one snapshot.
 func (s *Service) followUpTarget(ctx context.Context, p Principal, id string) (t dbq.Task, a dbq.TaskAttempt, err error) {
 	err = db.InTx(ctx, s.Pool, func(tx pgx.Tx) error {
 		q := dbq.New(tx)

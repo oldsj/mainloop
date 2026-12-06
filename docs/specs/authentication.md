@@ -166,7 +166,7 @@ gets `401` rather than a `422` that describes the contract. A path no operation 
 
 ## Out of scope
 
-- The MCP listener (`:8002`) keeps its own per-binding credentials ([credentials](credentials.md)).
+- The MCP listener (`:8002`) authenticates agents by the kagent Actor JWT ([credentials](credentials.md)).
   Mainloop serves no Git; agents use Git straight against GitHub ([Agent Git](agent-git.md)).
 - kagent never calls the owner API.
 - There are no GitHub webhooks.

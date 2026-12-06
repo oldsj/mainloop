@@ -4026,11 +4026,6 @@ export interface components {
        * @description Idempotency key chosen by the caller; repeat it to retry or poll the same fork.
        */
       request_id: string;
-      /**
-       * @description Keep the forked runtime's workspace and caches but start with no A2A history and no native agent conversation. False (the default) keeps the full conversation up to the checkpoint.
-       * @default false
-       */
-      fresh_conversation: boolean;
       /** @description Title for the forked session; defaults to "Fork of <source title>". */
       title?: string;
     };

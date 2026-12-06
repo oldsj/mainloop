@@ -133,30 +133,34 @@ WHERE session_id = $1;
 -- name: DeleteAgentBinding :execrows
 DELETE FROM agent_bindings WHERE session_id = $1;
 
--- Credentials
+-- name: SetBindingGrant :one
+UPDATE agent_bindings SET mcp_grant_kind = $2, updated_at = now() WHERE session_id = $1 RETURNING *;
 
--- name: CreateCredential :one
-INSERT INTO credentials (id, kind, binding_id, token_hash, secret_name)
-VALUES ($1, $2, $3, $4, $5)
-RETURNING *;
-
--- name: GetCredential :one
-SELECT * FROM credentials WHERE id = $1;
-
--- name: ListCredentialsByBinding :many
-SELECT * FROM credentials WHERE binding_id = $1 ORDER BY created_at, id;
-
--- name: MarkCredentialPublished :one
-UPDATE credentials
-SET state = 'published', secret_uid = $2, updated_at = now()
-WHERE id = $1 AND state = 'planned'
-RETURNING *;
-
--- name: MarkCredentialRevoked :one
-UPDATE credentials
-SET state = 'revoked', secret_uid = coalesce(secret_uid, $2), revoked_at = now(), updated_at = now()
-WHERE id = $1 AND state IN ('planned', 'published')
-RETURNING *;
+-- name: GetMCPActor :one
+-- The binding whose current kagent Session is the one an Actor JWT names, with its session. A
+-- retired identity of a main thread, or a binding or session that is gone, matches nothing.
+SELECT
+    b.session_id AS binding_id,
+    b.kind AS agent_kind,
+    b.role AS role,
+    b.mcp_grant_kind AS mcp_grant_kind,
+    b.parent_session_id AS parent_session_id,
+    s.user_id AS user_id,
+    s.status AS session_status,
+    s.archived_at AS session_archived_at,
+    s.project_id AS project_id,
+    -- The Agent the binding runs on, or the one its create named: the permission-mode gate of
+    -- command.exec reads it.
+    COALESCE(b.kagent_agent_namespace, b.kagent_create_agent_namespace) AS agent_namespace,
+    COALESCE(b.kagent_agent_name, b.kagent_create_agent_name) AS agent_name,
+    -- The open-web web_fetch tool: the session's own flag, or its task's (docs/specs/web-fetch.md).
+    (b.web_fetch OR EXISTS (
+        SELECT 1 FROM task_attempts AS a JOIN tasks AS t ON t.id = a.task_id
+        WHERE a.binding_id = b.session_id AND t.web_fetch
+    ))::boolean AS web_fetch
+FROM agent_bindings AS b
+JOIN sessions AS s ON s.id = b.session_id
+WHERE b.kagent_session_id = sqlc.arg(kagent_session_id)::text;
 
 -- Topics
 

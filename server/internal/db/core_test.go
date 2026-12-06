@@ -207,61 +207,6 @@ func TestAgentBindingsRoundTrip(t *testing.T) {
 	}
 }
 
-func TestCredentialsLifecycle(t *testing.T) {
-	ctx := context.Background()
-	d := testdb.New(t)
-	q := dbq.New(d.Pool)
-	hash := strings.Repeat("ab", 32)
-
-	c, err := q.CreateCredential(ctx, dbq.CreateCredentialParams{
-		ID: "c1", Kind: dbstate.CredentialGitRead, BindingID: "s1", TokenHash: hash, SecretName: "mainloop-git-read-s1",
-	})
-	if err != nil || c.State != dbstate.CredentialPlanned || c.SecretUID != nil {
-		t.Fatalf("create = %+v, %v", c, err)
-	}
-	// One live credential per binding and kind.
-	_, err = q.CreateCredential(ctx, dbq.CreateCredentialParams{
-		ID: "c2", Kind: dbstate.CredentialGitRead, BindingID: "s1", TokenHash: strings.Repeat("cd", 32), SecretName: "other",
-	})
-	if pgCode(err) != pgUniqueViolation {
-		t.Errorf("second live credential: err = %v", err)
-	}
-
-	c, err = q.MarkCredentialPublished(ctx, dbq.MarkCredentialPublishedParams{ID: "c1", SecretUID: ptr("uid-1")})
-	if err != nil || c.State != dbstate.CredentialPublished || *c.SecretUID != "uid-1" {
-		t.Fatalf("published = %+v, %v", c, err)
-	}
-	if _, err := q.MarkCredentialPublished(ctx, dbq.MarkCredentialPublishedParams{ID: "c1", SecretUID: ptr("uid-2")}); !errors.Is(err, pgx.ErrNoRows) {
-		t.Errorf("publish twice: %v", err)
-	}
-
-	// Revoking keeps the UID recorded at publish; the delete precondition needs that one.
-	c, err = q.MarkCredentialRevoked(ctx, dbq.MarkCredentialRevokedParams{ID: "c1", SecretUID: ptr("other-uid")})
-	if err != nil || c.State != dbstate.CredentialRevoked || c.RevokedAt == nil || *c.SecretUID != "uid-1" {
-		t.Fatalf("revoked = %+v, %v", c, err)
-	}
-	// While the Secret delete is owed, its name stays taken.
-	_, err = q.CreateCredential(ctx, dbq.CreateCredentialParams{
-		ID: "c3", Kind: dbstate.CredentialGitRead, BindingID: "s1", TokenHash: strings.Repeat("ef", 32), SecretName: "mainloop-git-read-s1",
-	})
-	if pgCode(err) != pgUniqueViolation {
-		t.Errorf("reused Secret name before delete: err = %v", err)
-	}
-	if _, err := d.Pool.Exec(ctx, `UPDATE credentials SET state = 'deleted' WHERE id = 'c1'`); err != nil {
-		t.Fatal(err)
-	}
-	// A new credential can now take the name and the binding slot.
-	if _, err := q.CreateCredential(ctx, dbq.CreateCredentialParams{
-		ID: "c4", Kind: dbstate.CredentialGitRead, BindingID: "s1", TokenHash: strings.Repeat("12", 32), SecretName: "mainloop-git-read-s1",
-	}); err != nil {
-		t.Errorf("reissue after delete: %v", err)
-	}
-	all, err := q.ListCredentialsByBinding(ctx, "s1")
-	if err != nil || len(all) != 2 {
-		t.Errorf("by binding = %d, %v", len(all), err)
-	}
-}
-
 func TestTopicsRoundTrip(t *testing.T) {
 	ctx := context.Background()
 	q := dbq.New(testdb.New(t).Pool)
@@ -365,33 +310,6 @@ func TestStateChecks(t *testing.T) {
 			}
 		}
 	})
-	t.Run("credential kind, state and hash", func(t *testing.T) {
-		good := strings.Repeat("0a", 32)
-		for i, k := range []dbstate.CredentialKind{dbstate.CredentialGitRead, dbstate.CredentialGitPush} {
-			_, err := q.CreateCredential(ctx, dbq.CreateCredentialParams{
-				ID: string(k), Kind: k, BindingID: "x", TokenHash: strings.Repeat(string(rune('a'+i)), 64), SecretName: string(k),
-			})
-			if err != nil {
-				t.Errorf("kind %q rejected: %v", k, err)
-			}
-		}
-		for name, p := range map[string]dbq.CreateCredentialParams{
-			"kind":           {ID: "k", Kind: "ssh", BindingID: "x", TokenHash: good, SecretName: "k"},
-			"short hash":     {ID: "h1", Kind: dbstate.CredentialGitRead, BindingID: "y", TokenHash: "abc", SecretName: "h1"},
-			"plaintext hash": {ID: "h2", Kind: dbstate.CredentialGitRead, BindingID: "y", TokenHash: "ml_" + strings.Repeat("a", 61), SecretName: "h2"},
-			"upper-case hex": {ID: "h3", Kind: dbstate.CredentialGitRead, BindingID: "y", TokenHash: strings.Repeat("AB", 32), SecretName: "h3"},
-		} {
-			if _, err := q.CreateCredential(ctx, p); pgCode(err) != pgCheckViolation {
-				t.Errorf("%s: accepted: %v", name, err)
-			}
-		}
-	})
-	// A create whose reply was lost publishes with the name alone (00560).
-	t.Run("credential can be published without a Secret UID", func(t *testing.T) {
-		if _, err := q.MarkCredentialPublished(ctx, dbq.MarkCredentialPublishedParams{ID: string(dbstate.CredentialGitRead)}); err != nil {
-			t.Errorf("published without a UID: %v", err)
-		}
-	})
 	t.Run("topic record", func(t *testing.T) {
 		for _, k := range []dbstate.TopicRecordKind{dbstate.RecordNote, dbstate.RecordDecision, dbstate.RecordPending, dbstate.RecordReport} {
 			if _, err := q.CreateTopicRecord(ctx, dbq.CreateTopicRecordParams{ID: string(k), TopicID: "tp", Kind: k, Text: "x"}); err != nil {
@@ -406,19 +324,4 @@ func TestStateChecks(t *testing.T) {
 			t.Errorf("bad status accepted: %v", err)
 		}
 	})
-}
-
-// Revoking a credential that never published may fill in the UID a resolver found by name.
-func TestRevokePlannedCredentialRecordsObservedUID(t *testing.T) {
-	ctx := context.Background()
-	q := dbq.New(testdb.New(t).Pool)
-	if _, err := q.CreateCredential(ctx, dbq.CreateCredentialParams{
-		ID: "c1", Kind: dbstate.CredentialGitPush, BindingID: "s1", TokenHash: strings.Repeat("ab", 32), SecretName: "n1",
-	}); err != nil {
-		t.Fatal(err)
-	}
-	c, err := q.MarkCredentialRevoked(ctx, dbq.MarkCredentialRevokedParams{ID: "c1", SecretUID: ptr("observed")})
-	if err != nil || c.SecretUID == nil || *c.SecretUID != "observed" {
-		t.Fatalf("revoked planned = %+v, %v", c, err)
-	}
 }

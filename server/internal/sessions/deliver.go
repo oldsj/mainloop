@@ -14,7 +14,6 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
-	"github.com/oldsj/mainloop/server/internal/agentauth"
 	"github.com/oldsj/mainloop/server/internal/agentcontext"
 	"github.com/oldsj/mainloop/server/internal/api"
 	"github.com/oldsj/mainloop/server/internal/db"
@@ -590,23 +589,14 @@ func (t *turn) send(ctx context.Context) (reconcile.Outcome, error) {
 				"message_id", t.c.ID, "workspace", *t.d.WorkspaceID, "age", age.Round(time.Second), "waiting_for", err.Error())
 			return reconcile.RetryAfter(t.s.opts().UncertainRecheck), nil
 		}
-		if errors.Is(err, agentauth.ErrCleanupPending) || errors.Is(err, agentauth.ErrRevoked) {
-			// The binding's previous credential Secret is still being deleted, or a revoke landed
-			// mid-publish. Both clear on their own, so this waits without using up an attempt.
-			t.s.log().WarnContext(ctx, "delivery is waiting for a credential", "message_id", t.c.ID, "error", err)
-			return reconcile.RetryAfter(t.s.opts().UncertainRecheck), nil
-		}
-		if errors.Is(err, agentauth.ErrBindingEnded) {
-			return t.settle(ctx, dbstate.DeliveryFailed, NotSentPrefix+err.Error(), nil, false)
-		}
 		var cfg *kagent.ConfigError
 		if errors.As(err, &cfg) || errors.Is(err, errWorkspaceSessionGone) || errors.Is(err, errTaskSessionGone) ||
 			errors.Is(err, errSessionUnrecoverable) {
 			return t.settle(ctx, dbstate.DeliveryFailed,
 				NotSentPrefix+"could not prepare the kagent session: "+err.Error(), nil, false)
 		}
-		// Failures are counted apart from claims: waiting for a credential cleanup or recovering a
-		// lease claims the row again without being a failure.
+		// Failures are counted apart from claims: recovering a lease claims the row again without
+		// being a failure.
 		failures, ferr := dbq.New(t.s.Pool).NoteCreateFailure(ctx, dbq.NoteCreateFailureParams{
 			ID: t.c.ID, LeaseOwner: &t.c.Owner, Attempts: int32(t.c.Attempts)}) //nolint:gosec // a small counter
 		if errors.Is(ferr, pgx.ErrNoRows) {

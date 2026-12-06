@@ -8,6 +8,7 @@ package dbq
 import (
 	"context"
 	"encoding/json"
+	"time"
 
 	"github.com/oldsj/mainloop/server/internal/db/dbstate"
 )
@@ -88,51 +89,6 @@ func (q *Queries) CreateAgentBinding(ctx context.Context, arg CreateAgentBinding
 		&i.ModelOverride,
 		&i.EffortOverride,
 		&i.WebFetch,
-	)
-	return i, err
-}
-
-const createCredential = `-- name: CreateCredential :one
-
-INSERT INTO credentials (id, kind, binding_id, token_hash, secret_name)
-VALUES ($1, $2, $3, $4, $5)
-RETURNING id, kind, binding_id, token_hash, secret_name, secret_uid, state, created_at, updated_at, revoked_at, attempts, next_attempt_at, lease_owner, lease_until, create_started_at
-`
-
-type CreateCredentialParams struct {
-	ID         string
-	Kind       dbstate.CredentialKind
-	BindingID  string
-	TokenHash  string
-	SecretName string
-}
-
-// Credentials
-func (q *Queries) CreateCredential(ctx context.Context, arg CreateCredentialParams) (Credential, error) {
-	row := q.db.QueryRow(ctx, createCredential,
-		arg.ID,
-		arg.Kind,
-		arg.BindingID,
-		arg.TokenHash,
-		arg.SecretName,
-	)
-	var i Credential
-	err := row.Scan(
-		&i.ID,
-		&i.Kind,
-		&i.BindingID,
-		&i.TokenHash,
-		&i.SecretName,
-		&i.SecretUID,
-		&i.State,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-		&i.RevokedAt,
-		&i.Attempts,
-		&i.NextAttemptAt,
-		&i.LeaseOwner,
-		&i.LeaseUntil,
-		&i.CreateStartedAt,
 	)
 	return i, err
 }
@@ -546,29 +502,64 @@ func (q *Queries) GetAgentBindingByKagentSession(ctx context.Context, kagentSess
 	return i, err
 }
 
-const getCredential = `-- name: GetCredential :one
-SELECT id, kind, binding_id, token_hash, secret_name, secret_uid, state, created_at, updated_at, revoked_at, attempts, next_attempt_at, lease_owner, lease_until, create_started_at FROM credentials WHERE id = $1
+const getMCPActor = `-- name: GetMCPActor :one
+SELECT
+    b.session_id AS binding_id,
+    b.kind AS agent_kind,
+    b.role AS role,
+    b.mcp_grant_kind AS mcp_grant_kind,
+    b.parent_session_id AS parent_session_id,
+    s.user_id AS user_id,
+    s.status AS session_status,
+    s.archived_at AS session_archived_at,
+    s.project_id AS project_id,
+    -- The Agent the binding runs on, or the one its create named: the permission-mode gate of
+    -- command.exec reads it.
+    COALESCE(b.kagent_agent_namespace, b.kagent_create_agent_namespace) AS agent_namespace,
+    COALESCE(b.kagent_agent_name, b.kagent_create_agent_name) AS agent_name,
+    -- The open-web web_fetch tool: the session's own flag, or its task's (docs/specs/web-fetch.md).
+    (b.web_fetch OR EXISTS (
+        SELECT 1 FROM task_attempts AS a JOIN tasks AS t ON t.id = a.task_id
+        WHERE a.binding_id = b.session_id AND t.web_fetch
+    ))::boolean AS web_fetch
+FROM agent_bindings AS b
+JOIN sessions AS s ON s.id = b.session_id
+WHERE b.kagent_session_id = $1::text
 `
 
-func (q *Queries) GetCredential(ctx context.Context, id string) (Credential, error) {
-	row := q.db.QueryRow(ctx, getCredential, id)
-	var i Credential
+type GetMCPActorRow struct {
+	BindingID         string
+	AgentKind         string
+	Role              dbstate.BindingRole
+	MCPGrantKind      dbstate.MCPGrantKind
+	ParentSessionID   *string
+	UserID            string
+	SessionStatus     dbstate.SessionStatus
+	SessionArchivedAt *time.Time
+	ProjectID         *string
+	AgentNamespace    *string
+	AgentName         *string
+	WebFetch          bool
+}
+
+// The binding whose current kagent Session is the one an Actor JWT names, with its session. A
+// retired identity of a main thread, or a binding or session that is gone, matches nothing.
+func (q *Queries) GetMCPActor(ctx context.Context, kagentSessionID string) (GetMCPActorRow, error) {
+	row := q.db.QueryRow(ctx, getMCPActor, kagentSessionID)
+	var i GetMCPActorRow
 	err := row.Scan(
-		&i.ID,
-		&i.Kind,
 		&i.BindingID,
-		&i.TokenHash,
-		&i.SecretName,
-		&i.SecretUID,
-		&i.State,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-		&i.RevokedAt,
-		&i.Attempts,
-		&i.NextAttemptAt,
-		&i.LeaseOwner,
-		&i.LeaseUntil,
-		&i.CreateStartedAt,
+		&i.AgentKind,
+		&i.Role,
+		&i.MCPGrantKind,
+		&i.ParentSessionID,
+		&i.UserID,
+		&i.SessionStatus,
+		&i.SessionArchivedAt,
+		&i.ProjectID,
+		&i.AgentNamespace,
+		&i.AgentName,
+		&i.WebFetch,
 	)
 	return i, err
 }
@@ -824,46 +815,6 @@ func (q *Queries) ListAgentBindingsByParent(ctx context.Context, parentSessionID
 	return items, nil
 }
 
-const listCredentialsByBinding = `-- name: ListCredentialsByBinding :many
-SELECT id, kind, binding_id, token_hash, secret_name, secret_uid, state, created_at, updated_at, revoked_at, attempts, next_attempt_at, lease_owner, lease_until, create_started_at FROM credentials WHERE binding_id = $1 ORDER BY created_at, id
-`
-
-func (q *Queries) ListCredentialsByBinding(ctx context.Context, bindingID string) ([]Credential, error) {
-	rows, err := q.db.Query(ctx, listCredentialsByBinding, bindingID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []Credential{}
-	for rows.Next() {
-		var i Credential
-		if err := rows.Scan(
-			&i.ID,
-			&i.Kind,
-			&i.BindingID,
-			&i.TokenHash,
-			&i.SecretName,
-			&i.SecretUID,
-			&i.State,
-			&i.CreatedAt,
-			&i.UpdatedAt,
-			&i.RevokedAt,
-			&i.Attempts,
-			&i.NextAttemptAt,
-			&i.LeaseOwner,
-			&i.LeaseUntil,
-			&i.CreateStartedAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const listProjects = `-- name: ListProjects :many
 SELECT id, user_id, owner, name, full_name, description, default_branch, avatar_url, html_url, merge_policy, merge_policy_version, open_pr_count, open_issue_count, metadata_updated_at, created_at, last_used_at, verification_mode, ci_detection, ci_detected_at, preview_ports, max_workers, supervisor_profile_id, supervisor_model, supervisor_effort FROM projects WHERE user_id = $1 ORDER BY last_used_at DESC, id
 `
@@ -1045,72 +996,50 @@ func (q *Queries) MarkBindingKagentDeleted(ctx context.Context, sessionID string
 	return err
 }
 
-const markCredentialPublished = `-- name: MarkCredentialPublished :one
-UPDATE credentials
-SET state = 'published', secret_uid = $2, updated_at = now()
-WHERE id = $1 AND state = 'planned'
-RETURNING id, kind, binding_id, token_hash, secret_name, secret_uid, state, created_at, updated_at, revoked_at, attempts, next_attempt_at, lease_owner, lease_until, create_started_at
+const setBindingGrant = `-- name: SetBindingGrant :one
+UPDATE agent_bindings SET mcp_grant_kind = $2, updated_at = now() WHERE session_id = $1 RETURNING session_id, kind, role, mcp_grant_kind, parent_session_id, topic_id, kagent_session_id, kagent_request_id, model, standing_hash, turns, queue_held, child_start_failure, reported_at, kagent_deleted_at, created_at, updated_at, kagent_agent_namespace, kagent_agent_name, kagent_create_request_id, kagent_create_agent_namespace, kagent_create_agent_name, main_pending, main_error, main_recoverable, main_released_at, guidance_version, guidance_delivery_id, model_override, effort_override, web_fetch
 `
 
-type MarkCredentialPublishedParams struct {
-	ID        string
-	SecretUID *string
+type SetBindingGrantParams struct {
+	SessionID    string
+	MCPGrantKind dbstate.MCPGrantKind
 }
 
-func (q *Queries) MarkCredentialPublished(ctx context.Context, arg MarkCredentialPublishedParams) (Credential, error) {
-	row := q.db.QueryRow(ctx, markCredentialPublished, arg.ID, arg.SecretUID)
-	var i Credential
+func (q *Queries) SetBindingGrant(ctx context.Context, arg SetBindingGrantParams) (AgentBinding, error) {
+	row := q.db.QueryRow(ctx, setBindingGrant, arg.SessionID, arg.MCPGrantKind)
+	var i AgentBinding
 	err := row.Scan(
-		&i.ID,
+		&i.SessionID,
 		&i.Kind,
-		&i.BindingID,
-		&i.TokenHash,
-		&i.SecretName,
-		&i.SecretUID,
-		&i.State,
+		&i.Role,
+		&i.MCPGrantKind,
+		&i.ParentSessionID,
+		&i.TopicID,
+		&i.KagentSessionID,
+		&i.KagentRequestID,
+		&i.Model,
+		&i.StandingHash,
+		&i.Turns,
+		&i.QueueHeld,
+		&i.ChildStartFailure,
+		&i.ReportedAt,
+		&i.KagentDeletedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
-		&i.RevokedAt,
-		&i.Attempts,
-		&i.NextAttemptAt,
-		&i.LeaseOwner,
-		&i.LeaseUntil,
-		&i.CreateStartedAt,
-	)
-	return i, err
-}
-
-const markCredentialRevoked = `-- name: MarkCredentialRevoked :one
-UPDATE credentials
-SET state = 'revoked', secret_uid = coalesce(secret_uid, $2), revoked_at = now(), updated_at = now()
-WHERE id = $1 AND state IN ('planned', 'published')
-RETURNING id, kind, binding_id, token_hash, secret_name, secret_uid, state, created_at, updated_at, revoked_at, attempts, next_attempt_at, lease_owner, lease_until, create_started_at
-`
-
-type MarkCredentialRevokedParams struct {
-	ID        string
-	SecretUID *string
-}
-
-func (q *Queries) MarkCredentialRevoked(ctx context.Context, arg MarkCredentialRevokedParams) (Credential, error) {
-	row := q.db.QueryRow(ctx, markCredentialRevoked, arg.ID, arg.SecretUID)
-	var i Credential
-	err := row.Scan(
-		&i.ID,
-		&i.Kind,
-		&i.BindingID,
-		&i.TokenHash,
-		&i.SecretName,
-		&i.SecretUID,
-		&i.State,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-		&i.RevokedAt,
-		&i.Attempts,
-		&i.NextAttemptAt,
-		&i.LeaseOwner,
-		&i.LeaseUntil,
-		&i.CreateStartedAt,
+		&i.KagentAgentNamespace,
+		&i.KagentAgentName,
+		&i.KagentCreateRequestID,
+		&i.KagentCreateAgentNamespace,
+		&i.KagentCreateAgentName,
+		&i.MainPending,
+		&i.MainError,
+		&i.MainRecoverable,
+		&i.MainReleasedAt,
+		&i.GuidanceVersion,
+		&i.GuidanceDeliveryID,
+		&i.ModelOverride,
+		&i.EffortOverride,
+		&i.WebFetch,
 	)
 	return i, err
 }
