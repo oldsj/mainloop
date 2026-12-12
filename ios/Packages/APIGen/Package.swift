@@ -10,7 +10,7 @@ let package = Package(
     platforms: [.macOS("15.0")],
     dependencies: [
         .package(url: "https://github.com/apple/swift-openapi-generator", exact: "1.14.4"),
-        .package(url: "https://github.com/jpsim/Yams", exact: "6.2.2"),
+        .package(url: "https://github.com/jpsim/Yams", exact: "6.3.0"),
     ],
     targets: [
         .executableTarget(name: "PrepareContract", dependencies: ["Yams"]),

@@ -235,7 +235,7 @@ screenshots:
   enabled: false
   image:
     repository: docker.io/chromedp/headless-shell
-    tag: 159.0.8154.13
+    tag: 159.0.8154.34
     digest: sha256:381353d3530ab9d579d2fe8b9c0f4519c995617f5a71daf6bb649e2d12005bd9
   # Required when enabled: NetworkPolicy "to" peers for the preview host's gateway. The browser
   # may reach these on previewEgressPorts, and DNS, and nothing else. In-cluster traffic to a
