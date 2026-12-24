@@ -6,11 +6,10 @@ import { useState, type KeyboardEvent } from 'react';
 import { ApiError } from '@/api';
 import { Button } from '@/components/ui/button';
 import { useConnection } from '@/shell/ConnectionBanner';
-import { useCreateSession } from './queries';
+import { useCreateSession, useProviders } from './queries';
 
-type Kind = 'claude' | 'codex';
-
-const KINDS: { value: Kind; label: string }[] = [
+/** A provider profile's ID: the two built in, always offered, then the operator's own. */
+const BUILT_IN: { value: string; label: string }[] = [
   { value: 'claude', label: 'Claude' },
   { value: 'codex', label: 'Codex' }
 ];
@@ -23,7 +22,19 @@ export function NewAgentPage() {
   const navigate = useNavigate();
   const offline = useConnection().status === 'offline';
   const create = useCreateSession();
-  const [kind, setKind] = useState<Kind>('claude');
+  const providers = useProviders();
+  const kinds = [
+    ...BUILT_IN,
+    ...(providers.data ?? [])
+      .filter(
+        (p) =>
+          p.enabled &&
+          p.agents.agent &&
+          !BUILT_IN.some((b) => [p.id, ...p.aliases].includes(b.value))
+      )
+      .map((p) => ({ value: p.id, label: p.display_name }))
+  ];
+  const [kind, setKind] = useState('claude');
   // null means the title follows the agent kind until the owner types one.
   const [titleOverride, setTitleOverride] = useState<string | null>(null);
   const [prompt, setPrompt] = useState('');
@@ -80,8 +91,8 @@ export function NewAgentPage() {
 
       <fieldset className="gap-xs flex flex-col">
         <legend className="text-body font-medium">Agent</legend>
-        <div className="gap-sm flex">
-          {KINDS.map((option) => (
+        <div className="gap-sm flex flex-wrap">
+          {kinds.map((option) => (
             <label
               key={option.value}
               className="gap-xs px-md border-border has-checked:bg-accent has-checked:text-accent-foreground min-h-control text-body flex cursor-pointer items-center border"

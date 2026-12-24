@@ -192,6 +192,25 @@ func (r *Registry) Profiles() []config.ProviderProfile {
 	return out
 }
 
+// OwnerOnly reports whether only the owner may start sessions on this Agent: every profile naming
+// it offers the `agent` role and nothing else. No thread can delegate to such a profile, and no
+// tool may schedule a run on it, so text another thread has read never becomes its prompt.
+func (r *Registry) OwnerOnly(namespace, name string) bool {
+	found := false
+	for _, p := range r.profiles {
+		for _, ref := range p.Agents {
+			if ref.Namespace != namespace || ref.Name != name {
+				continue
+			}
+			if _, ok := p.Agents["agent"]; !ok || len(p.Agents) > 1 {
+				return false
+			}
+			found = true
+		}
+	}
+	return found
+}
+
 // Profile finds a profile by ID or alias, with no role or enabled check: a caller that only needs
 // its identity (native provider, models, effort levels), not a chance to run a turn, uses this
 // instead of Resolve.

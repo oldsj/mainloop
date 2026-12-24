@@ -1684,7 +1684,7 @@
     },
     {
       "name": "schedule_create",
-      "description": "Create a cron schedule: on each firing kagent starts a new session on the Agent and sends it the prompt. schedule is five fields (minute hour day-of-month month day-of-week; no @daily macros); time_zone is an IANA name (blank is UTC). agent_namespace and agent_name default to your own Agent, and must be one of this deployment's. A failed firing opens one inbox item. Supply a stable request_id: a retry with it returns the same schedule and never makes a second; the same request_id with other arguments is a conflict.",
+      "description": "Create a cron schedule: on each firing kagent starts a new session on the Agent and sends it the prompt. schedule is five fields (minute hour day-of-month month day-of-week; no @daily macros); time_zone is an IANA name (blank is UTC). agent_namespace and agent_name default to your own Agent, and must be one of this deployment's, not one only the owner can start. A failed firing opens one inbox item. Supply a stable request_id: a retry with it returns the same schedule and never makes a second; the same request_id with other arguments is a conflict.",
       "input_schema": {
         "additionalProperties": false,
         "properties": {

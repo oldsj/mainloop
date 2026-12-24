@@ -35,6 +35,7 @@ func TestMain(m *testing.M) { os.Exit(testdb.Main(m)) }
 const host = "mainloop-mcp.test"
 
 type harness struct {
+	server  *mcpserver.Server
 	env     *authtest.Env
 	handler http.Handler
 	auth    *agentauth.Authenticator
@@ -97,7 +98,7 @@ func buildHarness(t *testing.T, mergeTools, realDepth bool, mod func(*mcpserver.
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &harness{env: env, handler: handler, auth: auth}
+	return &harness{env: env, server: srv, handler: handler, auth: auth}
 }
 
 // rpc is the parts of a JSON-RPC reply the tests read.

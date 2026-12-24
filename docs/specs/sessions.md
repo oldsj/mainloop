@@ -126,7 +126,7 @@ the conversation's old attention flag. An unavailable session disables message i
 
 ## Creating and messaging sessions
 
-- `/agents` offers Claude Code and Codex. `POST /sessions` accepts a configured provider profile ID or alias in `agent_kind`; when omitted, it defaults to Claude Code. See [provider profiles](providers.md).
+- `/agents` offers Claude, Codex and every other enabled profile with an `agent` role, by its display name. `POST /sessions` accepts a configured provider profile ID or alias in `agent_kind`; when omitted, it defaults to Claude Code. See [provider profiles](providers.md).
 - Each native session maps to one kagent Session (created on first use; kagent puts an idle one to sleep and the next send wakes it) on the configured kagent Agent for its kind. Mainloop does not create a Claude SDK worker for each session.
 - The ordinary `/agents` creation path creates an ungranted `agent` binding. The separate
   validated `POST /workspaces` path enrolls a new owner workspace with a per-session MCP grant

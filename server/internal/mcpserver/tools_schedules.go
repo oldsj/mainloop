@@ -73,7 +73,7 @@ func (s *Server) scheduleTools() []Tool {
 			Name: agentauth.ToolScheduleCreate,
 			Description: "Create a cron schedule: on each firing kagent starts a new session on the Agent and sends it the prompt. " +
 				"schedule is five fields (minute hour day-of-month month day-of-week; no @daily macros); time_zone is an IANA name " +
-				"(blank is UTC). agent_namespace and agent_name default to your own Agent, and must be one of this deployment's. " +
+				"(blank is UTC). agent_namespace and agent_name default to your own Agent, and must be one of this deployment's, not one only the owner can start. " +
 				"A failed firing opens one inbox item. Supply a stable request_id: a retry with it returns the same schedule and " +
 				"never makes a second; the same request_id with other arguments is a conflict.",
 			InputSchema: objectSchema(create, "request_id", "schedule", "prompt"),
@@ -101,6 +101,15 @@ func (s *Server) scheduleTools() []Tool {
 func (s *Server) schedulesReady() error {
 	if s.Schedules == nil || s.Pool == nil {
 		return failure("unavailable", "scheduled runs are not available")
+	}
+	return nil
+}
+
+// notOwnerOnly refuses an Agent only the owner may start sessions on: a schedule's prompt would
+// reach it from another thread. The owner can still schedule it in the web app.
+func (s *Server) notOwnerOnly(namespace, name string) error {
+	if s.Providers != nil && s.Providers.OwnerOnly(namespace, name) {
+		return failure("forbidden", "only the owner can schedule runs on this Agent")
 	}
 	return nil
 }
@@ -277,6 +286,9 @@ func (s *Server) scheduleCreate(ctx context.Context, a agentauth.Actor, raw json
 	if err := s.schedulesReady(); err != nil {
 		return Result{}, err
 	}
+	if err := s.notOwnerOnly(ns, name); err != nil {
+		return Result{}, err
+	}
 	resp, err := s.Schedules.CreateSchedule(ctx, api.CreateScheduleRequestObject{Body: &api.ScheduledRunCreate{
 		RequestId: in.RequestID,
 		Agent:     api.ScheduledRunAgentRef{Namespace: ns, Name: name},
@@ -327,6 +339,9 @@ func (s *Server) scheduleUpdate(ctx context.Context, _ agentauth.Actor, raw json
 	got, ok := cur.(api.GetSchedule200JSONResponse)
 	if !ok {
 		return Result{}, failure("unavailable", "unexpected answer from the schedules service")
+	}
+	if err := s.notOwnerOnly(got.Body.Agent.Namespace, got.Body.Agent.Name); err != nil {
+		return Result{}, err
 	}
 	c := got.Body.Config
 	body := api.ScheduledRunConfigInput{
