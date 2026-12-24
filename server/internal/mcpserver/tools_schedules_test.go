@@ -8,10 +8,12 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/oldsj/mainloop/server/internal/agentauth/authtest"
+	"github.com/oldsj/mainloop/server/internal/config"
 	"github.com/oldsj/mainloop/server/internal/db/dbstate"
 	"github.com/oldsj/mainloop/server/internal/kagent"
 	"github.com/oldsj/mainloop/server/internal/kagent/kagenttest"
 	"github.com/oldsj/mainloop/server/internal/mcpserver"
+	"github.com/oldsj/mainloop/server/internal/providers"
 	"github.com/oldsj/mainloop/server/internal/schedules"
 )
 
@@ -210,5 +212,44 @@ func TestScheduleToolsAnswerUnavailableWithoutAService(t *testing.T) {
 	_, r := h.call(ordinary, a.Token, "schedule_list", map[string]any{})
 	if !r.Result.IsError || r.text() != "[unavailable] scheduled runs are not available" {
 		t.Errorf("schedule_list = %v %q", r.Result.IsError, r.text())
+	}
+}
+
+// An Agent only the owner can start is refused, for a new schedule and for a change to one the
+// owner made: the prompt would carry another thread's text to it.
+func TestScheduleToolsRefuseOwnerOnlyAgent(t *testing.T) {
+	h := newScheduleHarness(t)
+	a := h.main(t)
+	create := map[string]any{
+		"request_id": "r1", "schedule": "0 7 * * *", "prompt": "hello", "agent_namespace": "kagent", "agent_name": "claude",
+	}
+	_, made := h.call(ordinary, a.Token, "schedule_create", create)
+	if made.Result.IsError {
+		t.Fatal(made.text())
+	}
+	cfg, err := config.Parse(map[string]string{"AGENT_TOKEN_KEY": "k", "FRONTEND_DOMAIN": "mainloop.test", "MAINLOOP_API_HOSTS": "api.test"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.Kagent.ProviderProfiles = []config.ProviderProfile{{
+		ID: "private", DisplayName: "Private", RuntimeAdapter: "kagent", NativeProvider: "claude", ConfigurationRevision: "v1",
+		Enabled: true, Agents: map[string]config.AgentRef{"agent": {Namespace: "kagent", Name: "claude"}},
+	}}
+	reg, err := providers.NewRegistry(cfg.Kagent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.server.Providers = reg
+
+	create["request_id"] = "r2"
+	_, r := h.call(ordinary, a.Token, "schedule_create", create)
+	if !r.Result.IsError || !strings.HasPrefix(r.text(), "[forbidden] ") {
+		t.Errorf("schedule_create on an owner-only Agent = %v %q", r.Result.IsError, r.text())
+	}
+	_, r = h.call(ordinary, a.Token, "schedule_update", map[string]any{
+		"schedule_id": made.Result.StructuredContent["id"], "prompt": "something else",
+	})
+	if !r.Result.IsError || !strings.HasPrefix(r.text(), "[forbidden] ") {
+		t.Errorf("schedule_update on an owner-only Agent = %v %q", r.Result.IsError, r.text())
 	}
 }

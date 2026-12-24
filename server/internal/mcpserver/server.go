@@ -29,6 +29,7 @@ import (
 	"github.com/oldsj/mainloop/server/internal/issues"
 	"github.com/oldsj/mainloop/server/internal/merge"
 	"github.com/oldsj/mainloop/server/internal/onboarding"
+	"github.com/oldsj/mainloop/server/internal/providers"
 	"github.com/oldsj/mainloop/server/internal/prs"
 	"github.com/oldsj/mainloop/server/internal/screenshot"
 	"github.com/oldsj/mainloop/server/internal/tasks"
@@ -63,6 +64,9 @@ type Server struct {
 	// Schedules serves the schedule_* tools, main's cron timers. With none, they answer that
 	// scheduled runs are unavailable.
 	Schedules ScheduleAPI
+	// Providers tells which Agents are the owner's alone; schedule_create and schedule_update refuse
+	// those. With none, no Agent is.
+	Providers *providers.Registry
 	// CI serves the check tools over the same App; nil without one, and then they answer that
 	// they are unavailable.
 	CI *ci.Service

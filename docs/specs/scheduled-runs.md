@@ -122,7 +122,9 @@ process built without the service) each answers `[unavailable] scheduled runs ar
   `execution_timeout_seconds`, and `agent_namespace` with `agent_name`): the Agent defaults to the
   caller's own, and naming only half of one is a validation error. A retry with the same `request_id`
   returns the same schedule; the same id with other arguments is `[conflict]`. An Agent that is not
-  this deployment's is `[forbidden]`; a bad cron line or time zone is `[validation]`.
+  this deployment's is `[forbidden]`, and so is one only the owner can start (every profile naming it
+  has the `agent` role alone; `schedule_update` refuses it too); a bad cron line or time zone is
+  `[validation]`.
 - `schedule_update` (`schedule_id`; any of `name`, `schedule`, `time_zone`, `prompt`, `paused`,
   `execution_timeout_seconds`; optional `etag`): the tool reads the schedule, changes only the named
   fields and sends the whole config back. Without `etag` it builds on the schedule as it is at that
